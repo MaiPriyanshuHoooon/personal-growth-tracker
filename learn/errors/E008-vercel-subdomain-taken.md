@@ -28,6 +28,14 @@ curl -sI https://NAME.vercel.app | grep -i x-vercel-error
 - Already created? Add the free name under Project → Settings → Domains. Don't rely on the rename.
 - Use the domain shown in the dashboard or `vercel ls` as the source of truth for URLs (passkey RP ID, CORS, docs).
 
+## Outcome
+- `mypersonalgrowth.vercel.app` was free and is now the production alias:
+```sh
+vercel alias set <deployment-url> mypersonalgrowth.vercel.app
+vercel domains add mypersonalgrowth.vercel.app personalgrowth
+```
+- Lesson: check a name with `curl -sI` first (`x-vercel-error: DEPLOYMENT_NOT_FOUND` = free, `402 DEPLOYMENT_DISABLED` = owned), and ask the owner (Priyanshu) before choosing another name.
+
 ## How to spot it next time
 - 402 / `DEPLOYMENT_DISABLED` or a stranger's site on "your" URL means the name is owned elsewhere.
 - The project's Domains tab lists a different alias from the project name.

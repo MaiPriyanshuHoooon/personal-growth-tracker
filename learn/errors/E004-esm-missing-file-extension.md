@@ -22,7 +22,7 @@ flowchart LR
 ```
 
 ## Fix
-Before ([`api/[[...route]].ts`](../../api/[[...route]].ts), and the same in `apps/api/src/*.ts`):
+Before (`api/[[...route]].ts`, now [`api/index.ts`](../../api/index.ts) after E012, and the same in `apps/api/src/*.ts`):
 ```ts
 import { vercelApp } from "../apps/api/src/vercel";
 ```

@@ -14,3 +14,5 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E008 | Vercel subdomain taken | `*.vercel.app` is global; `curl -sI` and read `x-vercel-error` first | [E008](E008-vercel-subdomain-taken.md) |
 | E009 | Vercel Git connect failed | Needs a GitHub login connection and the Vercel App granted on the repo | [E009](E009-vercel-git-connect-failed.md) |
 | E010 | Lint scanning build output | ESLint ignores its own list, not `.gitignore`; ignore `.vercel/` and `.neon/` | [E010](E010-lint-scanning-build-output.md) |
+| E011 | Vercel function hangs | Default export gets legacy `(req, res)`; export Web `GET`/`POST`/... instead | [E011](E011-vercel-function-hangs-default-export.md) |
+| E012 | Nested API paths 404 | `[[...route]]` is Next-only; `api/index.ts` + rewrite `/api/(.+)` → `/api` | [E012](E012-vercel-nested-api-paths-404.md) |
