@@ -1,5 +1,5 @@
 import { handle } from "hono/vercel";
-import { vercelApp } from "../apps/api/src/vercel";
+import { vercelApp } from "../apps/api/src/vercel.js";
 
 export const config = { runtime: "nodejs" };
 

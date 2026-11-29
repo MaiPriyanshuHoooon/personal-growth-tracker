@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 type Header = { key: string; value: string };
@@ -132,4 +133,45 @@ describe("vercel.json crons", () => {
       expect(schedule).toMatch(/^([0-5]?\d) ([01]?\d|2[0-3]) \* \* \*$/);
     }
   });
+});
+
+const localServerOnly = "apps/api/src/server.ts";
+const functionSources = ["api/**/*.ts", "apps/api/src/**/*.ts"]
+  .flatMap((pattern) => globSync(pattern, { cwd: fileURLToPath(root) }))
+  .filter((file) => !/\.test\.ts$/.test(file))
+  .sort();
+
+const importStatements = (source: string) =>
+  [...source.matchAll(/^\s*(import|export)\s+(type\s+)?[^;]*?\sfrom\s+["']([^"']+)["']/gm)].map((m) => ({
+    isType: Boolean(m[2]),
+    specifier: m[3]!,
+  }));
+
+const tsOnlyWorkspacePackages = () =>
+  globSync("packages/*/package.json", { cwd: fileURLToPath(root) })
+    .map((file) => JSON.parse(read(file)) as { name: string; exports?: Record<string, string> })
+    .filter((pkg) => Object.values(pkg.exports ?? {}).some((target) => target.endsWith(".ts")))
+    .map((pkg) => pkg.name);
+
+describe("vercel function ESM output", () => {
+  it("finds source files", () => {
+    expect(functionSources).toContain("api/[[...route]].ts");
+    expect(functionSources).toContain("apps/api/src/vercel.ts");
+  });
+
+  it.each(functionSources)("%s uses .js on relative specifiers", (file) => {
+    const relative = importStatements(read(file)).filter((i) => /^\.\.?\//.test(i.specifier));
+    expect(relative.filter((i) => !i.specifier.endsWith(".js"))).toEqual([]);
+  });
+
+  it.each(functionSources.filter((file) => file !== localServerOnly))(
+    "%s has no runtime import of a TS-source workspace package",
+    (file) => {
+      const packages = tsOnlyWorkspacePackages();
+      const offenders = importStatements(read(file)).filter(
+        (i) => !i.isType && packages.some((name) => i.specifier === name || i.specifier.startsWith(`${name}/`)),
+      );
+      expect(offenders).toEqual([]);
+    },
+  );
 });
