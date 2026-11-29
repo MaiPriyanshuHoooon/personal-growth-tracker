@@ -254,7 +254,7 @@ learn/               concept files
 | Learning TS while studying | learn/ files tied to real code; types mostly inferred from Zod |
 
 ## Verification
-- Every feature: tests first, so failing → passing is visible in commits. `pnpm test`, `pnpm e2e`, `pnpm lint`, `npm run typecheck` all green before commit.
+- Every feature: tests first, so failing → passing is visible in commits. `npm test`, `npm run e2e`, `npm run lint`, `npm run typecheck` all green before commit.
 - Manual: `npm run dev`, open in the in-app browser at mobile viewport, tick a task, reload, check it persists. Theme switch, reduced-motion check.
 - Security: authz matrix + header tests in CI; `docs/security-checklist.md` all rows linked to tests.
 - Deploy: smoke test hits `/healthz`, sign-in page and headers on the DuckDNS URL.

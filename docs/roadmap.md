@@ -1,0 +1,76 @@
+# Roadmap — phase-wise build planner
+
+Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
+
+| M | Goal | Status |
+|---|---|---|
+| M0 | Foundation: repo, workflow, tokens, app shell, learn files | 🟨 |
+| M1 | Sign-in, tracks, Today view, tick + undo, early deploy | ⬜ |
+| M2 | Plans seeded from roadmap, reschedule, heatmap, rings, iCal | ⬜ |
+| M3 | Revision + interview practice + Interviewer agent | ⬜ |
+| M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | ⬜ |
+| M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ⬜ |
+| M6 | Chatbot + remaining agents + career board + usage dashboard | ⬜ |
+| M7 | Hardening: offline sync, reminders, backups, security, performance | ⬜ |
+
+## M0 — Foundation
+- ✅ Public GitHub repo, plan in `docs/plan.md`
+- 🟨 Project CLAUDE.md, subagents, `/feature` `/fix` `/learn`
+- ⬜ Docs: spec, HLD, LLD, security checklist, threat model skeleton
+- ⬜ learn/ 000–016
+- ⬜ npm workspaces: web, api, contracts, design-tokens
+- ⬜ Design tokens → CSS; theme + accent switch live
+- ⬜ App shell: tab bar (phone), sidebar (desktop), large titles
+- ⬜ API `/healthz` + test; PGlite dev DB
+- ⬜ CI: typecheck, lint, test, build, gitleaks
+- ⬜ Pre-commit hook, Claude hooks
+- Acceptance: `npm run dev` runs; CI green; theme switch works
+
+## M1 — Sign-in, tracks, Today
+- ⬜ Better Auth: email + password (Argon2id) + TOTP; passkeys after domain is fixed
+- ⬜ Authz middleware + authz matrix test
+- ⬜ Tracks CRUD + templates + metric definitions
+- ⬜ Today view: time blocks, tick boxes, optimistic tick + undo
+- ⬜ Oracle VM + DuckDNS + Caddy + compose deploy (pulled forward)
+- Acceptance: sign in on phone, create a track, tick a task; cross-user requests 404
+
+## M2 — Plans and heatmap
+- ⬜ Plan/phase/week/task model, seed from Appendix A (34 weeks)
+- ⬜ Reschedule algorithm (never doubles up) + tests
+- ⬜ Drag tasks between days
+- ⬜ Contribution heatmap + drill-down; activity rings
+- ⬜ iCal export
+- Acceptance: Today shows Week 1; a missed day moves forward without overload
+
+## M3 — Revision and interviews
+- ⬜ Cards, gap list, scheduler 1/3/7/21/45, monthly cumulative
+- ⬜ apps/agents: FastAPI + ADK + gateway (caps, usage log)
+- ⬜ Interviewer agent (Appendix B) + evals
+- ⬜ Mock sessions, rounds, scores; gaps → cards via proposals
+- Acceptance: a DSA mock end-to-end creates cards with the right dates
+
+## M4 — Guitar
+- ⬜ Rhythm/Lead sub-tracks, exercises, tempo logs, repertoire
+- ⬜ Metronome, practice timer, tuner, tab viewer (alphaTab)
+- ⬜ Guitar coach: asks level/goals, proposes a 4-week plan
+- Acceptance: tuner within ±5 cents; approving the proposal creates tasks
+
+## M5 — Insights
+- ⬜ Forecast vs 25 Jul 2027, plan vs actual
+- ⬜ Streaks with rest days and freezes
+- ⬜ DSA grid, skill radar, revision health, mock trend, guitar charts, time patterns
+- ⬜ Rule-based auto-insights; Sunday weekly report
+- Acceptance: each chart answers its question and drills down
+
+## M6 — Chat and agents
+- ⬜ Chatbot (streaming, saved, sanitized markdown, "use my data" off by default)
+- ⬜ Planner, Skill architect, Revision coach, Insights analyst, Career coach
+- ⬜ Career board; AI usage dashboard
+- Acceptance: proposals flow; caps refuse at limit; evals in CI
+
+## M7 — Hardening
+- ⬜ PWA offline reads + queued ticks
+- ⬜ Web push, Telegram, email reminders
+- ⬜ Backups + restore test, export, account delete
+- ⬜ Security headers test, Lighthouse budget, signed images
+- Acceptance: LCP < 2.5 s, API p95 < 300 ms, checklist all ✅
