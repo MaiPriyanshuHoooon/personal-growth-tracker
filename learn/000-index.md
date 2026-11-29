@@ -14,6 +14,8 @@ flowchart LR
   SP[019 Springs + perf] --> LG
   SP --> CV[020 Canvas loop]
   SEC[016 OWASP] -.covers.-> MM & CD & LOOP & PK
+  SF[021 Vercel functions] --> ENV[022 Env + secrets] --> NEON[023 Neon Postgres]
+  SF -.replaces.-> VM
 ```
 
 | # | Concept | One-line why | Link |
@@ -38,3 +40,6 @@ flowchart LR
 | 018 | Liquid Glass refraction | Apple's floating-control material, full in Chromium, safe fallback elsewhere | [018](018-liquid-glass-refraction.md) |
 | 019 | Springs + animation performance | Physical-feeling motion that stays inside the 16.7 ms frame | [019](019-springs-and-animation-performance.md) |
 | 020 | Canvas animation loop | Seasons and cosmos particles that pause when nobody is looking | [020](020-canvas-animation-loop.md) |
+| 021 | Serverless functions on Vercel | Hono API as a ₹0 function in sin1, with SPA rewrites, headers and a daily cron | [021](021-serverless-functions-vercel.md) |
+| 022 | Env vars and secrets | Public repo, so secrets live only in Vercel scopes and get rotated on any leak | [022](022-environment-variables-and-secrets.md) |
+| 023 | Neon serverless Postgres | Free Postgres that sleeps when idle; pooled URL for functions, direct for migrations | [023](023-neon-serverless-postgres.md) |
