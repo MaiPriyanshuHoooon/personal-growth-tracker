@@ -29,6 +29,29 @@ Copy the system and its values. Do not copy forensic-specific parts (severity ti
   - Phone: the same material as a floating bottom tab bar with a 12px inset.
   - Large title (title1).
 
+## Liquid Glass (the material for floating controls)
+Apple's newest material, rebuilt for the web. It goes on the **floating chrome**: tab bar, sidebar, toolbar, buttons, segmented controls, sheets and popovers. Content cards keep the quieter ForenSight glass, so reading surfaces stay calm.
+
+- **Layers** (one `.liquid` class plus a `<LiquidGlass>` wrapper):
+  1. Backdrop: `blur(var(--lg-blur)) saturate(var(--lg-saturate))` with a light accent tint (`--lg-tint`).
+  2. Refraction:
+     - Chromium: an SVG `feTurbulence` + `feDisplacementMap` filter via `backdrop-filter: url(#lg-refract)`, which bends the content behind at the edges.
+     - Safari/Firefox: blur + saturate only. Feature-detect, never break.
+  3. Rim light: an inset 1px `--lg-rim` top edge plus a faint inner border, so the edge catches light.
+  4. Specular highlight: a radial gradient that follows the pointer (`--lg-x`, `--lg-y` set on `pointermove`, throttled by rAF). On phones it follows device tilt when available, otherwise a static top-left sheen.
+  5. Depth shadow: a soft drop shadow plus contact shadow (`--lg-shadow`).
+- **Behaviour**:
+  - Controls morph instead of cut: the active-tab pill slides with a spring (`layoutId`); buttons stretch slightly on press (scaleX 1.04 / scaleY 0.96 spring).
+  - Sheets grow out of the control that opened them.
+  - The tab bar shrinks to a compact pill when scrolling down and expands on scroll up.
+  - Concentric radii: a child's radius = parent radius − inset.
+- **Tokens per mode**: `--lg-blur` (16px small controls, 28px bars, 40px sheets), `--lg-saturate` 180%, `--lg-tint` (accent at ~8% dark / ~6% light), `--lg-rim`, `--lg-specular`, `--lg-shadow`.
+- **⚠️ Cost and accessibility**:
+  - The displacement filter only goes on small floating elements (never full-screen), and only while visible.
+  - `prefers-reduced-transparency` → solid material.
+  - `prefers-reduced-motion` → no specular tracking and no morph stretch.
+  - Labels on glass must pass contrast against the brightest scene frame, so a stronger tint is added when needed.
+
 ## Themes: our rules, ForenSight's look
 Two modes × five accents, with our own colours (the original brief). Do not use ForenSight's theme values. Use ForenSight's *recipe*: label ramp, fills, hairlines, edge light, materials, shadows, ambient light pools and card gradients, all derived from our base and accent.
 
