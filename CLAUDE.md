@@ -24,6 +24,8 @@ Full plan: `docs/plan.md`. Phase tracker: `docs/roadmap.md` (update it with ever
 - Components read design tokens only, never raw colours.
 - Motion: transform and opacity only; respect reduced motion.
 - Agents propose, the user approves, for any write to plans or any delete.
+- ₹0 budget. Never upgrade a plan, add a payment method or enable a paid add-on. If something would cost money, stop and ask Priyanshu.
+- Save free quotas. Tests never call live services: Gemini, Neon, Vercel, Telegram and email are mocked, and DB tests use PGlite. Deploy to Vercel only at the end of a milestone (or to verify a deploy fix), and keep smoke tests to a few curls. Live Gemini evals run only when Priyanshu asks.
 
 ## Workflow
 - Feature: `/feature <name>` (orchestrator = main session on Opus).
