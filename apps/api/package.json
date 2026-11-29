@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "tsx watch --conditions=source src/server.ts",
     "typecheck": "tsc -p .",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

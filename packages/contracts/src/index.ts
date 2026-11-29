@@ -6,6 +6,8 @@ export type HealthResponse = z.infer<typeof HealthResponse>;
 export const ApiEnv = z.object({
   API_PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   HOST: z.string().min(1).default("127.0.0.1"),
+  BETTER_AUTH_SECRET: z.string().min(32).optional(),
+  BETTER_AUTH_URL: z.url().optional(),
 });
 export type ApiEnv = z.infer<typeof ApiEnv>;
 

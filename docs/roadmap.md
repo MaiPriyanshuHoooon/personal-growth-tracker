@@ -28,9 +28,9 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - Acceptance: `npm run dev` runs; CI green; theme switch works
 
 ## M1 — Sign-in, tracks, Today
-- ⬜ Better Auth: email + password (Argon2id) + TOTP; passkeys after domain is fixed
-- ⬜ Authz middleware + authz matrix test
-- ⬜ Tracks CRUD + templates + metric definitions
+- 🟨 Better Auth: ✅ email + password (scrypt, Argon2id in tech-debt) + TOTP + DB rate limit; ⬜ passkeys
+- ✅ Authz middleware (requireUser) + authz matrix test
+- 🟨 Tracks CRUD + templates + metric definitions: ✅ API; ⬜ UI
 - ⬜ Today view: time blocks, tick boxes, optimistic tick + undo
 - ✅ Deploy: Vercel (web + Hono function, mypersonalgrowth.vercel.app) + Neon Postgres + security headers in vercel.json
 - Acceptance: sign in on phone, create a track, tick a task; cross-user requests 404

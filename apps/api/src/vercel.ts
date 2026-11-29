@@ -1,3 +1,3 @@
 import { createApp } from "./app.js";
 
-export const vercelApp = createApp("/api");
+export const vercelApp = createApp({ basePath: "/api" });

@@ -2,8 +2,17 @@ import { timingSafeEqual } from "node:crypto";
 import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
+import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
-import type { HealthResponse } from "@pgt/contracts";
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { twoFactor } from "better-auth/plugins";
+import { z } from "zod";
+import { ApiEnv, type HealthResponse } from "@pgt/contracts";
+import { getDb } from "./db/client.js";
+import * as schema from "./db/schema.js";
+import { createTracksService } from "./modules/tracks/index.js";
+import type { Db } from "./modules/tracks/repo.js";
 
 const problem = (status: number, title: string) =>
   new Response(JSON.stringify({ type: "about:blank", title, status }), {
@@ -11,8 +20,44 @@ const problem = (status: number, title: string) =>
     headers: { "content-type": "application/problem+json" },
   });
 
-export const createApp = (basePath = "") => {
-  const api = new Hono().basePath(basePath);
+type AppOptions = { basePath?: string; db?: Db; authSecret?: string; baseURL?: string };
+
+const buildServices = (basePath: string, options: AppOptions) => {
+  const env = ApiEnv.parse(process.env);
+  const secret = options.authSecret ?? env.BETTER_AUTH_SECRET;
+  const baseURL = options.baseURL ?? env.BETTER_AUTH_URL;
+  if (!secret || !baseURL) throw new Error("BETTER_AUTH_SECRET and BETTER_AUTH_URL are required");
+  const db = options.db ?? getDb();
+  const auth = betterAuth({
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: {
+        user: schema.users,
+        session: schema.session,
+        account: schema.account,
+        verification: schema.verification,
+        twoFactor: schema.twoFactor,
+        rateLimit: schema.rateLimit,
+      },
+    }),
+    secret,
+    baseURL,
+    basePath: `${basePath}/auth`,
+    trustedOrigins: [baseURL],
+    emailAndPassword: { enabled: true },
+    rateLimit: { enabled: true, storage: "database" },
+    plugins: [twoFactor()],
+  });
+  return { auth, tracks: createTracksService(db) };
+};
+
+const readJson = (request: Request) => request.json().catch(() => undefined);
+
+export const createApp = (options: AppOptions = {}) => {
+  const basePath = options.basePath ?? "";
+  const api = new Hono<{ Variables: { userId: string } }>().basePath(basePath);
+  let services: ReturnType<typeof buildServices> | undefined;
+  const getServices = () => (services ??= buildServices(basePath, options));
 
   api.use(
     secureHeaders({
@@ -34,10 +79,41 @@ export const createApp = (basePath = "") => {
     return c.json({ ran: [] });
   });
 
+  api.on(["GET", "POST"], "/auth/*", (c) => getServices().auth.handler(c.req.raw));
+
+  const requireUser = createMiddleware<{ Variables: { userId: string } }>(async (c, next) => {
+    const session = await getServices().auth.api.getSession({ headers: c.req.raw.headers });
+    if (!session) return problem(401, "Unauthorized");
+    c.set("userId", session.user.id);
+    await next();
+  });
+  api.use("/tracks", requireUser);
+  api.use("/tracks/*", requireUser);
+
+  api.get("/tracks", async (c) => c.json(await getServices().tracks.listTracks(c.get("userId"))));
+  api.post("/tracks", async (c) =>
+    c.json(await getServices().tracks.createTrack(c.get("userId"), await readJson(c.req.raw)), 201),
+  );
+  api.get("/tracks/:id", async (c) => {
+    const track = await getServices().tracks.getTrack(c.get("userId"), c.req.param("id"));
+    return track ? c.json(track) : problem(404, "Not Found");
+  });
+  api.patch("/tracks/:id", async (c) => {
+    const track = await getServices().tracks.updateTrack(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
+    return track ? c.json(track) : problem(404, "Not Found");
+  });
+  api.delete("/tracks/:id", async (c) =>
+    (await getServices().tracks.deleteTrack(c.get("userId"), c.req.param("id")))
+      ? c.body(null, 204)
+      : problem(404, "Not Found"),
+  );
+
   api.notFound(() => problem(404, "Not Found"));
 
   api.onError((err) => {
     if (err instanceof HTTPException) return problem(err.status, STATUS_CODES[err.status] ?? "Error");
+    if (err instanceof z.ZodError) return problem(400, "Bad Request");
+    if (err.message === "Parent track not found") return problem(404, "Not Found");
     console.error(err);
     return problem(500, "Internal Server Error");
   });

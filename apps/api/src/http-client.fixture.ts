@@ -1,6 +1,6 @@
 import { expect } from "vitest";
-import { createApp } from "./app";
-import { createTestDb } from "./db/test-db";
+import { createApp } from "./app.js";
+import { createTestDb } from "./db/test-db.js";
 
 export const AUTH_SECRET = "test-only-auth-secret-0123456789abcdef";
 export const PASSWORD = "correct horse battery staple";

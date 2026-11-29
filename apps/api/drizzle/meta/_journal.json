@@ -8,6 +8,13 @@
       "when": 1795993524575,
       "tag": "0000_bumpy_lionheart",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795994459760,
+      "tag": "0001_numerous_shotgun",
+      "breakpoints": true
     }
   ]
 }
