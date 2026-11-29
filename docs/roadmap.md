@@ -32,7 +32,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ⬜ Authz middleware + authz matrix test
 - ⬜ Tracks CRUD + templates + metric definitions
 - ⬜ Today view: time blocks, tick boxes, optimistic tick + undo
-- ⬜ Oracle VM + DuckDNS + Caddy + compose deploy (pulled forward)
+- ⬜ Deploy: Vercel project (web + Hono function) + Neon Postgres + security headers in vercel.json (pulled forward)
 - Acceptance: sign in on phone, create a track, tick a task; cross-user requests 404
 
 ## M2 — Plans and heatmap
@@ -82,6 +82,6 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ⬜ Full-codebase review (reviewer) and security audit (security-auditor), fixes test-first
 - ⬜ PWA offline reads + queued ticks
 - ⬜ Web push, Telegram, email reminders
-- ⬜ Backups + restore test, export, account delete
+- ⬜ Backups (Neon history + encrypted nightly pg_dump artifact) + restore test, export, account delete
 - ⬜ Security headers test, Lighthouse budget, signed images
 - Acceptance: LCP < 2.5 s, API p95 < 300 ms, checklist all ✅

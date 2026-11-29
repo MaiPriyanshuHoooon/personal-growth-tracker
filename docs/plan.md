@@ -1,5 +1,27 @@
 # Plan — Personal Growth OS ("Today is home")
 
+## ⚠️ Hosting change (30 Nov 2026): Vercel + Neon replaces Oracle
+Oracle Always Free needs a card for verification, and we have none. New setup, all free and card-free:
+
+| Piece | Before | Now |
+|---|---|---|
+| Web (Vite PWA) | Caddy on Oracle VM | **Vercel Hobby** static, `<project>.vercel.app` |
+| API (Hono) | Node container | **Vercel Function** (Node, Fluid compute) at `/api/*` |
+| Database | Postgres in Docker | **Neon Free** Postgres (1 GB, scale-to-zero, pgvector). Dev and tests stay on PGlite |
+| Worker / pg-boss | Long-running worker | **None.** Event handlers run inline in the request transaction. **Vercel Cron** (daily): 00:05 IST reschedule, morning nudge, evening streak-at-risk, Sunday report |
+| Agents (Python ADK) | Container | Vercel Python Function if the bundle fits, else Hugging Face Spaces (Docker, free). Decided in M3 |
+| HTTPS + headers | Caddy | Vercel (automatic TLS) + `vercel.json` headers |
+| Domain | DuckDNS | `<project>.vercel.app` (stable, so passkeys bind to it) |
+| Backups | pg_dump → Oracle Object Storage | Neon restore history + nightly GitHub Action `pg_dump` encrypted with `age` → workflow artifact |
+| Rate limits | In-memory | Postgres-backed (Better Auth DB storage) |
+
+Limits to keep in mind:
+- Vercel Hobby is for personal, non-commercial use.
+- Function max duration is 300 s, so AI streams must finish within it.
+- Neon Free caps storage at 1 GB (plenty for one user). Cold start after 5 min idle is under a second.
+
+Sections below that mention Oracle, Caddy, Docker Compose or DuckDNS are historical.
+
 ## Context
 - Priyanshu starts a 34-week job-switch roadmap **today (30 Nov 2026)**. He wants one app that shows today's blocks, records what he did, schedules revision, runs mock interviews and coaches him with AI. Guitar is tracked as well.
 - Folder `/Users/priyanshu/Desktop/Forensic Tool/Personal Growth Tracker` is **empty**. Not a git repo yet. Mac has Node 26, Python 3.11, uv, git, Java. No Docker.

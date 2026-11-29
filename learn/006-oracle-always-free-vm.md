@@ -1,5 +1,7 @@
 # 006 Oracle Always Free VM
 
+> **Background only (30 Nov 2026):** we moved to Vercel + Neon, so this isn't used in the app now. The concept is still worth knowing.
+
 ⭐ Key: **A VM is a rented slice of a real server that you run like your own Linux box; Oracle gives an ARM one free forever, but reclaims it if it sits idle.**
 
 ## What it is

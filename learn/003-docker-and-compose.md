@@ -1,5 +1,7 @@
 # 003 Docker and Compose
 
+> **Background only (30 Nov 2026):** we moved to Vercel + Neon, so this isn't used in the app now. The concept is still worth knowing.
+
 ⭐ Key: **An image is a frozen, portable filesystem plus start command; Compose starts all the app's containers together from one file.**
 
 ## What it is

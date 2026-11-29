@@ -1,5 +1,7 @@
 # 004 Caddy, reverse proxy, HTTPS
 
+> **Background only (30 Nov 2026):** we moved to Vercel + Neon, so this isn't used in the app now. The concept is still worth knowing.
+
 ⭐ Key: **Caddy is the single front door: it gets free TLS certs on its own, adds security headers, and forwards requests to private services.**
 
 ## What it is

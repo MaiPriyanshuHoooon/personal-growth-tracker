@@ -1,5 +1,7 @@
 # 005 DNS and DuckDNS
 
+> **Background only (30 Nov 2026):** we moved to Vercel + Neon, so this isn't used in the app now. The concept is still worth knowing.
+
 ⭐ Key: **DNS turns a name into an IP; DuckDNS gives a free `name.duckdns.org` that points at the VM.**
 
 ## What it is

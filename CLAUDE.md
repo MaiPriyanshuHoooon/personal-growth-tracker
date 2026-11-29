@@ -6,6 +6,7 @@ Full plan: `docs/plan.md`. Phase tracker: `docs/roadmap.md` (update it with ever
 - `apps/web` React + Vite + TS PWA (view only, no business logic)
 - `apps/api` Hono + TS API and worker. Modules in `src/modules/<m>/`; other modules import only `<m>/index.ts`
 - `apps/agents` Python 3.12 + uv: FastAPI + Google ADK, internal only
+- Hosting: Vercel Hobby (web + Hono function) + Neon Postgres. No long-running worker; daily jobs are Vercel Crons
 - `packages/contracts` Zod DTOs shared by web and api
 - `packages/design-tokens` single source of theme tokens
 - `learn/` one concept per file for Priyanshu, `docs/` spec, HLD, LLD, ADRs, diagrams
