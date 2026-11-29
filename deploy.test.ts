@@ -38,13 +38,13 @@ const inlineScriptHash = () => {
 };
 
 describe("vercel function entry", () => {
-  it("api/[[...route]].ts exists and serves vercelApp", () => {
-    expect(existsSync(new URL("api/[[...route]].ts", root))).toBe(true);
-    expect(read("api/[[...route]].ts")).toMatch(/apps\/api\/src\/vercel/);
+  it("api/index.ts exists and serves vercelApp", () => {
+    expect(existsSync(new URL("api/index.ts", root))).toBe(true);
+    expect(read("api/index.ts")).toMatch(/apps\/api\/src\/vercel/);
   });
 
   describe("web-standard method exports", () => {
-    const load = () => import("./api/[[...route]].js");
+    const load = () => import("./api/index.js");
     const methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 
     it.each(methods)("exports %s as a function", async (method) => {
@@ -73,6 +73,25 @@ describe("vercel.json build", () => {
 
   it("outputDirectory is apps/web/dist", () => {
     expect(load().outputDirectory).toBe("apps/web/dist");
+  });
+});
+
+describe("vercel.json API rewrite", () => {
+  const api = () => {
+    const rule = load().rewrites?.find((r) => r.destination === "/api");
+    expect(rule).toBeDefined();
+    return new RegExp(`^${rule!.source}$`);
+  };
+
+  it.each([
+    ["/api/healthz", true],
+    ["/api/cron/daily", true],
+    ["/api/a/b/c", true],
+    ["/api", false],
+    ["/today", false],
+    ["/apix/y", false],
+  ])("%s → /api is %s", (path, expected) => {
+    expect(api().test(path)).toBe(expected);
   });
 });
 
@@ -176,7 +195,7 @@ const tsOnlyWorkspacePackages = () =>
 
 describe("vercel function ESM output", () => {
   it("finds source files", () => {
-    expect(functionSources).toContain("api/[[...route]].ts");
+    expect(functionSources).toContain("api/index.ts");
     expect(functionSources).toContain("apps/api/src/vercel.ts");
   });
 
