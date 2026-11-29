@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Track, type TrackCreate } from "@pgt/contracts";
+import { Task, TodayResponse, Track, type TrackCreate } from "@pgt/contracts";
 import { createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 
 const MISSING_ID = "00000000-0000-4000-8000-000000000000";
@@ -22,34 +22,53 @@ const createOwnTrack = async (user: TestClient, input: TrackCreate = courseInput
 };
 
 type Actor = "anonymous" | "forged" | "other" | "owner";
+type Ids = { trackId: string; taskId: string };
+
+const DAY = "2026-11-30";
+const taskInput = (trackId: string) => ({ trackId, plannedDate: DAY, minutes: 30, title: "Active recall" });
+
+const createOwnTask = async (user: TestClient, trackId: string) => {
+  const res = await user.send("POST", "/tasks", taskInput(trackId));
+  expect(res.status).toBe(201);
+  return Task.parse(await res.json());
+};
 
 const routes = [
   { route: "GET /tracks", method: "GET", path: () => "/tracks", body: undefined, other: 200, owner: 200 },
   { route: "POST /tracks", method: "POST", path: () => "/tracks", body: { name: "New", template: "blank", color: "violet" }, other: 201, owner: 201 },
-  { route: "GET /tracks/:id", method: "GET", path: (id: string) => `/tracks/${id}`, body: undefined, other: 404, owner: 200 },
-  { route: "PATCH /tracks/:id", method: "PATCH", path: (id: string) => `/tracks/${id}`, body: { name: "Hijacked" }, other: 404, owner: 200 },
-  { route: "DELETE /tracks/:id", method: "DELETE", path: (id: string) => `/tracks/${id}`, body: undefined, other: 404, owner: 204 },
-  { route: "GET /tracks/:id/unknown", method: "GET", path: (id: string) => `/tracks/${id}/unknown`, body: undefined, other: 404, owner: 404 },
+  { route: "GET /tracks/:id", method: "GET", path: ({ trackId }: Ids) => `/tracks/${trackId}`, body: undefined, other: 404, owner: 200 },
+  { route: "PATCH /tracks/:id", method: "PATCH", path: ({ trackId }: Ids) => `/tracks/${trackId}`, body: { name: "Hijacked" }, other: 404, owner: 200 },
+  { route: "DELETE /tracks/:id", method: "DELETE", path: ({ trackId }: Ids) => `/tracks/${trackId}`, body: undefined, other: 404, owner: 204 },
+  { route: "GET /tracks/:id/unknown", method: "GET", path: ({ trackId }: Ids) => `/tracks/${trackId}/unknown`, body: undefined, other: 404, owner: 404 },
+  { route: "GET /today", method: "GET", path: () => `/today?date=${DAY}`, body: undefined, other: 200, owner: 200 },
+  { route: "POST /tasks", method: "POST", path: () => "/tasks", body: ({ trackId }: Ids) => taskInput(trackId), other: 404, owner: 201 },
+  { route: "POST /tasks/:id/complete", method: "POST", path: ({ taskId }: Ids) => `/tasks/${taskId}/complete`, body: undefined, other: 404, owner: 200 },
+  { route: "POST /tasks/:id/uncomplete", method: "POST", path: ({ taskId }: Ids) => `/tasks/${taskId}/uncomplete`, body: undefined, other: 404, owner: 200 },
+  { route: "DELETE /tasks/:id", method: "DELETE", path: ({ taskId }: Ids) => `/tasks/${taskId}`, body: undefined, other: 404, owner: 204 },
 ] as const;
 
 const actors: Actor[] = ["anonymous", "forged", "other", "owner"];
 
-describe("tracks authz matrix", () => {
+describe("tracks and tasks authz matrix", () => {
   it.each(
     routes.flatMap((row) =>
       actors.map((actor) => ({ ...row, actor, expected: actor === "anonymous" || actor === "forged" ? 401 : row[actor] })),
     ),
   )("$route as $actor returns $expected", async ({ method, path, body, actor, expected }) => {
     const track = await createOwnTrack(owner);
+    const task = await createOwnTask(owner, track.id);
+    const ids = { trackId: track.id, taskId: task.id };
     const caller = actor === "owner" ? owner : actor === "other" ? other : ctx.client();
     const forged = actor === "forged" ? { cookie: "better-auth.session_token=forged.value" } : {};
-    const res = await caller.send(method, path(track.id), body, forged);
+    const res = await caller.send(method, path(ids), typeof body === "function" ? body(ids) : body, forged);
     if (expected >= 400) await expectProblem(res, expected);
     else expect(res.status).toBe(expected);
     if (actor !== "owner") {
       const check = await owner.send("GET", `/tracks/${track.id}`);
       expect(check.status).toBe(200);
       expect(Track.parse(await check.json())).toEqual(track);
+      const today = TodayResponse.parse(await (await owner.send("GET", `/today?date=${DAY}`)).json());
+      expect(today.tasks).toEqual([task]);
     }
   });
 });

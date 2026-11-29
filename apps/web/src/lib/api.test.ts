@@ -1,9 +1,24 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TrackCreate } from "@pgt/contracts";
-import { ApiError, createTrack, getSession, listTracks, signIn, signOut, signUp, verifyTotp } from "./api";
-import { json, problem, requestOf, sessionBody, trackJson } from "./fetch-stub.fixture";
+import type { TaskCreate, TrackCreate } from "@pgt/contracts";
+import {
+  ApiError,
+  completeTask,
+  createTask,
+  createTrack,
+  getSession,
+  getToday,
+  listTracks,
+  signIn,
+  signOut,
+  signUp,
+  uncompleteTask,
+  verifyTotp,
+} from "./api";
+import { json, problem, requestOf, sessionBody, taskJson, todayJson, trackJson } from "./fetch-stub.fixture";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
+const TASK_ID = "44444444-4444-4444-8444-444444444444";
+const taskInput: TaskCreate = { trackId: "11111111-1111-4111-8111-111111111111", plannedDate: "2026-11-30", minutes: 30, title: "Active recall" };
 
 const respondWith = (response: Response | Error) => {
   const fetchMock = vi.fn(() => (response instanceof Error ? Promise.reject(response) : Promise.resolve(response)));
@@ -24,6 +39,11 @@ describe("api client requests", () => {
     ["signOut", () => signOut(), "POST", "/api/auth/sign-out", "any"],
     ["listTracks", () => listTracks(), "GET", "/api/tracks", undefined],
     ["createTrack", () => createTrack(input), "POST", "/api/tracks", input],
+    ["getToday", () => getToday(), "GET", "/api/today", undefined],
+    ["getToday with a date", () => getToday("2026-12-01"), "GET", "/api/today?date=2026-12-01", undefined],
+    ["createTask", () => createTask(taskInput), "POST", "/api/tasks", taskInput],
+    ["completeTask", () => completeTask(TASK_ID), "POST", `/api/tasks/${TASK_ID}/complete`, undefined],
+    ["uncompleteTask", () => uncompleteTask(TASK_ID), "POST", `/api/tasks/${TASK_ID}/uncomplete`, undefined],
   ] as const)("%s sends %s %s with cookies and JSON", async (_name, call, method, url, body) => {
     const fetchMock = respondWith(json(null));
     await Promise.resolve(call()).catch(() => undefined);
@@ -87,7 +107,7 @@ describe("getSession mapping", () => {
   });
 });
 
-describe("tracks mapping", () => {
+describe("tracks and tasks mapping", () => {
   it.each([
     ["one track", json([trackJson()]), 1],
     ["no tracks", json([]), 0],
@@ -110,6 +130,12 @@ describe("tracks mapping", () => {
     ["listTracks server error", () => listTracks(), problem(500, "Internal Server Error"), 500, "Internal Server Error"],
     ["createTrack invalid body", () => createTrack(input), problem(400, "Bad Request"), 400, "Bad Request"],
     ["createTrack parent owned by another user", () => createTrack({ ...input, parentId: "22222222-2222-4222-8222-222222222222" }), problem(404, "Not Found"), 404, "Not Found"],
+    ["getToday signed out", () => getToday(), problem(401, "Unauthorized"), 401, "Unauthorized"],
+    ["getToday bad date", () => getToday("2026-02-30"), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["createTask invalid body", () => createTask(taskInput), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["createTask on another user's track", () => createTask(taskInput), problem(404, "Not Found"), 404, "Not Found"],
+    ["completeTask of another user's task", () => completeTask(TASK_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["uncompleteTask server error", () => uncompleteTask(TASK_ID), problem(500, "Internal Server Error"), 500, "Internal Server Error"],
   ])("%s rejects with a typed ApiError", async (_label, call, response, status, title) => {
     respondWith(response);
     const error = await call().catch((e: unknown) => e);
@@ -120,5 +146,37 @@ describe("tracks mapping", () => {
   it("listTracks rejects a malformed payload", async () => {
     respondWith(json([{ id: "nope" }]));
     await expect(listTracks()).rejects.toBeDefined();
+  });
+});
+
+describe("tasks mapping", () => {
+  it.each([
+    ["getToday with tasks", () => getToday(), json(todayJson([taskJson(), taskJson({ id: "55555555-5555-4555-8555-555555555555", status: "done", completedAt: "2026-11-30T03:00:00.000Z" })]))],
+    ["getToday empty", () => getToday(), json(todayJson([]))],
+  ])("%s parses a TodayResponse", async (_label, call, response) => {
+    respondWith(response);
+    const today = await call();
+    expect(today.date).toBe("2026-11-30");
+    expect(today.totals.totalCount).toBe(today.tasks.length);
+    today.tasks.forEach((t) => expect(t.createdAt).toBeInstanceOf(Date));
+  });
+
+  it.each([
+    ["createTask", () => createTask(taskInput), json(taskJson(), 201), { status: "open", completedAt: null }],
+    ["completeTask", () => completeTask(TASK_ID), json(taskJson({ status: "done", completedAt: "2026-11-30T03:00:00.000Z" })), { status: "done", completedAt: expect.any(Date) }],
+    ["uncompleteTask", () => uncompleteTask(TASK_ID), json(taskJson()), { status: "open", completedAt: null }],
+  ])("%s returns the parsed Task", async (_label, call, response, expected) => {
+    respondWith(response);
+    const task = await call();
+    expect(task).toMatchObject({ id: TASK_ID, title: "Active recall", ...expected });
+    expect(task.createdAt).toBeInstanceOf(Date);
+  });
+
+  it.each([
+    ["getToday", () => getToday(), json({ date: "2026-11-30", tasks: [{ id: "nope" }] })],
+    ["completeTask", () => completeTask(TASK_ID), json({ id: TASK_ID })],
+  ])("%s rejects a malformed payload", async (_label, call, response) => {
+    respondWith(response);
+    await expect(call()).rejects.toBeDefined();
   });
 });

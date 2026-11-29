@@ -12,9 +12,13 @@ const nextIp = () => {
   return `10.${(clientCount >> 16) & 255}.${(clientCount >> 8) & 255}.${clientCount & 255}`;
 };
 
-export const createTestApp = async ({ baseURL = "http://localhost:3000", basePath = "" } = {}) => {
+export const createTestApp = async ({
+  baseURL = "http://localhost:3000",
+  basePath = "",
+  now,
+}: { baseURL?: string; basePath?: string; now?: () => Date } = {}) => {
   const db = await createTestDb();
-  const app = createApp({ basePath, db, authSecret: AUTH_SECRET, baseURL });
+  const app = createApp({ basePath, db, authSecret: AUTH_SECRET, baseURL, ...(now ? { now } : {}) });
 
   const client = () => {
     const ip = nextIp();
