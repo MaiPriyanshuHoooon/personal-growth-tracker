@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { TracksPage } from "./TracksPage";
+import { callsTo, json, problem, stubFetch, trackJson } from "../lib/fetch-stub.fixture";
+
+const templates = [
+  ["course", "Course"],
+  ["skill", "Skill"],
+  ["habit", "Habit"],
+  ["project", "Project"],
+  ["reading", "Reading"],
+  ["blank", "Blank"],
+] as const;
+const colors = ["Azure", "Spruce", "Ember", "Violet", "Crimson"];
+const exact = (name: string) => new RegExp(`^${name}$`, "i");
+
+const form = () => within(screen.getByRole("form", { name: "New track" }));
+const colorGroup = () => within(form().getByRole("group", { name: "Color" }));
+const nameInput = () => form().getByLabelText("Name") as HTMLInputElement;
+
+const renderEmpty = async () => {
+  const fetchMock = stubFetch({ "GET /api/tracks": () => json([]) });
+  render(<TracksPage />);
+  await screen.findByText(/no tracks yet/i);
+  return fetchMock;
+};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("TracksPage", () => {
+  it("lists tracks with their name and template", async () => {
+    stubFetch({
+      "GET /api/tracks": () =>
+        json([trackJson(), trackJson({ id: "33333333-3333-4333-8333-333333333333", name: "Guitar", template: "habit", color: "ember" })]),
+    });
+    render(<TracksPage />);
+    expect(screen.getByRole("heading", { name: "Tracks" })).toBeDefined();
+    const list = await screen.findByRole("list", { name: "Tracks" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    [
+      ["DSA", "Course"],
+      ["Guitar", "Habit"],
+    ].forEach(([name, template], i) => {
+      expect(within(items[i] as HTMLElement).getByText(name as string)).toBeDefined();
+      expect(within(items[i] as HTMLElement).getByText(exact(template as string))).toBeDefined();
+    });
+  });
+
+  it.each([
+    ["no tracks", () => json([]), "status", /no tracks yet/i],
+    ["load failure", () => problem(500, "Internal Server Error"), "alert", /load/i],
+  ])("%s", async (_label, reply, role, text) => {
+    stubFetch({ "GET /api/tracks": reply });
+    render(<TracksPage />);
+    const message = await screen.findByText(text);
+    if (role === "alert") expect(message.closest('[role="alert"], [aria-live]')).not.toBeNull();
+    expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it.each(templates)("template select offers %s", async (value, label) => {
+    await renderEmpty();
+    const option = within(form().getByRole("combobox", { name: "Template" })).getByRole("option", { name: label }) as HTMLOptionElement;
+    expect(option.value).toBe(value);
+  });
+
+  it("template select offers exactly the six templates", async () => {
+    await renderEmpty();
+    expect(within(form().getByRole("combobox", { name: "Template" })).getAllByRole("option")).toHaveLength(templates.length);
+  });
+
+  it.each(colors)("color picker offers %s by name", async (name) => {
+    await renderEmpty();
+    expect(colorGroup().getByRole("radio", { name: exact(name) })).toBeDefined();
+  });
+
+  it("color picker has five swatches with exactly one chosen", async () => {
+    await renderEmpty();
+    const radios = colorGroup().getAllByRole("radio") as HTMLInputElement[];
+    expect(radios).toHaveLength(colors.length);
+    expect(radios.filter((r) => r.checked)).toHaveLength(1);
+  });
+
+  it("creates a track and shows it in the list", async () => {
+    const fetchMock = stubFetch({
+      "GET /api/tracks": () => json([]),
+      "POST /api/tracks": () => json(trackJson({ name: "Rust", template: "skill", color: "ember" }), 201),
+    });
+    render(<TracksPage />);
+    await screen.findByText(/no tracks yet/i);
+    fireEvent.change(nameInput(), { target: { value: "Rust" } });
+    fireEvent.change(form().getByRole("combobox", { name: "Template" }), { target: { value: "skill" } });
+    fireEvent.click(colorGroup().getByRole("radio", { name: exact("Ember") }));
+    fireEvent.click(form().getByRole("button", { name: "Add track" }));
+    const list = await screen.findByRole("list", { name: "Tracks" });
+    expect(within(list).getByText("Rust")).toBeDefined();
+    expect(within(list).getByText(exact("Skill"))).toBeDefined();
+    expect(callsTo(fetchMock, "POST", "/api/tracks")[0]?.body).toEqual({ name: "Rust", template: "skill", color: "ember" });
+    expect(screen.queryByText(/no tracks yet/i)).toBeNull();
+    await waitFor(() => expect(nameInput().value).toBe(""));
+  });
+
+  it.each([
+    ["empty", ""],
+    ["whitespace only", "   "],
+    ["over 80 characters", "x".repeat(81)],
+  ])("rejects a %s name inline without calling the api", async (_label, value) => {
+    const fetchMock = await renderEmpty();
+    fireEvent.change(nameInput(), { target: { value } });
+    fireEvent.click(form().getByRole("button", { name: "Add track" }));
+    await waitFor(() => expect(nameInput().getAttribute("aria-invalid")).toBe("true"));
+    const describedBy = nameInput().getAttribute("aria-describedby") ?? "";
+    const error = document.getElementById(describedBy);
+    expect(error?.textContent?.trim()).toBeTruthy();
+    expect(document.activeElement).toBe(nameInput());
+    expect(callsTo(fetchMock, "POST", "/api/tracks")).toHaveLength(0);
+  });
+
+  it("clears the inline error once the name is fixed and submitted", async () => {
+    stubFetch({
+      "GET /api/tracks": () => json([]),
+      "POST /api/tracks": () => json(trackJson({ name: "Rust" }), 201),
+    });
+    render(<TracksPage />);
+    await screen.findByText(/no tracks yet/i);
+    fireEvent.click(form().getByRole("button", { name: "Add track" }));
+    await waitFor(() => expect(nameInput().getAttribute("aria-invalid")).toBe("true"));
+    fireEvent.change(nameInput(), { target: { value: "Rust" } });
+    fireEvent.click(form().getByRole("button", { name: "Add track" }));
+    await screen.findByRole("list", { name: "Tracks" });
+    expect(nameInput().getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("shows a server failure on create in an alert and keeps the list unchanged", async () => {
+    stubFetch({
+      "GET /api/tracks": () => json([]),
+      "POST /api/tracks": () => problem(400, "Bad Request"),
+    });
+    render(<TracksPage />);
+    await screen.findByText(/no tracks yet/i);
+    fireEvent.change(nameInput(), { target: { value: "Rust" } });
+    fireEvent.click(form().getByRole("button", { name: "Add track" }));
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect(screen.queryByText("Rust")).toBeNull();
+  });
+});

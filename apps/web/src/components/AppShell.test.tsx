@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
+import { json, stubFetch } from "../lib/fetch-stub.fixture";
 
 const tabs = ["Today", "Plan", "Revise", "Insights", "More"];
 const modes = ["System", "Light", "Dark"];
@@ -9,6 +10,7 @@ const exact = (name: string) => new RegExp(`^${name}$`, "i");
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   localStorage.clear();
   document.documentElement.removeAttribute("data-mode");
   document.documentElement.removeAttribute("data-accent");
@@ -85,5 +87,14 @@ describe("AppShell", () => {
     fireEvent.click(within(screen.getByRole("group", { name: "Appearance" })).getByRole("radio", { name: exact("Dark") }));
     expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
     expect(document.documentElement.getAttribute("data-accent")).toBe("violet");
+  });
+
+  it("More opens the Tracks page with its create form", async () => {
+    stubFetch({ "GET /api/tracks": () => json([]) });
+    render(<AppShell />);
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "More" }));
+    const main = within(screen.getByRole("main"));
+    expect(await main.findByRole("heading", { name: "Tracks" })).toBeDefined();
+    expect(main.getByRole("form", { name: "New track" })).toBeDefined();
   });
 });
