@@ -24,7 +24,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ✅ App shell: floating tab bar (phone), inset sidebar (desktop), large titles
 - ✅ API `/healthz` + problem+json errors + security headers (PGlite moves to M1)
 - ✅ CI: typecheck, lint, test, build, gitleaks
-- ⬜ Pre-commit hook, Claude hooks
+- ✅ Pre-commit hook (typecheck, lint, test)
 - Acceptance: `npm run dev` runs; CI green; theme switch works
 
 ## M1 — Sign-in, tracks, Today
@@ -32,7 +32,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ⬜ Authz middleware + authz matrix test
 - ⬜ Tracks CRUD + templates + metric definitions
 - ⬜ Today view: time blocks, tick boxes, optimistic tick + undo
-- ⬜ Deploy: Vercel project (web + Hono function) + Neon Postgres + security headers in vercel.json (pulled forward)
+- ✅ Deploy: Vercel (web + Hono function, mypersonalgrowth.vercel.app) + Neon Postgres + security headers in vercel.json
 - Acceptance: sign in on phone, create a track, tick a task; cross-user requests 404
 
 ## M2 — Plans and heatmap
