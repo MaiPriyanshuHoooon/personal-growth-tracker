@@ -4,7 +4,7 @@
 
 ## What it is
 - **VM / VPS**: virtual machine with its own OS, CPU, RAM, disk and public IP. You install and patch everything.
-- **Always Free Ampere A1**: up to 4 ARM cores and 24 GB RAM in total, plus around 200 GB block storage, at no cost.
+- **Always Free Ampere A1**: 2 OCPUs and 12 GB RAM in total (1,500 OCPU-hours and 9,000 GB-hours a month; cut from 4 and 24 in 2026), plus 200 GB of block storage, at no cost. Idle rule: under 20% CPU, network and memory (p95) over 7 days can get reclaimed.
 - **SSH**: encrypted remote shell, signed in with a key pair (private key on the Mac, public key on the VM).
 
 ## Why we use it here
