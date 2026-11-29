@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { HealthResponse } from "@pgt/contracts";
 import { vercelApp } from "./vercel";
 import { securityHeaders } from "./security-headers.fixture";
@@ -44,23 +44,26 @@ describe("vercelApp security headers", () => {
 });
 
 describe("vercelApp /api/cron/daily", () => {
+  const strongSecret = "s3cret-".repeat(5);
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it.each([
-    ["no authorization", undefined, 401],
-    ["wrong secret", "Bearer nope", 401],
-    ["correct secret", "Bearer s3cret", 200],
-  ])("%s returns %i", async (_name, authorization, status) => {
-    vi.stubEnv("CRON_SECRET", "s3cret");
+    ["unset", undefined, "Bearer undefined", 401],
+    ["unset", undefined, undefined, 401],
+    ["empty", "", "Bearer ", 401],
+    ["empty", "", "Bearer", 401],
+    ["valid", strongSecret, `Bearer ${strongSecret}`, 200],
+    ["valid", strongSecret, `bearer ${strongSecret}`, 401],
+    ["valid", strongSecret, `Bearer ${strongSecret.slice(0, -1)}`, 401],
+    ["short", "s3cret", "Bearer s3cret", 401],
+  ])("secret %s, secret value %j, header %j returns %i", async (_name, secret, authorization, status) => {
+    vi.stubEnv("CRON_SECRET", secret);
     const res = await vercelApp.request("/api/cron/daily", { headers: authorization ? { authorization } : {} });
     expect(res.status).toBe(status);
     if (status === 401) expect(res.headers.get("content-type")).toContain("application/problem+json");
     else expect(await res.json()).toEqual({ ran: [] });
-    vi.unstubAllEnvs();
-  });
-
-  it("returns 401 when CRON_SECRET is unset even with 'Bearer undefined'", async () => {
-    vi.stubEnv("CRON_SECRET", "");
-    const res = await vercelApp.request("/api/cron/daily", { headers: { authorization: "Bearer undefined" } });
-    expect(res.status).toBe(401);
-    vi.unstubAllEnvs();
   });
 });

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
@@ -25,7 +26,11 @@ export const createApp = (basePath = "") => {
   api.get("/healthz", (c) => c.json<HealthResponse>({ status: "ok" }));
 
   api.get("/cron/daily", (c) => {
-    if (c.req.header("authorization") !== `Bearer ${process.env.CRON_SECRET}`) return problem(401, "Unauthorized");
+    const secret = process.env.CRON_SECRET;
+    if (!secret || secret.length < 32) return problem(401, "Unauthorized");
+    const expected = Buffer.from(`Bearer ${secret}`);
+    const actual = Buffer.from(c.req.header("authorization") ?? "");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return problem(401, "Unauthorized");
     return c.json({ ran: [] });
   });
 
