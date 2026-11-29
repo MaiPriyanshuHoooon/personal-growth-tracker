@@ -2,8 +2,14 @@
   "name": "personal-growth-tracker",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
-  "workspaces": ["packages/*", "apps/web", "apps/api"],
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/web",
+    "apps/api"
+  ],
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
     "dev": "npm run tokens && concurrently -n api,web \"npm -w apps/api run dev\" \"npm -w apps/web run dev\"",
@@ -21,5 +27,9 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.8",
+    "@neon/env": "^2.1.11"
   }
 }
