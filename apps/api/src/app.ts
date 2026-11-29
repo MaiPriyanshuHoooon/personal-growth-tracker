@@ -10,8 +10,8 @@ const problem = (status: number, title: string) =>
     headers: { "content-type": "application/problem+json" },
   });
 
-export const createApp = () => {
-  const api = new Hono();
+export const createApp = (basePath = "") => {
+  const api = new Hono().basePath(basePath);
 
   api.use(
     secureHeaders({
@@ -23,6 +23,11 @@ export const createApp = () => {
   );
 
   api.get("/healthz", (c) => c.json<HealthResponse>({ status: "ok" }));
+
+  api.get("/cron/daily", (c) => {
+    if (c.req.header("authorization") !== `Bearer ${process.env.CRON_SECRET}`) return problem(401, "Unauthorized");
+    return c.json({ ran: [] });
+  });
 
   api.notFound(() => problem(404, "Not Found"));
 
