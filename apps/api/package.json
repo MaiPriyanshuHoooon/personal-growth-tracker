@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "typecheck": "tsc -p ."
+    "dev": "tsx watch --conditions=source src/server.ts",
+    "typecheck": "tsc -p .",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

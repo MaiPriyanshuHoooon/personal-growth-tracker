@@ -2,3 +2,5 @@
 
 - The inline theme script in `apps/web/index.html` needs a CSP hash (or nonce) once the web CSP ships in M7.
 - TypeScript is held at 6.x because typescript-eslint does not support TS 7 yet; Dependabot ignores TS majors. Lift the ignore when typescript-eslint adds TS 7 peer support.
+- `createTrack` inserts the track and its metric definitions non-atomically on neon-http; move to neon-serverless Pool (websocket) transactions or a single CTE.
+- Track parent cycles and self-parenting are not prevented in `updateTrack`.

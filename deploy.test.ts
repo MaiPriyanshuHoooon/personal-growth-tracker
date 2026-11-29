@@ -71,6 +71,15 @@ describe("vercel.json build", () => {
     expect(cmd).toMatch(/npm run tokens\s*&&.*(apps\/web|@pgt\/web).*build/);
   });
 
+  it("buildCommand builds contracts before the web app", () => {
+    expect(load().buildCommand ?? "").toMatch(/packages\/contracts run build\s*&&.*apps\/web/);
+  });
+
+  it("contracts runtime export is built JS", () => {
+    const pkg = JSON.parse(read("packages/contracts/package.json")) as { exports: { ".": { default: string } } };
+    expect(pkg.exports["."].default).toBe("./dist/index.js");
+  });
+
   it("outputDirectory is apps/web/dist", () => {
     expect(load().outputDirectory).toBe("apps/web/dist");
   });
@@ -189,8 +198,12 @@ const importStatements = (source: string) =>
 
 const tsOnlyWorkspacePackages = () =>
   globSync("packages/*/package.json", { cwd: fileURLToPath(root) })
-    .map((file) => JSON.parse(read(file)) as { name: string; exports?: Record<string, string> })
-    .filter((pkg) => Object.values(pkg.exports ?? {}).some((target) => target.endsWith(".ts")))
+    .map((file) => JSON.parse(read(file)) as { name: string; exports?: Record<string, string | { default?: string }> })
+    .filter((pkg) =>
+      Object.values(pkg.exports ?? {})
+        .map((target) => (typeof target === "string" ? target : target.default ?? ""))
+        .some((runtimeTarget) => runtimeTarget.endsWith(".ts")),
+    )
     .map((pkg) => pkg.name);
 
 describe("vercel function ESM output", () => {

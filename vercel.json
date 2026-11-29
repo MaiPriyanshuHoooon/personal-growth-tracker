@@ -3,7 +3,7 @@
   "regions": [
     "sin1"
   ],
-  "buildCommand": "npm run tokens && npm -w apps/web run build",
+  "buildCommand": "npm run tokens && npm -w packages/contracts run build && npm -w apps/web run build",
   "outputDirectory": "apps/web/dist",
   "rewrites": [
     {
