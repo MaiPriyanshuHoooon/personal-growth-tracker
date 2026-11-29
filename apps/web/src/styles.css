@@ -1,0 +1,59 @@
+@import "tailwindcss";
+@import "@pgt/design-tokens/tokens.css";
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--text);
+  --color-ink-secondary: var(--text-secondary);
+  --color-separator: var(--separator);
+  --color-on-accent: var(--on-accent);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Inter, sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+  --glass: color-mix(in srgb, var(--surface) 92%, transparent);
+  --shadow-soft: 0 8px 24px rgb(0 0 0 / 0.08);
+  --accent-gradient: linear-gradient(135deg, var(--accent-from), var(--accent-to));
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Inter, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--separator);
+  box-shadow: var(--shadow-soft);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@utility btn-accent {
+  background: var(--accent-gradient);
+  color: var(--on-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-to);
+  outline-offset: 2px;
+}

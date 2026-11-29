@@ -5,6 +5,7 @@
   "engines": { "node": ">=24" },
   "workspaces": ["packages/*", "apps/web", "apps/api"],
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "dev": "npm run tokens && concurrently -n api,web \"npm -w apps/api run dev\" \"npm -w apps/web run dev\"",
     "tokens": "npm -w packages/design-tokens run build",
     "build": "npm run tokens && npm -ws --if-present run build",

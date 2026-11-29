@@ -30,3 +30,10 @@ Full plan: `docs/plan.md`. Phase tracker: `docs/roadmap.md` (update it with ever
 - Commit after every feature and fix (Conventional Commits, author Priyanshu Malik, no Claude attribution), then `git push`.
 - New concept worth learning → add `learn/NNN-slug.md` and link it from `learn/000-index.md`.
 - Report progress as a table: step | agent | status | commit.
+
+## Communication (mirrors Priyanshu's global rules, so cloud sessions follow them too)
+- Replies that report a result start with "Hey Priyanshu,".
+- Concise, compressed bullets. First line `⭐ Key:` with the most important point in bold.
+- Progress as tables. Concepts and architecture with diagrams (Mermaid inline, `.excalidraw` for lasting ones).
+- Anything that needs Priyanshu (account, key, login, approval) goes in a "🙋 You do" table right away.
+- Never add Claude/Anthropic attribution to commits or PRs.
