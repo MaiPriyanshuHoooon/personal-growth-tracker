@@ -5,6 +5,7 @@ export const modes = {
     text: "#1D1D1F",
     textSecondary: "#6E6E73",
     separator: "#D2D2D7",
+    shadow: "0 8px 24px rgb(0 0 0 / 0.08)",
   },
   dark: {
     background: "#1C1C1E",
@@ -12,8 +13,13 @@ export const modes = {
     text: "#F5F5F7",
     textSecondary: "#A1A1A6",
     separator: "#48484A",
+    shadow: "0 8px 24px rgb(0 0 0 / 0.4)",
   },
 } as const;
+
+export const radius = { sm: 12, md: 16, lg: 20 } as const;
+
+export const space = 8;
 
 export const accents = {
   ember: { from: "#FF8A3D", to: "#F26A3A", onAccent: "#1D1D1F" },

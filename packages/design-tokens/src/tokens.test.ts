@@ -109,7 +109,7 @@ describe("toCss", () => {
   const css = toCss();
   const block = (pattern: RegExp) => css.match(pattern)?.[1] ?? "";
   const declares = (body: string, name: string, value: string) =>
-    new RegExp(`${name}:\\s*${value}\\s*(;|$)`, "i").test(body);
+    new RegExp(`${name}:\\s*${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*(;|$)`, "i").test(body);
 
   const themeBlocks = {
     light: block(/:root\[data-theme="light"\][^{]*\{([^}]*)\}/),
@@ -123,6 +123,7 @@ describe("toCss", () => {
     ["--text", "text"],
     ["--text-secondary", "textSecondary"],
     ["--separator", "separator"],
+    ["--shadow-card", "shadow"],
   ] as const;
 
   it.each([
@@ -158,11 +159,18 @@ describe("toCss", () => {
     expect(declares(body, cssVar, accents[name][key])).toBe(true);
   });
 
+  it.each(accentNames)("emits --swatch-%s as a gradient of its accent", (name) => {
+    expect(css).toContain(
+      `--swatch-${name}: linear-gradient(135deg, ${accents[name].from}, ${accents[name].to})`,
+    );
+  });
+
   it.each([
     ["--radius-sm", "12px"],
     ["--radius-md", "16px"],
     ["--radius-lg", "20px"],
     ["--space-1", "8px"],
+    ["--space-4", "32px"],
   ])("defines %s as %s", (name, value) => {
     expect(declares(css, name, value)).toBe(true);
   });

@@ -26,9 +26,9 @@ describe("AppShell", () => {
     expect(main.getByRole("heading", { level: 1 }).textContent).toBe("Today");
   });
 
-  it.each(accents)("accent radio group offers %s", (name) => {
+  it.each(accents)("accent group offers %s", (name) => {
     render(<AppShell />);
-    const group = within(screen.getByRole("radiogroup", { name: "Accent" }));
+    const group = within(screen.getByRole("group", { name: "Accent" }));
     expect(group.getByRole("radio", { name: exact(name) })).toBeDefined();
   });
 
@@ -36,11 +36,24 @@ describe("AppShell", () => {
     "choosing %s then %s sets data-accent to the latter",
     (first, second) => {
       render(<AppShell />);
-      const group = within(screen.getByRole("radiogroup", { name: "Accent" }));
+      const group = within(screen.getByRole("group", { name: "Accent" }));
       fireEvent.click(group.getByRole("radio", { name: exact(first) }));
       fireEvent.click(group.getByRole("radio", { name: exact(second) }));
       expect(document.documentElement.getAttribute("data-accent")).toBe(second);
       expect((group.getByRole("radio", { name: exact(second) }) as HTMLInputElement).checked).toBe(true);
     },
   );
+
+  it.each([
+    [["Light"], "light"],
+    [["Dark"], "dark"],
+    [["Dark", "System"], null],
+    [["Light", "System"], null],
+    [["Dark", "Light"], "light"],
+  ])("choosing %j sets data-theme to %s", (labels, expected) => {
+    render(<AppShell />);
+    const group = within(screen.getByRole("group", { name: "Mode" }));
+    labels.forEach((label) => fireEvent.click(group.getByRole("radio", { name: exact(label) })));
+    expect(document.documentElement.getAttribute("data-theme")).toBe(expected);
+  });
 });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { GlassCard } from "./GlassCard";
-import { accentNames, applyTheme, loadTheme, modes, saveTheme, type Accent, type Mode, type Theme } from "../lib/theme";
+import { accentNames, applyTheme, loadTheme, modePreferences, saveTheme, type Accent, type Mode, type Theme } from "../lib/theme";
 
 const modeLabels: Record<Mode, string> = { system: "System", light: "Light", dark: "Dark" };
 const accentLabels: Record<Accent, string> = {
@@ -10,8 +10,6 @@ const accentLabels: Record<Accent, string> = {
   violet: "Violet",
   azure: "Azure",
 };
-const swatch = (accent: Accent) =>
-  `linear-gradient(135deg, var(--swatch-${accent}-from), var(--swatch-${accent}-to))`;
 
 export const AppearanceCard = () => {
   const [theme, setTheme] = useState<Theme>(loadTheme);
@@ -26,11 +24,12 @@ export const AppearanceCard = () => {
     <GlassCard className="flex flex-col gap-6">
       <h2 className="text-[20px] font-semibold tracking-tight">Appearance</h2>
 
-      <div role="radiogroup" aria-label="Mode" className="grid grid-cols-3 gap-1 rounded-[var(--radius-md)] bg-bg p-1">
-        {modes.map((mode) => (
+      <fieldset className="grid grid-cols-3 gap-1 rounded-group bg-bg p-1">
+        <legend className="sr-only">Mode</legend>
+        {modePreferences.map((mode) => (
           <label
             key={mode}
-            className="flex min-h-11 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-[15px] font-medium has-checked:btn-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
+            className="flex min-h-11 cursor-pointer items-center justify-center rounded-control text-[15px] font-medium has-checked:btn-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
           >
             <input
               type="radio"
@@ -42,13 +41,14 @@ export const AppearanceCard = () => {
             {modeLabels[mode]}
           </label>
         ))}
-      </div>
+      </fieldset>
 
-      <div role="radiogroup" aria-label="Accent" className="grid grid-cols-5 gap-2">
+      <fieldset className="grid grid-cols-5 gap-2">
+        <legend className="sr-only">Accent</legend>
         {accentNames.map((accent) => (
           <label
             key={accent}
-            className="flex min-h-11 cursor-pointer flex-col items-center gap-1 text-[13px] has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
+            className="flex min-h-11 cursor-pointer flex-col items-center gap-1 text-[13px] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
           >
             <input
               type="radio"
@@ -59,7 +59,7 @@ export const AppearanceCard = () => {
             />
             <span
               aria-hidden="true"
-              style={{ background: swatch(accent) }}
+              style={{ background: `var(--swatch-${accent})` }}
               className="size-10 rounded-full ring-2 ring-transparent ring-offset-2 ring-offset-surface peer-checked:ring-ink"
             />
             <span className="text-ink-secondary peer-checked:font-semibold peer-checked:text-ink">
@@ -67,7 +67,7 @@ export const AppearanceCard = () => {
             </span>
           </label>
         ))}
-      </div>
+      </fieldset>
     </GlassCard>
   );
 };

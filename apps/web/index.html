@@ -6,12 +6,17 @@
     <meta name="color-scheme" content="light dark" />
     <title>Growth Tracker</title>
     <script>
+      var accent = "ember";
+      var mode = null;
       try {
         var t = JSON.parse(localStorage.getItem("pgt-theme") || "null") || {};
-        var r = document.documentElement;
-        if (t.mode === "light" || t.mode === "dark") r.setAttribute("data-theme", t.mode);
-        r.setAttribute("data-accent", t.accent || "ember");
+        if (["ember", "spruce", "crimson", "violet", "azure"].indexOf(t.accent) >= 0) accent = t.accent;
+        if (t.mode === "light" || t.mode === "dark") mode = t.mode;
       } catch (e) {}
+      var r = document.documentElement;
+      r.setAttribute("data-accent", accent);
+      if (mode) r.setAttribute("data-theme", mode);
+      else r.removeAttribute("data-theme");
     </script>
   </head>
   <body>

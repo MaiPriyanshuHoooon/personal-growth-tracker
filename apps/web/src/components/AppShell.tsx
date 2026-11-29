@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CalendarDays, CalendarRange, Ellipsis, Layers, LineChart, type LucideIcon } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { AppearanceCard } from "./AppearanceCard";
 import { snappy } from "../lib/motion";
 
@@ -14,14 +14,12 @@ const pages: { title: string; icon: LucideIcon }[] = [
 
 export const AppShell = () => {
   const [current, setCurrent] = useState("Today");
-  const reduceMotion = useReducedMotion();
-  const spring = reduceMotion ? { duration: 0 } : snappy;
 
   return (
     <div className="min-h-dvh md:flex">
       <nav
         aria-label="Primary"
-        className="glass fixed inset-x-0 bottom-0 z-10 flex justify-around rounded-none border-x-0 border-b-0 px-2 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:justify-start md:gap-1 md:rounded-none md:border-y-0 md:border-l-0 md:p-4"
+        className="glass fixed inset-x-0 bottom-0 z-10 flex justify-around border-0 border-t px-2 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:justify-start md:gap-1 md:border-t-0 md:border-r md:p-4"
       >
         {pages.map(({ title, icon: Icon }) => {
           const active = title === current;
@@ -31,18 +29,18 @@ export const AppShell = () => {
               type="button"
               aria-current={active ? "page" : undefined}
               onClick={() => setCurrent(title)}
-              whileTap={{ scale: reduceMotion ? 1 : 0.94 }}
-              transition={spring}
-              className={`relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] px-2 text-[11px] font-medium md:flex-none md:flex-row md:justify-start md:gap-3 md:px-3 md:text-[15px] ${
+              whileTap={{ scale: 0.94 }}
+              transition={snappy}
+              className={`relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-2 text-[11px] font-medium md:flex-none md:flex-row md:justify-start md:gap-3 md:px-3 md:text-[15px] ${
                 active ? "text-on-accent" : "text-ink-secondary"
               }`}
             >
               {active && (
                 <motion.span
                   layoutId="active-tab"
-                  transition={spring}
+                  transition={snappy}
                   aria-hidden="true"
-                  className="btn-accent absolute inset-0 rounded-[var(--radius-sm)]"
+                  className="btn-accent absolute inset-0 rounded-control"
                 />
               )}
               <Icon aria-hidden="true" className="relative size-6 md:size-5" />

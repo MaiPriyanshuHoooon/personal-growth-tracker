@@ -1,14 +1,13 @@
+import { accents } from "@pgt/design-tokens";
+
 export type Mode = "system" | "light" | "dark";
-export type Accent = "ember" | "spruce" | "crimson" | "violet" | "azure";
+export type Accent = keyof typeof accents;
 export type Theme = { mode: Mode; accent: Accent };
 
-export const modes: readonly Mode[] = ["system", "light", "dark"];
-export const accentNames: readonly Accent[] = ["ember", "spruce", "crimson", "violet", "azure"];
+export const modePreferences: readonly Mode[] = ["system", "light", "dark"];
+export const accentNames = Object.keys(accents) as Accent[];
 export const defaultTheme: Theme = { mode: "system", accent: "ember" };
 const storageKey = "pgt-theme";
-
-export const resolveMode = (mode: Mode, systemPrefersDark: boolean): "light" | "dark" =>
-  mode === "system" ? (systemPrefersDark ? "dark" : "light") : mode;
 
 export const applyTheme = ({ mode, accent }: Theme, root: HTMLElement = document.documentElement) => {
   if (mode === "system") root.removeAttribute("data-theme");
@@ -20,7 +19,7 @@ export const loadTheme = (): Theme => {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as Partial<Theme> | null;
     return {
-      mode: modes.find((m) => m === saved?.mode) ?? defaultTheme.mode,
+      mode: modePreferences.find((m) => m === saved?.mode) ?? defaultTheme.mode,
       accent: accentNames.find((a) => a === saved?.accent) ?? defaultTheme.accent,
     };
   } catch {

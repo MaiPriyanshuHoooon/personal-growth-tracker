@@ -1,5 +1,7 @@
+import { STATUS_CODES } from "node:http";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
+import { HTTPException } from "hono/http-exception";
 import type { HealthResponse } from "@pgt/contracts";
 
 const problem = (status: number, title: string) =>
@@ -8,18 +10,29 @@ const problem = (status: number, title: string) =>
     headers: { "content-type": "application/problem+json" },
   });
 
-export const app = new Hono();
+export const createApp = () => {
+  const api = new Hono();
 
-app.use(
-  secureHeaders({
-    xFrameOptions: "DENY",
-    referrerPolicy: "strict-origin-when-cross-origin",
-    crossOriginOpenerPolicy: "same-origin",
-  }),
-);
+  api.use(
+    secureHeaders({
+      xFrameOptions: "DENY",
+      referrerPolicy: "strict-origin-when-cross-origin",
+      crossOriginOpenerPolicy: "same-origin",
+      contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+    }),
+  );
 
-app.get("/healthz", (c) => c.json<HealthResponse>({ status: "ok" }));
+  api.get("/healthz", (c) => c.json<HealthResponse>({ status: "ok" }));
 
-app.notFound(() => problem(404, "Not Found"));
+  api.notFound(() => problem(404, "Not Found"));
 
-app.onError(() => problem(500, "Internal Server Error"));
+  api.onError((err) => {
+    if (err instanceof HTTPException) return problem(err.status, STATUS_CODES[err.status] ?? "Error");
+    console.error(err);
+    return problem(500, "Internal Server Error");
+  });
+
+  return api;
+};
+
+export const app = createApp();
