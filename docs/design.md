@@ -62,8 +62,8 @@ Two modes × five accents, with our own colours (the original brief). Do not use
 
 | Accent | Gradient | Drives |
 |---|---|---|
-| `azure` (default) | `#64D2FF → #0A84FF` | tint, tint ring/fill/edge, ambient light pools, hero glow, primary button, ring/chart highlight |
-| `spruce` | `#4FB286 → #1F5F45` | same |
+| `azure` | `#64D2FF → #0A84FF` | tint, tint ring/fill/edge, ambient light pools, hero glow, primary button, ring/chart highlight |
+| `spruce` (default) | `#4FB286 → #1F5F45` | same |
 | `ember` | `#FF8A3D → #E8412C` | same |
 | `violet` | `#BF5AF2 → #5E5CE6` | same |
 | `crimson` | `#FF6B6B → #C81E3A` | same |

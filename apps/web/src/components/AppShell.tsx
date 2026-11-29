@@ -1,8 +1,10 @@
-import { useState } from "react";
-import { CalendarDays, CalendarRange, Ellipsis, Layers, LineChart, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, CalendarRange, Ellipsis, Layers, LineChart, Sprout, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
-import { AppearanceCard } from "./AppearanceCard";
-import { snappy } from "../lib/motion";
+import { GlassCard } from "./GlassCard";
+import { LiquidDefs, LiquidGlass } from "./LiquidGlass";
+import { TodayPage } from "./TodayPage";
+import { rise, snappy, stagger } from "../lib/motion";
 
 const pages: { title: string; icon: LucideIcon }[] = [
   { title: "Today", icon: CalendarDays },
@@ -12,15 +14,59 @@ const pages: { title: string; icon: LucideIcon }[] = [
   { title: "More", icon: Ellipsis },
 ];
 
+const dateFormat = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" });
+
+const useCompactOnScroll = () => {
+  const [compact, setCompact] = useState(false);
+
+  useEffect(() => {
+    const phone = window.matchMedia("(max-width: 767px)");
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const delta = y - last;
+      if (!phone.matches || Math.abs(delta) < 8) return;
+      last = y;
+      setCompact(delta > 0 && y > 48);
+    };
+    const onChange = () => setCompact(false);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    phone.addEventListener("change", onChange);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      phone.removeEventListener("change", onChange);
+    };
+  }, []);
+
+  return [compact, setCompact] as const;
+};
+
 export const AppShell = () => {
   const [current, setCurrent] = useState("Today");
+  const [compact, setCompact] = useCompactOnScroll();
+  const today = useMemo(() => dateFormat.format(new Date()), []);
 
   return (
-    <div className="min-h-dvh md:flex">
-      <nav
+    <div className="app">
+      <LiquidDefs />
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
+
+      <LiquidGlass
+        as="nav"
         aria-label="Primary"
-        className="glass fixed inset-x-0 bottom-0 z-10 flex justify-around border-0 border-t px-2 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:justify-start md:gap-1 md:border-t-0 md:border-r md:p-4"
+        className="nav"
+        animate={{ scale: compact ? 0.86 : 1 }}
+        transition={snappy}
+        onFocus={() => setCompact(false)}
       >
+        <div className="brand">
+          <span aria-hidden="true" className="brand-mark">
+            <Sprout />
+          </span>
+          <span className="t-headline">Growth</span>
+        </div>
         {pages.map(({ title, icon: Icon }) => {
           const active = title === current;
           return (
@@ -31,28 +77,35 @@ export const AppShell = () => {
               onClick={() => setCurrent(title)}
               whileTap={{ scale: 0.94 }}
               transition={snappy}
-              className={`relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-2 text-[11px] font-medium md:flex-none md:flex-row md:justify-start md:gap-3 md:px-3 md:text-[15px] ${
-                active ? "text-on-accent" : "text-ink-secondary"
-              }`}
+              className="nav-item"
             >
-              {active && (
-                <motion.span
-                  layoutId="active-tab"
-                  transition={snappy}
-                  aria-hidden="true"
-                  className="btn-accent absolute inset-0 rounded-control"
-                />
-              )}
-              <Icon aria-hidden="true" className="relative size-6 md:size-5" />
-              <span className="relative">{title}</span>
+              {active && <motion.span layoutId="nav-pill" transition={snappy} aria-hidden="true" className="pill" />}
+              <motion.span className="nav-icon" animate={{ y: compact ? 8 : 0 }} transition={snappy}>
+                <Icon aria-hidden="true" />
+              </motion.span>
+              <motion.span className="nav-label" animate={{ opacity: compact ? 0 : 1 }} transition={snappy}>
+                {title}
+              </motion.span>
             </motion.button>
           );
         })}
-      </nav>
+      </LiquidGlass>
 
-      <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-28 md:px-8 md:pb-8">
-        <h1 className="mb-6 text-[34px] leading-[41px] font-bold tracking-[-0.02em]">{current}</h1>
-        <AppearanceCard />
+      <main id="main" className="main">
+        <motion.div key={current} variants={stagger} initial="hidden" animate="show" className="stack">
+          <motion.header variants={rise} className="page-head span-2">
+            <h1 className="t-title1">{current}</h1>
+            <p className="t-callout c-2">{today}</p>
+          </motion.header>
+          {current === "Today" ? (
+            <TodayPage />
+          ) : (
+            <GlassCard className="span-2" label={`${current} placeholder`}>
+              <h2 className="t-headline">{current}</h2>
+              <p className="t-subhead c-3">Arriving in a later milestone.</p>
+            </GlassCard>
+          )}
+        </motion.div>
       </main>
     </div>
   );

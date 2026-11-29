@@ -45,12 +45,12 @@ describe("AppShell", () => {
     expect(within(screen.getByRole("group", { name: group })).getAllByRole("radio")).toHaveLength(count);
   });
 
-  it("starts with System and Azure checked", () => {
+  it("starts with System and Spruce checked", () => {
     render(<AppShell />);
     const radio = (group: string, name: string) =>
       within(screen.getByRole("group", { name: group })).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
     expect(radio("Appearance", "System").checked).toBe(true);
-    expect(radio("Accent", "Azure").checked).toBe(true);
+    expect(radio("Accent", "Spruce").checked).toBe(true);
   });
 
   it.each(accents.map((name, i) => [accents[(i + 1) % accents.length] ?? name, name]))(

@@ -10,8 +10,8 @@ afterEach(() => {
 });
 
 describe("defaultTheme", () => {
-  it("is system mode with azure", () => {
-    expect(defaultTheme).toEqual({ mode: "system", accent: "azure" });
+  it("is system mode with spruce", () => {
+    expect(defaultTheme).toEqual({ mode: "system", accent: "spruce" });
   });
 });
 
@@ -52,14 +52,14 @@ const stubStorage = (read: () => string | null) =>
   vi.stubGlobal("localStorage", { getItem: read, setItem: () => undefined });
 
 const storedCases = [
-  ["corrupt JSON", () => "{not json", "system", "azure"],
-  ["invalid accent", () => JSON.stringify({ mode: "dark", accent: "<script>" }), "dark", "azure"],
-  ["prototype key as accent", () => JSON.stringify({ mode: "light", accent: "constructor" }), "light", "azure"],
-  ["removed paper theme as accent", () => JSON.stringify({ mode: "dark", accent: "paper" }), "dark", "azure"],
+  ["corrupt JSON", () => "{not json", "system", "spruce"],
+  ["invalid accent", () => JSON.stringify({ mode: "dark", accent: "<script>" }), "dark", "spruce"],
+  ["prototype key as accent", () => JSON.stringify({ mode: "light", accent: "constructor" }), "light", "spruce"],
+  ["removed paper theme as accent", () => JSON.stringify({ mode: "dark", accent: "paper" }), "dark", "spruce"],
   ["invalid mode", () => JSON.stringify({ mode: "sepia", accent: "violet" }), "system", "violet"],
-  ["null payload", () => "null", "system", "azure"],
-  ["array payload", () => "[]", "system", "azure"],
-  ["getItem throwing", () => { throw new Error("denied"); }, "system", "azure"],
+  ["null payload", () => "null", "system", "spruce"],
+  ["array payload", () => "[]", "system", "spruce"],
+  ["getItem throwing", () => { throw new Error("denied"); }, "system", "spruce"],
   ["valid light", () => JSON.stringify({ mode: "light", accent: "ember" }), "light", "ember"],
   ["valid dark", () => JSON.stringify({ mode: "dark", accent: "spruce" }), "dark", "spruce"],
   ["valid system", () => JSON.stringify({ mode: "system", accent: "crimson" }), "system", "crimson"],

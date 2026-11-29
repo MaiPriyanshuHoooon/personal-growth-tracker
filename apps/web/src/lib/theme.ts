@@ -6,12 +6,12 @@ export type Theme = { mode: Mode; accent: Accent };
 
 export const modePreferences: readonly Mode[] = ["system", "light", "dark"];
 export const accentNames = Object.keys(accents) as Accent[];
-export const defaultTheme: Theme = { mode: "system", accent: "ember" };
+export const defaultTheme: Theme = { mode: "system", accent: "spruce" };
 const storageKey = "pgt-theme";
 
 export const applyTheme = ({ mode, accent }: Theme, root: HTMLElement = document.documentElement) => {
-  if (mode === "system") root.removeAttribute("data-theme");
-  else root.setAttribute("data-theme", mode);
+  if (mode === "system") root.removeAttribute("data-mode");
+  else root.setAttribute("data-mode", mode);
   root.setAttribute("data-accent", accent);
 };
 

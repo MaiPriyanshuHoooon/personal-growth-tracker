@@ -357,8 +357,8 @@ describe("toCss", () => {
     },
   );
 
-  it.each(accentVars)(":root defaults %s to azure light as %s", (key, cssVar) => {
-    expectSameValue(declsFor(":root")[cssVar], accents().azure?.light?.[key]);
+  it.each(accentVars)(":root defaults %s to spruce light as %s", (key, cssVar) => {
+    expectSameValue(declsFor(":root")[cssVar], accents().spruce?.light?.[key]);
   });
 
   it.each(accentBlocks.flatMap(([name, mode, selector, media]) => accentVars.map(([key, cssVar]) => [selector, media ?? "", cssVar, name, mode, key, media] as const)))(

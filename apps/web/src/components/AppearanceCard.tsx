@@ -1,14 +1,17 @@
 import { useState } from "react";
+import { motion } from "motion/react";
 import { GlassCard } from "./GlassCard";
+import { LiquidGlass } from "./LiquidGlass";
+import { snappy } from "../lib/motion";
 import { accentNames, applyTheme, loadTheme, modePreferences, saveTheme, type Accent, type Mode, type Theme } from "../lib/theme";
 
 const modeLabels: Record<Mode, string> = { system: "System", light: "Light", dark: "Dark" };
 const accentLabels: Record<Accent, string> = {
-  ember: "Ember",
-  spruce: "Spruce",
-  crimson: "Crimson",
-  violet: "Violet",
   azure: "Azure",
+  spruce: "Spruce",
+  ember: "Ember",
+  violet: "Violet",
+  crimson: "Crimson",
 };
 
 export const AppearanceCard = () => {
@@ -21,16 +24,13 @@ export const AppearanceCard = () => {
   };
 
   return (
-    <GlassCard className="flex flex-col gap-6">
-      <h2 className="text-[20px] font-semibold tracking-tight">Appearance</h2>
+    <GlassCard className="span-2 stack-lg">
+      <h2 className="t-headline">Appearance</h2>
 
-      <fieldset className="grid grid-cols-3 gap-1 rounded-group bg-bg p-1">
-        <legend className="sr-only">Mode</legend>
+      <LiquidGlass as="fieldset" size="sm" refract className="seg">
+        <legend className="sr-only">Appearance</legend>
         {modePreferences.map((mode) => (
-          <label
-            key={mode}
-            className="flex min-h-11 cursor-pointer items-center justify-center rounded-control text-[15px] font-medium has-checked:btn-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
-          >
+          <label key={mode} className="seg-opt">
             <input
               type="radio"
               name="mode"
@@ -38,33 +38,25 @@ export const AppearanceCard = () => {
               checked={theme.mode === mode}
               onChange={() => choose({ ...theme, mode })}
             />
-            {modeLabels[mode]}
+            {theme.mode === mode && <motion.span layoutId="mode-pill" transition={snappy} aria-hidden="true" className="pill" />}
+            <span className="seg-label">{modeLabels[mode]}</span>
           </label>
         ))}
-      </fieldset>
+      </LiquidGlass>
 
-      <fieldset className="grid grid-cols-5 gap-2">
+      <fieldset className="swatches">
         <legend className="sr-only">Accent</legend>
         {accentNames.map((accent) => (
-          <label
-            key={accent}
-            className="flex min-h-11 cursor-pointer flex-col items-center gap-1 text-[13px] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink"
-          >
+          <label key={accent} className="swatch">
             <input
               type="radio"
               name="accent"
-              className="peer sr-only"
+              className="sr-only"
               checked={theme.accent === accent}
               onChange={() => choose({ ...theme, accent })}
             />
-            <span
-              aria-hidden="true"
-              style={{ background: `var(--swatch-${accent})` }}
-              className="size-10 rounded-full ring-2 ring-transparent ring-offset-2 ring-offset-surface peer-checked:ring-ink"
-            />
-            <span className="text-ink-secondary peer-checked:font-semibold peer-checked:text-ink">
-              {accentLabels[accent]}
-            </span>
+            <span aria-hidden="true" className="swatch-dot" style={{ background: `var(--swatch-${accent})` }} />
+            <span className="swatch-name t-footnote">{accentLabels[accent]}</span>
           </label>
         ))}
       </fieldset>
