@@ -4,8 +4,8 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 
 | M | Goal | Status |
 |---|---|---|
-| M0 | Foundation: repo, workflow, tokens, app shell, learn files | 🟨 |
-| M1 | Sign-in, tracks, Today view, tick + undo, early deploy | ⬜ |
+| M0 | Foundation: repo, workflow, tokens, app shell, learn files | ✅ |
+| M1 | Sign-in, tracks, Today view, tick + undo, early deploy | 🟨 |
 | M2 | Plans seeded from roadmap, reschedule, heatmap, rings, iCal | ⬜ |
 | M2.5 | Scenes: scene engine, Seasons, Cosmos, Aurora, Ocean, signature animations | ⬜ |
 | M3 | Revision + interview practice + Interviewer agent | ⬜ |
@@ -16,14 +16,14 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 
 ## M0 — Foundation
 - ✅ Public GitHub repo, plan in `docs/plan.md`
-- 🟨 Project CLAUDE.md, subagents, `/feature` `/fix` `/learn`
-- ⬜ Docs: spec, HLD, LLD, security checklist, threat model skeleton
-- ⬜ learn/ 000–016
-- ⬜ npm workspaces: web, api, contracts, design-tokens
-- ⬜ Design tokens → CSS; theme + accent switch live
-- ⬜ App shell: tab bar (phone), sidebar (desktop), large titles
-- ⬜ API `/healthz` + test; PGlite dev DB
-- ⬜ CI: typecheck, lint, test, build, gitleaks
+- ✅ Project CLAUDE.md, subagents, `/feature` `/fix` `/learn`
+- ✅ Docs: plan (spec/HLD/LLD), design system (`docs/design.md`)
+- ✅ learn/ 000–020
+- ✅ npm workspaces: web, api, contracts, design-tokens
+- ✅ Quiet Glass tokens → CSS; mode + accent switch live; Liquid Glass controls
+- ✅ App shell: floating tab bar (phone), inset sidebar (desktop), large titles
+- ✅ API `/healthz` + problem+json errors + security headers (PGlite moves to M1)
+- ✅ CI: typecheck, lint, test, build, gitleaks
 - ⬜ Pre-commit hook, Claude hooks
 - Acceptance: `npm run dev` runs; CI green; theme switch works
 
