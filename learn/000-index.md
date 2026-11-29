@@ -1,0 +1,34 @@
+# learn/ index
+
+One concept per file. Each has a key line, a diagram, a gotcha and a 2-question quiz.
+
+```mermaid
+flowchart LR
+  TS[001 TypeScript] --> MM[002 Modular monolith] --> EV[014 Events + outbox]
+  MM --> TDD[010 TDD]
+  DK[003 Docker] --> CD[004 Caddy] --> DNS[005 DNS] --> VM[006 Oracle VM]
+  GW[007 LLM gateway] --> LOOP[008 Tool loop] --> ST[009 Agent state]
+  PWA[011 PWA] --> PK[012 Passkeys]
+  SR[013 Spaced repetition]
+  DT[015 Design tokens]
+  SEC[016 OWASP] -.covers.-> MM & CD & LOOP & PK
+```
+
+| # | Concept | One-line why | Link |
+|---|---|---|---|
+| 001 | TypeScript for JS devs | One language end to end; Zod types shared web and api | [001](001-typescript-for-js-devs.md) |
+| 002 | Modular monolith | Clean module walls without microservice ops cost | [002](002-modular-monolith.md) |
+| 003 | Docker and Compose | Same build on CI and the VM, one command to run all services | [003](003-docker-and-compose.md) |
+| 004 | Caddy reverse proxy + HTTPS | Free automatic TLS and security headers in front of the API | [004](004-caddy-reverse-proxy-https.md) |
+| 005 | DNS and DuckDNS | A free name for the VM's IP, needed for HTTPS and passkeys | [005](005-dns-and-duckdns.md) |
+| 006 | Oracle Always Free VM | ₹0 server with 4 ARM cores and 24 GB RAM | [006](006-oracle-always-free-vm.md) |
+| 007 | LLM gateway / adapter | Swap Gemini for Groq in one file; caps keep cost at ₹0 | [007](007-llm-gateway-adapter-pattern.md) |
+| 008 | Agent tool loop | How an agent actually reads and changes app data | [008](008-agent-tool-loop.md) |
+| 009 | Agent state + ADK sessions | The interviewer must remember where it is in the round | [009](009-agent-state-adk-sessions.md) |
+| 010 | TDD red-green-refactor | Every feature starts with a failing test | [010](010-tdd-red-green-refactor.md) |
+| 011 | PWA, service workers, push | Installable app with offline ticks and reminders | [011](011-pwa-service-workers-push.md) |
+| 012 | Passkeys / WebAuthn | Phishing-proof sign-in with no password to leak | [012](012-passkeys-webauthn.md) |
+| 013 | Spaced repetition | Review right before you forget: 1/3/7/21/45 days | [013](013-spaced-repetition.md) |
+| 014 | Events and outbox | A tick reliably updates streaks, insights and reminders | [014](014-events-and-outbox.md) |
+| 015 | Design tokens + theming | One source of colours; theme and accent switch with no flash | [015](015-design-tokens-theming.md) |
+| 016 | OWASP Top 10:2025 + LLM | The attack list and this app's defence for each | [016](016-owasp-top10-2025.md) |
