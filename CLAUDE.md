@@ -31,6 +31,7 @@ Full plan: `docs/plan.md`. Phase tracker: `docs/roadmap.md` (update it with ever
 - Per feature: tests only (RED → GREEN). Reviewer and security-auditor run once at the end (M7), not per feature.
 - Commit after every feature and fix (Conventional Commits, author Priyanshu Malik, no Claude attribution), then `git push`.
 - New concept worth learning → add `learn/NNN-slug.md` and link it from `learn/000-index.md`.
+- Every real error hit while building (build, test, deploy, runtime, security) → add `learn/errors/ENNN-slug.md`: symptom (exact message), root cause, fix, how to spot it next time, the test that now guards it. Link it from `learn/errors/000-index.md`.
 - Report progress as a table: step | agent | status | commit.
 
 ## Communication (mirrors Priyanshu's global rules, so cloud sessions follow them too)
