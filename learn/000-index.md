@@ -2,6 +2,8 @@
 
 One concept per file. Each has a key line, a diagram, a gotcha and a 2-question quiz.
 
+Errors we hit and how we fixed them: [learn/errors index](errors/000-index.md).
+
 ```mermaid
 flowchart LR
   TS[001 TypeScript] --> MM[002 Modular monolith] --> EV[014 Events + outbox]

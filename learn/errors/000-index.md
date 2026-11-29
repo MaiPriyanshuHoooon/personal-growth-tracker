@@ -1,0 +1,16 @@
+# learn/errors index
+
+One file per error we hit. Each has the exact symptom, root cause, before/after fix, how to spot it, the guarding test and a 2-question quiz.
+
+| # | Error | One-line lesson | Link |
+|---|---|---|---|
+| E001 | PORT env collision | Generic env names leak between processes; use `API_PORT` parsed with zod | [E001](E001-port-env-collision.md) |
+| E002 | Peer dependency ERESOLVE | typescript-eslint caps TS; pin `~6.0.3` and hold TS majors in Dependabot | [E002](E002-peer-dependency-eresolve.md) |
+| E003 | Secret "Bearer undefined" | Unset secret became a guessable string; fail closed, `timingSafeEqual` | [E003](E003-secret-bearer-undefined.md) |
+| E004 | ESM missing file extension | Node ESM needs `.js` on relative imports; Vercel keeps specifiers as written | [E004](E004-esm-missing-file-extension.md) |
+| E005 | CSS cascade layers | Unlayered CSS beats `@layer utilities`; keep custom CSS in base/components | [E005](E005-css-cascade-layers.md) |
+| E006 | Invisible focus ring | Ring matched its background; dedicated `--tint-ring` tested at ≥ 3:1 | [E006](E006-invisible-focus-ring.md) |
+| E007 | Unescaped regex in test helper | `rgba(...)` parens broke the pattern; watch tests fail for the right reason | [E007](E007-regex-unescaped-test-helper.md) |
+| E008 | Vercel subdomain taken | `*.vercel.app` is global; `curl -sI` and read `x-vercel-error` first | [E008](E008-vercel-subdomain-taken.md) |
+| E009 | Vercel Git connect failed | Needs a GitHub login connection and the Vercel App granted on the repo | [E009](E009-vercel-git-connect-failed.md) |
+| E010 | Lint scanning build output | ESLint ignores its own list, not `.gitignore`; ignore `.vercel/` and `.neon/` | [E010](E010-lint-scanning-build-output.md) |
