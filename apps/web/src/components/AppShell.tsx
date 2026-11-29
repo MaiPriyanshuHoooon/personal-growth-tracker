@@ -4,6 +4,9 @@ import { motion } from "motion/react";
 import { GlassCard } from "./GlassCard";
 import { LiquidDefs, LiquidGlass } from "./LiquidGlass";
 import { TodayPage } from "./TodayPage";
+import { TracksPage } from "./TracksPage";
+import { Button } from "./Button";
+import { signOut } from "../lib/api";
 import { rise, snappy, stagger } from "../lib/motion";
 
 const pages: { title: string; icon: LucideIcon }[] = [
@@ -99,6 +102,18 @@ export const AppShell = () => {
           </motion.header>
           {current === "Today" ? (
             <TodayPage />
+          ) : current === "More" ? (
+            <>
+              <TracksPage />
+              <GlassCard className="span-2" label="Account">
+                <div className="card-head">
+                  <h2 className="t-headline">Account</h2>
+                  <Button className="btn-quiet" onClick={() => void signOut().then(() => window.location.reload())}>
+                    Sign out
+                  </Button>
+                </div>
+              </GlassCard>
+            </>
           ) : (
             <GlassCard className="span-2" label={`${current} placeholder`}>
               <h2 className="t-headline">{current}</h2>

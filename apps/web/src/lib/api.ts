@@ -1,0 +1,61 @@
+import { Track, type TrackCreate } from "@pgt/contracts";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly title: string,
+  ) {
+    super(title);
+  }
+}
+
+export type AuthResult = { status: "ok" } | { status: "totp" } | { status: "error"; message: string };
+
+const request = (path: string, method = "GET", body?: unknown) =>
+  fetch(`/api${path}`, {
+    method,
+    credentials: "include",
+    ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+  });
+
+const authCall = async (path: string, body: unknown, rejected: string): Promise<AuthResult> => {
+  let response: Response;
+  try {
+    response = await request(path, "POST", body);
+  } catch {
+    return { status: "error", message: "Check your connection and try again." };
+  }
+  if (response.status === 429) return { status: "error", message: "Too many attempts. Try again in a minute." };
+  if (response.status >= 500) return { status: "error", message: "Something went wrong. Try again." };
+  if (!response.ok) return { status: "error", message: rejected };
+  const payload = (await response.json()) as { twoFactorRedirect?: boolean } | null;
+  return payload?.twoFactorRedirect ? { status: "totp" } : { status: "ok" };
+};
+
+export const signIn = (email: string, password: string) =>
+  authCall("/auth/sign-in/email", { email, password }, "Incorrect email or password.");
+
+export const verifyTotp = (code: string) => authCall("/auth/two-factor/verify-totp", { code }, "That code didn't work.");
+
+export const signUp = (name: string, email: string, password: string) =>
+  authCall("/auth/sign-up/email", { name, email, password }, "Couldn't create the account.");
+
+export const signOut = async () => {
+  await request("/auth/sign-out", "POST", {});
+};
+
+export const getSession = async () => {
+  const response = await request("/auth/get-session");
+  if (!response.ok) return null;
+  return (await response.json()) as { user: { id: string; email: string; name: string } } | null;
+};
+
+const payloadOf = async (response: Response) => {
+  if (response.ok) return response.json() as Promise<unknown>;
+  const problem = (await response.json().catch(() => ({}))) as { title?: string };
+  throw new ApiError(response.status, problem.title ?? "");
+};
+
+export const listTracks = async () => Track.array().parse(await payloadOf(await request("/tracks")));
+
+export const createTrack = async (input: TrackCreate) => Track.parse(await payloadOf(await request("/tracks", "POST", input)));
