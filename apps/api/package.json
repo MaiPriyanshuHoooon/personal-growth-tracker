@@ -2,7 +2,20 @@
   "name": "@pgt/api",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "tsx watch src/server.ts", "typecheck": "tsc -p ." },
-  "dependencies": { "@hono/node-server": "^2.1.11", "@pgt/contracts": "*", "hono": "^4.13.23" },
-  "devDependencies": { "tsx": "^4.23.15" }
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@hono/node-server": "^2.1.11",
+    "@neondatabase/serverless": "^1.2.2",
+    "@pgt/contracts": "*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15"
+  }
 }
