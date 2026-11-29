@@ -65,3 +65,30 @@ For app meaning (done, due, at risk, missed), not severity. Apple dark system co
 - `--tint` on the canvas ≥ 3:1 (non-text) and ≥ 4.5:1 where it is used as text.
 - The focus ring `--tint-ring` (composited on the canvas) ≥ 3:1.
 - Text on the primary button (`--on-tint`) vs `--tint` ≥ 4.5:1.
+
+## Scenes: living, creative backgrounds (web-only powers)
+A third, optional layer on top of mode × accent: `<html data-scene="…">`. A scene owns the ambient layer behind the glass. It can also suggest an accent. The glass, labels and contrast rules stay the same, so content stays readable in every scene.
+
+| Scene | What you see | Accent it suggests |
+|---|---|---|
+| `calm` (default) | Static accent light pools (ForenSight look) | your pick |
+| `seasons` | Changes with the IST date. Winter (Dec–Feb): slow snow, cool mist. Spring (Mar–Apr): drifting petals. Summer (May–Jun): heat shimmer, warm sun pool. Monsoon (Jul–Sep): rain streaks and droplets on glass. Autumn (Oct–Nov): falling leaves | Winter → azure, Spring → spruce, Summer → ember, Monsoon → violet, Autumn → crimson |
+| `cosmos` | Deep-space starfield with parallax depth, slow nebula drift, twinkle. A shooting star when you tick a task. A planet orbit around the activity rings | violet |
+| `aurora` | Slow aurora ribbons across the top, matching the accent | your pick |
+| `ocean` | Caustic light ripples, slow swell | azure |
+
+Signature moments (any scene, calm by default):
+- Tick: a spring check plus a particle burst in the accent colour. In cosmos it's a shooting star.
+- Streak day: an ember flame grows. Milestone: confetti, or a supernova in cosmos.
+- Rings fill with a spring. Numbers count up. Charts draw in.
+- Route changes use View Transitions, with shared elements between list and detail.
+- Large title collapses into the toolbar on scroll (scroll-driven animation).
+- Constellation view (M5): every topic you've mastered becomes a star, and links between topics become lines. The sky fills up as you learn.
+
+### ⚠️ Rules that keep scenes fast and accessible
+- A scene loads lazily after first paint, so it never blocks LCP.
+- One `<canvas>` (2D; WebGL only for cosmos and aurora), DPR capped at 2, ~30 fps for ambient particles. It pauses when the tab is hidden or scrolled away.
+- Off automatically, falling back to a static painting of the scene, when any of these apply: `prefers-reduced-motion`, the in-app Motion "Reduced" setting, `Save-Data`, a low-power device (`navigator.hardwareConcurrency ≤ 4` or `deviceMemory ≤ 2`), or battery saver.
+- Never animate behind text without the glass material in between. The contrast tests run against the brightest frame of each scene.
+- Particle counts scale with viewport area. No layout-affecting animation: transform, opacity and canvas only.
+- Settings → Appearance: Mode, Accent, Scene, Motion (Full / Reduced / Off).

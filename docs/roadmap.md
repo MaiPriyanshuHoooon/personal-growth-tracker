@@ -7,6 +7,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 | M0 | Foundation: repo, workflow, tokens, app shell, learn files | 🟨 |
 | M1 | Sign-in, tracks, Today view, tick + undo, early deploy | ⬜ |
 | M2 | Plans seeded from roadmap, reschedule, heatmap, rings, iCal | ⬜ |
+| M2.5 | Scenes: scene engine, Seasons, Cosmos, Aurora, Ocean, signature animations | ⬜ |
 | M3 | Revision + interview practice + Interviewer agent | ⬜ |
 | M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | ⬜ |
 | M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ⬜ |
@@ -42,6 +43,14 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ⬜ iCal export
 - Acceptance: Today shows Week 1; a missed day moves forward without overload
 
+## M2.5 — Scenes and delight
+- ⬜ Scene engine: lazy canvas layer, pause when hidden, capability and motion gating, static fallback
+- ⬜ Seasons (IST date → Winter / Spring / Summer / Monsoon / Autumn), Cosmos, Aurora, Ocean
+- ⬜ Tick burst / shooting star, streak flame, milestone confetti / supernova
+- ⬜ View Transitions between routes; large title collapse on scroll
+- ⬜ Settings: Mode, Accent, Scene, Motion
+- Acceptance: 60 fps on a mid-range Android in the Chrome performance panel; LCP unchanged; reduced motion shows static scenes
+
 ## M3 — Revision and interviews
 - ⬜ Cards, gap list, scheduler 1/3/7/21/45, monthly cumulative
 - ⬜ apps/agents: FastAPI + ADK + gateway (caps, usage log)
@@ -58,6 +67,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 ## M5 — Insights
 - ⬜ Forecast vs 25 Jul 2027, plan vs actual
 - ⬜ Streaks with rest days and freezes
+- ⬜ Constellation view (mastered topics as stars)
 - ⬜ DSA grid, skill radar, revision health, mock trend, guitar charts, time patterns
 - ⬜ Rule-based auto-insights; Sunday weekly report
 - Acceptance: each chart answers its question and drills down
