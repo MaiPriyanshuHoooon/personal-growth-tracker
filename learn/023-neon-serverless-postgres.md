@@ -30,7 +30,7 @@ flowchart LR
 
 ## Where it lives in this repo
 - Hosting decision: [docs/plan.md](../docs/plan.md) ("Hosting change")
-- No DB code yet. The Drizzle client and `drizzle.config.ts` come in M1 (pooled URL for the app, direct URL for migrations).
+- Neon HTTP client: [`apps/api/src/db/client.ts`](../apps/api/src/db/client.ts) (`DATABASE_URL`, pooled). Migrating Neon with the direct URL is not wired yet. See [024 Drizzle](024-drizzle-orm-and-migrations.md).
 
 ## Gotcha
 - Double cold start: an idle function plus a sleeping DB stack up on the first request of the day. Retry once on a connection timeout, and don't add a keep-alive ping, which would burn CU-hours.

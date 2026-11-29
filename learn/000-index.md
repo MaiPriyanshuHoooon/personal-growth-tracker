@@ -18,6 +18,10 @@ flowchart LR
   SEC[016 OWASP] -.covers.-> MM & CD & LOOP & PK
   SF[021 Vercel functions] --> ENV[022 Env + secrets] --> NEON[023 Neon Postgres]
   SF -.replaces.-> VM
+  NEON --> DZ[024 Drizzle + migrations] --> PGL[025 PGlite tests]
+  DZ --> TI[027 Tenant isolation]
+  SF --> EXP[026 exports conditions]
+  SEC -.covers.-> TI
 ```
 
 | # | Concept | One-line why | Link |
@@ -45,3 +49,7 @@ flowchart LR
 | 021 | Serverless functions on Vercel | Hono API as a ₹0 function in sin1, with SPA rewrites, headers and a daily cron | [021](021-serverless-functions-vercel.md) |
 | 022 | Env vars and secrets | Public repo, so secrets live only in Vercel scopes and get rotated on any leak | [022](022-environment-variables-and-secrets.md) |
 | 023 | Neon serverless Postgres | Free Postgres that sleeps when idle; pooled URL for functions, direct for migrations | [023](023-neon-serverless-postgres.md) |
+| 024 | Drizzle ORM + migrations | Schema in TS, `drizzle-kit generate` → SQL, same files for tests and prod | [024](024-drizzle-orm-and-migrations.md) |
+| 025 | PGlite test database | Real Postgres in WASM: fast, free tests that spend no Neon hours | [025](025-pglite-test-database.md) |
+| 026 | package.json `exports` conditions | `source` → TS for local tools, `default` → built JS for Node on Vercel | [026](026-package-exports-conditions.md) |
+| 027 | Tenant isolation by userId | Every query scoped; foreign rows return 404 not 403; parent ids ownership-checked | [027](027-tenant-isolation-userid-scoping.md) |

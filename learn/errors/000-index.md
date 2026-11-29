@@ -16,3 +16,6 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E010 | Lint scanning build output | ESLint ignores its own list, not `.gitignore`; ignore `.vercel/` and `.neon/` | [E010](E010-lint-scanning-build-output.md) |
 | E011 | Vercel function hangs | Default export gets legacy `(req, res)`; export Web `GET`/`POST`/... instead | [E011](E011-vercel-function-hangs-default-export.md) |
 | E012 | Nested API paths 404 | `[[...route]]` is Next-only; `api/index.ts` + rewrite `/api/(.+)` → `/api` | [E012](E012-vercel-nested-api-paths-404.md) |
+| E013 | PgliteDatabase not assignable | Default schema generic is `Record<string, never>`; type as `PgDatabase<PgQueryResultHKT, typeof schema>` | [E013](E013-pglite-db-not-assignable-pgdatabase.md) |
+| E014 | TS-source package at runtime | Vercel can't load `.ts` from `node_modules`; build contracts to `dist`, `source` condition for dev | [E014](E014-ts-source-workspace-package-at-runtime.md) |
+| E015 | TS5011 rootDir must be set | Set `rootDir: "src"` with `outDir` so output matches `exports`; delete stray `dist/src` | [E015](E015-tsc-rootdir-must-be-set.md) |
