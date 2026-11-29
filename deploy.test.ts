@@ -42,6 +42,27 @@ describe("vercel function entry", () => {
     expect(existsSync(new URL("api/[[...route]].ts", root))).toBe(true);
     expect(read("api/[[...route]].ts")).toMatch(/apps\/api\/src\/vercel/);
   });
+
+  describe("web-standard method exports", () => {
+    const load = () => import("./api/[[...route]].js");
+    const methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
+
+    it.each(methods)("exports %s as a function", async (method) => {
+      const mod = (await load()) as Record<string, unknown>;
+      expect(typeof mod[method]).toBe("function");
+    });
+
+    it("has no default export", async () => {
+      expect(await load()).not.toHaveProperty("default");
+    });
+
+    it("GET /api/healthz returns 200 ok", async () => {
+      const mod = await load();
+      const response = await mod.GET(new Request("http://x/api/healthz"));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ status: "ok" });
+    });
+  });
 });
 
 describe("vercel.json build", () => {
