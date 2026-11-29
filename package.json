@@ -1,0 +1,23 @@
+{
+  "name": "personal-growth-tracker",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "workspaces": ["packages/*", "apps/web", "apps/api"],
+  "scripts": {
+    "dev": "npm run tokens && concurrently -n api,web \"npm -w apps/api run dev\" \"npm -w apps/web run dev\"",
+    "tokens": "npm -w packages/design-tokens run build",
+    "build": "npm run tokens && npm -ws --if-present run build",
+    "test": "vitest run",
+    "typecheck": "npm -ws --if-present run typecheck",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "concurrently": "^9.2.1",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
