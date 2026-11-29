@@ -27,6 +27,7 @@ Full plan: `docs/plan.md`. Phase tracker: `docs/roadmap.md` (update it with ever
 ## Workflow
 - Feature: `/feature <name>` (orchestrator = main session on Opus).
 - Subagents: test-writer, reviewer, security-auditor, concept-teacher on Opus; implementer, ui-builder on Sonnet.
+- Per feature: tests only (RED → GREEN). Reviewer and security-auditor run once at the end (M7), not per feature.
 - Commit after every feature and fix (Conventional Commits, author Priyanshu Malik, no Claude attribution), then `git push`.
 - New concept worth learning → add `learn/NNN-slug.md` and link it from `learn/000-index.md`.
 - Report progress as a table: step | agent | status | commit.

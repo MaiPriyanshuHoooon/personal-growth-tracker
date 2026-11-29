@@ -79,6 +79,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - Acceptance: proposals flow; caps refuse at limit; evals in CI
 
 ## M7 — Hardening
+- ⬜ Full-codebase review (reviewer) and security audit (security-auditor), fixes test-first
 - ⬜ PWA offline reads + queued ticks
 - ⬜ Web push, Telegram, email reminders
 - ⬜ Backups + restore test, export, account delete
