@@ -10,7 +10,9 @@ flowchart LR
   GW[007 LLM gateway] --> LOOP[008 Tool loop] --> ST[009 Agent state]
   PWA[011 PWA] --> PK[012 Passkeys]
   SR[013 Spaced repetition]
-  DT[015 Design tokens]
+  DT[015 Design tokens] --> GM[017 Glass materials] --> LG[018 Liquid Glass]
+  SP[019 Springs + perf] --> LG
+  SP --> CV[020 Canvas loop]
   SEC[016 OWASP] -.covers.-> MM & CD & LOOP & PK
 ```
 
@@ -32,3 +34,7 @@ flowchart LR
 | 014 | Events and outbox | A tick reliably updates streaks, insights and reminders | [014](014-events-and-outbox.md) |
 | 015 | Design tokens + theming | One source of colours; theme and accent switch with no flash | [015](015-design-tokens-theming.md) |
 | 016 | OWASP Top 10:2025 + LLM | The attack list and this app's defence for each | [016](016-owasp-top10-2025.md) |
+| 017 | Glass materials + backdrop-filter | Readable frosted surfaces over scenes, solid when blur is off | [017](017-glass-materials-backdrop-filter.md) |
+| 018 | Liquid Glass refraction | Apple's floating-control material, full in Chromium, safe fallback elsewhere | [018](018-liquid-glass-refraction.md) |
+| 019 | Springs + animation performance | Physical-feeling motion that stays inside the 16.7 ms frame | [019](019-springs-and-animation-performance.md) |
+| 020 | Canvas animation loop | Seasons and cosmos particles that pause when nobody is looking | [020](020-canvas-animation-loop.md) |
