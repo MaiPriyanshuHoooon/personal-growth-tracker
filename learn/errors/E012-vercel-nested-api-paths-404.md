@@ -9,7 +9,6 @@ $ curl -si https://mypersonalgrowth.vercel.app/api/cron/daily
 404 text/plain; charset=utf-8
 The page could not be found
 NOT_FOUND
-NOT_FOUND
 ```
 
 ## Root cause
