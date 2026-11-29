@@ -2,7 +2,7 @@
 
 Source of truth for the look: ForenSight's report UI.
 - Tokens and base: `../ForenSight/src/report-template/src/next/styles/foundation.css`
-- Themes: `theme-blue.css`, `theme-more.css`, `theme-paper.css` (same folder)
+- Themes, for the recipe only, not the values: `theme-blue.css`, `theme-more.css` (same folder)
 - Shell additions: `shell.css`
 
 Copy the system and its values. Do not copy forensic-specific parts (severity tiers, IOC hatch, case panel, print exhibits).
@@ -29,28 +29,36 @@ Copy the system and its values. Do not copy forensic-specific parts (severity ti
   - Phone: the same material as a floating bottom tab bar with a 12px inset.
   - Large title (title1).
 
-## Themes (`data-theme` on `<html>`)
-Your five accent names become ForenSight-style dark "rooms". Light mode is one light theme.
+## Themes: our rules, ForenSight's look
+Two modes × five accents, with our own colours (the original brief). Do not use ForenSight's theme values. Use ForenSight's *recipe*: label ramp, fills, hairlines, edge light, materials, shadows, ambient light pools and card gradients, all derived from our base and accent.
 
-| Name | Source | Notes |
+| Mode | Canvas | Raised/surface | Label-1 |
+|---|---|---|---|
+| `light` (White) | `#F5F5F7` | `#FFFFFF` | `#1D1D1F` |
+| `dark` (Graphite, greyish, not pure black) | `#1C1C1E` | `#2C2C2E` | `#F5F5F7` |
+
+| Accent | Gradient | Drives |
 |---|---|---|
-| `azure` (default) | ForenSight `blue` | Deep navy canvas, systemBlue tint, cyan→blue light pools |
-| `spruce` | ForenSight `spruce` | Forest canvas, mint-teal tint |
-| `ember` | ForenSight `ember` | Smoked-brown canvas, ivory tint, copper light |
-| `violet` | ForenSight `aubergine` | Violet-ink canvas, indigo tint |
-| `crimson` | new, same recipe | Deep wine canvas (`~#12060a`), rose tint (`~#ff8a9a`, kept clear of status red), red-magenta light pools |
-| `paper` (light) | ForenSight `paper` | Warm paper canvas, ink-blue tint, shadows not hairlines |
+| `azure` (default) | `#64D2FF → #0A84FF` | tint, tint ring/fill/edge, ambient light pools, hero glow, primary button, ring/chart highlight |
+| `spruce` | `#4FB286 → #1F5F45` | same |
+| `ember` | `#FF8A3D → #E8412C` | same |
+| `violet` | `#BF5AF2 → #5E5CE6` | same |
+| `crimson` | `#FF6B6B → #C81E3A` | same |
 
-- Mode `system | light | dark`: light → `paper`. Dark → the chosen room (default `azure`). System follows `prefers-color-scheme`.
-- Saved per user (server later, localStorage now). An inline pre-paint script allow-lists the stored values.
+- `<html data-mode="light|dark" data-accent="…">`. Mode `system` = no `data-mode`, so `prefers-color-scheme` decides.
+- Labels, fills and hairlines are rgba of the label colour on the canvas, as in ForenSight's ramp (e.g. label-2 ≈ 68–72% alpha, hairline ≈ 8.5%).
+- Each accent has a light-mode and a dark-mode `tint`, darkened or lightened in the same hue (±15°) to meet contrast.
+- Ambient light: 2–3 static radial pools in the accent hues (≈20–27% alpha in dark, ≈8–10% in light).
+- Light mode uses shadows more than hairlines (Apple light discipline). Dark mode uses edge light + hairline.
+- Saved per user (server later, localStorage now). The inline pre-paint script allow-lists the stored values.
 
 ## Status colours (shared by every theme)
-For app meaning (done, due, at risk, missed), not severity. Apple dark system colours, with darker versions on paper:
+For app meaning (done, due, at risk, missed), not severity. Apple dark system colours, with darker versions for light mode:
 - good `#30d158`
 - warn `#ffd60a`
 - risk `#ff9f0a`
 - bad `#ff453a`
-- Paper: `#248a3d`, `#8a6d00`, `#c45a00`, `#d70015`
+- Light mode: `#248a3d`, `#8a6d00`, `#c45a00`, `#d70015`
 
 ## Contrast (tested)
 - `--label-1` and `--label-2` on the canvas ≥ 4.5:1.

@@ -165,7 +165,7 @@ flowchart LR
 **Class diagrams** (written as Excalidraw files in `docs/diagrams/`): `Scheduler`, `ModelAdapter`/`AiGateway`, `AgentDefinition`/`AgentRegistry`/`ToolSpec`, the module service interfaces.
 
 ## Design system (apple-design skill + frontend-design)
-> **Superseded on 30 Nov 2026 by `docs/design.md`:** the Quiet Glass system ported from ForenSight. Accents became dark "rooms" plus a Paper light theme.
+> **Superseded on 30 Nov 2026 by `docs/design.md`:** the Quiet Glass system ported from ForenSight. Our 2 modes × 5 accents keep their own colours; ForenSight supplies the look.
 - **Tokens**: one source in `packages/design-tokens/tokens.ts` → build script emits `tokens.css`. Tailwind v4 `@theme` reads the CSS vars, and components read tokens only.
 - **Themes**: `<html data-theme="light|dark" data-accent="ember|spruce|crimson|violet|azure">`.
   - Follows `prefers-color-scheme` until you pick.
