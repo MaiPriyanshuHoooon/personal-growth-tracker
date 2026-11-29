@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HealthResponse } from "@pgt/contracts";
 import { HTTPException } from "hono/http-exception";
 import { app, createApp } from "./app";
+import { securityHeaders } from "./security-headers.fixture";
 
 describe("GET /healthz", () => {
   it("returns 200 with a valid health body", async () => {
@@ -27,15 +28,8 @@ describe("unknown route", () => {
 
 describe("security headers", () => {
   const paths = ["/healthz", "/nope"];
-  const headers = [
-    ["x-content-type-options", "nosniff"],
-    ["referrer-policy", "strict-origin-when-cross-origin"],
-    ["x-frame-options", "DENY"],
-    ["cross-origin-opener-policy", "same-origin"],
-    ["content-security-policy", "default-src 'none'; frame-ancestors 'none'"],
-  ] as const;
 
-  it.each(paths.flatMap((path) => headers.map(([name, value]) => [path, name, value] as const)))(
+  it.each(paths.flatMap((path) => securityHeaders.map(([name, value]) => [path, name, value] as const)))(
     "%s sends %s: %s",
     async (path, name, value) => {
       const res = await app.request(path);
