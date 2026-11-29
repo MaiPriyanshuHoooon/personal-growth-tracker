@@ -2,17 +2,23 @@ import html from "../../index.html?raw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyTheme, defaultTheme, loadTheme } from "./theme";
 
-const accents = ["ember", "spruce", "crimson", "violet", "azure"] as const;
+const accents = ["azure", "spruce", "ember", "violet", "crimson"] as const;
 
 afterEach(() => {
-  document.documentElement.removeAttribute("data-theme");
+  document.documentElement.removeAttribute("data-mode");
   document.documentElement.removeAttribute("data-accent");
 });
 
+describe("defaultTheme", () => {
+  it("is system mode with azure", () => {
+    expect(defaultTheme).toEqual({ mode: "system", accent: "azure" });
+  });
+});
+
 describe("applyTheme", () => {
-  it.each(["light", "dark"] as const)("sets data-theme=%s on documentElement by default", (mode) => {
-    applyTheme({ mode, accent: "ember" });
-    expect(document.documentElement.getAttribute("data-theme")).toBe(mode);
+  it.each(["light", "dark"] as const)("sets data-mode=%s on documentElement by default", (mode) => {
+    applyTheme({ mode, accent: "azure" });
+    expect(document.documentElement.getAttribute("data-mode")).toBe(mode);
   });
 
   it.each(accents)("sets data-accent=%s", (accent) => {
@@ -20,19 +26,25 @@ describe("applyTheme", () => {
     expect(document.documentElement.getAttribute("data-accent")).toBe(accent);
   });
 
-  it("removes data-theme for system mode and keeps the accent", () => {
-    document.documentElement.setAttribute("data-theme", "dark");
+  it.each(["light", "dark"] as const)("removes data-mode=%s for system mode and keeps the accent", (previous) => {
+    document.documentElement.setAttribute("data-mode", previous);
     applyTheme({ mode: "system", accent: "violet" });
-    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-mode")).toBe(false);
     expect(document.documentElement.getAttribute("data-accent")).toBe("violet");
+  });
+
+  it("does not write the legacy data-theme attribute", () => {
+    applyTheme({ mode: "dark", accent: "ember" });
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
   });
 
   it("writes to the given root instead of documentElement", () => {
     const root = document.createElement("div");
-    applyTheme({ mode: "dark", accent: "azure" }, root);
-    expect(root.getAttribute("data-theme")).toBe("dark");
-    expect(root.getAttribute("data-accent")).toBe("azure");
-    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    applyTheme({ mode: "dark", accent: "crimson" }, root);
+    expect(root.getAttribute("data-mode")).toBe("dark");
+    expect(root.getAttribute("data-accent")).toBe("crimson");
+    expect(document.documentElement.hasAttribute("data-mode")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-accent")).toBe(false);
   });
 });
 
@@ -40,12 +52,17 @@ const stubStorage = (read: () => string | null) =>
   vi.stubGlobal("localStorage", { getItem: read, setItem: () => undefined });
 
 const storedCases = [
-  ["corrupt JSON", () => "{not json", "system", "ember"],
-  ["invalid accent", () => JSON.stringify({ mode: "dark", accent: "<script>" }), "dark", "ember"],
-  ["invalid mode", () => JSON.stringify({ mode: "sepia", accent: "azure" }), "system", "azure"],
-  ["null payload", () => "null", "system", "ember"],
-  ["getItem throwing", () => { throw new Error("denied"); }, "system", "ember"],
-  ["valid values", () => JSON.stringify({ mode: "light", accent: "violet" }), "light", "violet"],
+  ["corrupt JSON", () => "{not json", "system", "azure"],
+  ["invalid accent", () => JSON.stringify({ mode: "dark", accent: "<script>" }), "dark", "azure"],
+  ["prototype key as accent", () => JSON.stringify({ mode: "light", accent: "constructor" }), "light", "azure"],
+  ["removed paper theme as accent", () => JSON.stringify({ mode: "dark", accent: "paper" }), "dark", "azure"],
+  ["invalid mode", () => JSON.stringify({ mode: "sepia", accent: "violet" }), "system", "violet"],
+  ["null payload", () => "null", "system", "azure"],
+  ["array payload", () => "[]", "system", "azure"],
+  ["getItem throwing", () => { throw new Error("denied"); }, "system", "azure"],
+  ["valid light", () => JSON.stringify({ mode: "light", accent: "ember" }), "light", "ember"],
+  ["valid dark", () => JSON.stringify({ mode: "dark", accent: "spruce" }), "dark", "spruce"],
+  ["valid system", () => JSON.stringify({ mode: "system", accent: "crimson" }), "system", "crimson"],
 ] as const;
 
 describe("loadTheme", () => {
@@ -67,8 +84,10 @@ describe("index.html inline theme script", () => {
 
   it.each(storedCases)("%s", (_name, read, mode, accent) => {
     const root = document.createElement("html");
+    root.setAttribute("data-mode", "dark");
     new Function("localStorage", "document", script)({ getItem: read }, { documentElement: root });
     expect(root.getAttribute("data-accent")).toBe(accent);
-    expect(root.getAttribute("data-theme")).toBe(mode === "system" ? null : mode);
+    expect(root.getAttribute("data-mode")).toBe(mode === "system" ? null : mode);
+    expect(root.hasAttribute("data-theme")).toBe(false);
   });
 });

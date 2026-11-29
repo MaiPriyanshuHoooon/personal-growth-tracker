@@ -3,13 +3,16 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { AppShell } from "./AppShell";
 
 const tabs = ["Today", "Plan", "Revise", "Insights", "More"];
-const accents = ["ember", "spruce", "crimson", "violet", "azure"];
+const modes = ["System", "Light", "Dark"];
+const accents = ["Azure", "Spruce", "Ember", "Violet", "Crimson"];
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
 
 afterEach(() => {
   cleanup();
-  document.documentElement.removeAttribute("data-theme");
+  localStorage.clear();
+  document.documentElement.removeAttribute("data-mode");
   document.documentElement.removeAttribute("data-accent");
+  document.documentElement.removeAttribute("data-theme");
 });
 
 describe("AppShell", () => {
@@ -26,10 +29,28 @@ describe("AppShell", () => {
     expect(main.getByRole("heading", { level: 1 }).textContent).toBe("Today");
   });
 
-  it.each(accents)("accent group offers %s", (name) => {
+  it.each([
+    ...modes.map((name) => ["Appearance", name]),
+    ...accents.map((name) => ["Accent", name]),
+  ])("%s group offers %s", (group, name) => {
     render(<AppShell />);
-    const group = within(screen.getByRole("group", { name: "Accent" }));
-    expect(group.getByRole("radio", { name: exact(name) })).toBeDefined();
+    expect(within(screen.getByRole("group", { name: group })).getByRole("radio", { name: exact(name) })).toBeDefined();
+  });
+
+  it.each([
+    ["Appearance", modes.length],
+    ["Accent", accents.length],
+  ] as const)("%s group has exactly %s options", (group, count) => {
+    render(<AppShell />);
+    expect(within(screen.getByRole("group", { name: group })).getAllByRole("radio")).toHaveLength(count);
+  });
+
+  it("starts with System and Azure checked", () => {
+    render(<AppShell />);
+    const radio = (group: string, name: string) =>
+      within(screen.getByRole("group", { name: group })).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
+    expect(radio("Appearance", "System").checked).toBe(true);
+    expect(radio("Accent", "Azure").checked).toBe(true);
   });
 
   it.each(accents.map((name, i) => [accents[(i + 1) % accents.length] ?? name, name]))(
@@ -39,7 +60,7 @@ describe("AppShell", () => {
       const group = within(screen.getByRole("group", { name: "Accent" }));
       fireEvent.click(group.getByRole("radio", { name: exact(first) }));
       fireEvent.click(group.getByRole("radio", { name: exact(second) }));
-      expect(document.documentElement.getAttribute("data-accent")).toBe(second);
+      expect(document.documentElement.getAttribute("data-accent")).toBe(second.toLowerCase());
       expect((group.getByRole("radio", { name: exact(second) }) as HTMLInputElement).checked).toBe(true);
     },
   );
@@ -50,10 +71,19 @@ describe("AppShell", () => {
     [["Dark", "System"], null],
     [["Light", "System"], null],
     [["Dark", "Light"], "light"],
-  ])("choosing %j sets data-theme to %s", (labels, expected) => {
+  ])("choosing %j sets data-mode to %s", (labels, expected) => {
     render(<AppShell />);
-    const group = within(screen.getByRole("group", { name: "Mode" }));
+    const group = within(screen.getByRole("group", { name: "Appearance" }));
     labels.forEach((label) => fireEvent.click(group.getByRole("radio", { name: exact(label) })));
-    expect(document.documentElement.getAttribute("data-theme")).toBe(expected);
+    expect(document.documentElement.getAttribute("data-mode")).toBe(expected);
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it("keeps the chosen accent when the mode changes", () => {
+    render(<AppShell />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Accent" })).getByRole("radio", { name: exact("Violet") }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Appearance" })).getByRole("radio", { name: exact("Dark") }));
+    expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
+    expect(document.documentElement.getAttribute("data-accent")).toBe("violet");
   });
 });
