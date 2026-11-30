@@ -71,6 +71,13 @@ flowchart LR
   TI -.ownsAll.-> AON
   MM --> LAZY[061 Lazy fn breaks a cycle]
   COR --> LAZY
+  NDJ --> SSE[062 SSE relay]
+  ISS --> SSE
+  SEC -.LLM05.-> MD[063 Safe model markdown]
+  SSE --> MD
+  PR37 -.data not instructions.-> CTX[064 Opt-in personal context]
+  TI -.scopes.-> CTX
+  SEC -.LLM01/02.-> CTX
 ```
 
 | # | Concept | One-line why | Link |
@@ -136,3 +143,6 @@ flowchart LR
 | 059 | Contiguous positions (Kanban) | 0..n-1 per column; splice at clamped target, renumber new and old column | [059](059-ordered-lists-contiguous-positions.md) |
 | 060 | All-or-nothing approvals | `ownsAll` before claiming; one foreign/missing task → 404, nothing moves, still pending | [060](060-all-or-nothing-approvals.md) |
 | 061 | Lazy function breaks a module cycle | `lateInsights` arrow reads `insights` at call time, so interview can be built first | [061](061-lazy-function-breaks-circular-dependency.md) |
+| 062 | SSE relay: NDJSON → Server-Sent Events | Pull the first event before any byte (429/502 still possible); mid-stream → `event: error`; POST + `fetch` reader since EventSource is GET-only | [062](062-sse-relay-ndjson-to-browser.md) |
+| 063 | Rendering untrusted model markdown | LLM05: react-markdown + rehype-sanitize, no rehype-raw; https-only links with `rel="noopener noreferrer"` | [063](063-rendering-untrusted-model-markdown.md) |
+| 064 | Opt-in personal context | "Use my data" off by default; `<context>` JSON scoped by userId, inside `<data>` as data; store only the user's text (LLM01/02) | [064](064-opt-in-personal-context.md) |
