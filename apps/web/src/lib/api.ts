@@ -1,4 +1,16 @@
-import { Task, TodayResponse, Track, type TaskCreate, type TrackCreate, type TrackUpdate } from "@pgt/contracts";
+import {
+  ActivityDayResponse,
+  ActivityResponse,
+  PlanResponse,
+  RescheduleResponse,
+  Task,
+  TodayResponse,
+  Track,
+  type TaskCreate,
+  type TaskMove,
+  type TrackCreate,
+  type TrackUpdate,
+} from "@pgt/contracts";
 
 export class ApiError extends Error {
   constructor(
@@ -76,3 +88,17 @@ export const createTask = async (input: TaskCreate) => Task.parse(await payloadO
 export const completeTask = async (id: string) => Task.parse(await payloadOf(await request(`/tasks/${id}/complete`, "POST")));
 
 export const uncompleteTask = async (id: string) => Task.parse(await payloadOf(await request(`/tasks/${id}/uncomplete`, "POST")));
+
+export const seedPlan = async () => PlanResponse.parse(await payloadOf(await request("/plan/seed", "POST")));
+
+export const getPlan = async () => PlanResponse.parse(await payloadOf(await request("/plan")));
+
+export const reschedule = async (date?: string) =>
+  RescheduleResponse.parse(await payloadOf(await request("/plan/reschedule", "POST", date ? { date } : undefined)));
+
+export const moveTask = async (id: string, input: TaskMove) => Task.parse(await payloadOf(await request(`/tasks/${id}/move`, "PATCH", input)));
+
+export const getActivity = async (from: string, to: string) =>
+  ActivityResponse.parse(await payloadOf(await request(`/activity?from=${from}&to=${to}`)));
+
+export const getActivityDay = async (date: string) => ActivityDayResponse.parse(await payloadOf(await request(`/activity/${date}`)));

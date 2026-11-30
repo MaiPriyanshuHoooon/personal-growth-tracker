@@ -4,7 +4,10 @@ import { motion } from "motion/react";
 import { GlassCard } from "./GlassCard";
 import { LiquidDefs, LiquidGlass } from "./LiquidGlass";
 import { TodayPage } from "./TodayPage";
+import { Heatmap } from "./Heatmap";
+import { PlanPage } from "./PlanPage";
 import { TracksPage } from "./TracksPage";
+import { GuitarPage } from "../guitar/GuitarPage";
 import { Button } from "./Button";
 import type { Motion } from "../lib/theme";
 import { signOut } from "../lib/api";
@@ -22,6 +25,7 @@ const pages: { title: string; icon: LucideIcon }[] = [
 ];
 
 const dateFormat = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" });
+const isoFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
 
 const useCompactOnScroll = () => {
   const [compact, setCompact] = useState(false);
@@ -77,6 +81,7 @@ export const AppShell = () => {
   const [current, setCurrent] = useState("Today");
   const [compact, setCompact] = useCompactOnScroll();
   const today = useMemo(() => dateFormat.format(new Date()), []);
+  const isoToday = useMemo(() => isoFormat.format(new Date()), []);
 
   return (
     <div className="app">
@@ -132,9 +137,14 @@ export const AppShell = () => {
           </motion.header>
           {current === "Today" ? (
             <TodayPage />
+          ) : current === "Plan" ? (
+            <PlanPage today={isoToday} />
+          ) : current === "Insights" ? (
+            <Heatmap today={isoToday} />
           ) : current === "More" ? (
             <>
               <TracksPage />
+              <GuitarPage />
               <GlassCard className="span-2" label="Account">
                 <div className="card-head">
                   <h2 className="t-headline">Account</h2>
