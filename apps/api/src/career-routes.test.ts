@@ -141,6 +141,19 @@ describe("career applications", () => {
     expect((await list()).map((x) => x.id)).toEqual([b.id]);
   });
 
+  it("DELETE renumbers the column so the next card gets a free position", async () => {
+    const a = await create({ company: "A" });
+    const b = await create({ company: "B" });
+    const c = await create({ company: "C" });
+    await owner.send("DELETE", `${URL}/${b.id}`);
+    const d = await create({ company: "D" });
+    expect((await list()).map((x) => [x.id, x.position])).toEqual([
+      [a.id, 0],
+      [c.id, 1],
+      [d.id, 2],
+    ]);
+  });
+
   it.each([
     ["POST", "empty company", { ...input, company: "" }],
     ["POST", "whitespace role", { ...input, role: "  " }],

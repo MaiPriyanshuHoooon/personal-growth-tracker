@@ -81,8 +81,11 @@ export const createCareerRepo = (db: Db, clock: Clock) => {
       const rows = await db
         .delete(applications)
         .where(and(eq(applications.id, id), eq(applications.userId, userId)))
-        .returning({ id: applications.id });
-      return rows.length > 0;
+        .returning({ id: applications.id, stage: applications.stage });
+      const [deleted] = rows;
+      if (!deleted) return false;
+      await writePositions(userId, await idsInStage(userId, deleted.stage, null));
+      return true;
     },
   };
 };
