@@ -443,3 +443,15 @@ def test_stream_emits_deltas_then_one_done(agent_id, reply, min_deltas):
     }
     assert "".join(d["text"] for d in deltas) == reply
     assert adapter.calls[0][0][-1].content == wrap_as_data(BODY["message"])
+
+
+def test_vercel_entrypoint_exposes_app_with_healthz_and_token_guard(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
+    monkeypatch.setenv("INTERNAL_TOKEN", "entry-token")
+    import importlib
+
+    import index
+
+    client = TestClient(importlib.reload(index).app)
+    assert client.get("/healthz").json() == {"ok": True}
+    assert client.post(URL, json=BODY).status_code == 401
