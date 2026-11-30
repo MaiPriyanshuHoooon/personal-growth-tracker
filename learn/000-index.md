@@ -28,6 +28,9 @@ flowchart LR
   PK -.later.-> SC
   AG --> OPT[031 Optimistic UI + undo]
   NEON -.cold start.-> OPT
+  CV --> PE[032 Capability gating]
+  OPT --> TZ[033 IST date from UTC]
+  TZ --> CV
 ```
 
 | # | Concept | One-line why | Link |
@@ -51,7 +54,7 @@ flowchart LR
 | 017 | Glass materials + backdrop-filter | Readable frosted surfaces over scenes, solid when blur is off | [017](017-glass-materials-backdrop-filter.md) |
 | 018 | Liquid Glass refraction | Apple's floating-control material, full in Chromium, safe fallback elsewhere | [018](018-liquid-glass-refraction.md) |
 | 019 | Springs + animation performance | Physical-feeling motion that stays inside the 16.7 ms frame | [019](019-springs-and-animation-performance.md) |
-| 020 | Canvas animation loop | Seasons and cosmos particles that pause when nobody is looking | [020](020-canvas-animation-loop.md) |
+| 020 | Canvas animation loop | rAF at ~30 fps, DPR cap 2, particles by viewport area, stops when the tab is hidden | [020](020-canvas-animation-loop.md) |
 | 021 | Serverless functions on Vercel | Hono API as a ₹0 function in sin1, with SPA rewrites, headers and a daily cron | [021](021-serverless-functions-vercel.md) |
 | 022 | Env vars and secrets | Public repo, so secrets live only in Vercel scopes and get rotated on any leak | [022](022-environment-variables-and-secrets.md) |
 | 023 | Neon serverless Postgres | Free Postgres that sleeps when idle; pooled URL for functions, direct for migrations | [023](023-neon-serverless-postgres.md) |
@@ -63,3 +66,5 @@ flowchart LR
 | 029 | TOTP two-factor | HMAC of a shared secret per 30 s; session only after the code; DB rate limit gives 429 | [029](029-totp-two-factor.md) |
 | 030 | AuthGate pattern | loading / signed-out / signed-in switch in the UI; the server still enforces with requireUser | [030](030-auth-gate-pattern.md) |
 | 031 | Optimistic UI + undo | Tick flips instantly, reverts with an alert on failure; idempotent complete/uncomplete; "today" in IST from an injected clock | [031](031-optimistic-ui-and-undo.md) |
+| 032 | Progressive enhancement + capability gating | Static CSS scene first; canvas only after idle and only if motion, Save-Data, cores and memory allow | [032](032-progressive-enhancement-capability-gating.md) |
+| 033 | Time zones: IST date from UTC | Add +5:30 then read UTC fields; IST midnight is 18:30Z; drives `seasonFor` | [033](033-time-zones-ist-date-from-utc.md) |

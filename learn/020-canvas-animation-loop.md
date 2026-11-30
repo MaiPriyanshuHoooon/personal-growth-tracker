@@ -1,68 +1,46 @@
 # 020 Canvas animation loop
 
-⭐ Key: **One `requestAnimationFrame` loop moves particles by delta time, caps DPR at 2, and stops entirely when the tab is hidden or the canvas is off screen.**
+⭐ Key: **One `requestAnimationFrame` loop that draws at most ~30 fps, caps DPR at 2, sizes the particle count by viewport area, and stops completely while the tab is hidden.**
 
 ## What it is
-- **`requestAnimationFrame(cb)`**: the browser calls `cb(now)` once before the next paint, synced to the display; it auto-throttles in background tabs.
-- **Delta time**: `dt = (now - last) / 1000`; move by `velocity * dt`, so speed is the same on 60 Hz, 120 Hz or a dropped frame. Clamp `dt` (e.g. ≤ 0.05) so a long pause does not teleport particles.
-- **Particle system**: a flat array of `{x, y, vx, vy, life}`; each frame update all, draw all, recycle dead ones (no allocation per frame = no GC hiccups).
+- **`requestAnimationFrame(cb)`**: the browser calls `cb(now)` once before the next paint, synced to the display (60/120 Hz). Re-schedule inside `cb` to loop.
+- **Throttle + delta time**: skip frames until ~33 ms have passed (30 fps), then move by `speed * dt` so speed is the same on any refresh rate. Clamp `dt` so a stall does not teleport particles.
+- **Particle pool**: a flat array of `{x, y, z, phase, pick}` in 0..1 units, reused every frame (no allocation per frame = no GC hiccups).
 
 ## Why we use it here
-- Scenes (`seasons`: snow, petals, rain, leaves; `cosmos`: starfield parallax, twinkle, shooting star on tick) need thousands of moving dots that DOM nodes cannot do cheaply.
-- One `<canvas>` behind the glass: 2D for most, WebGL only for cosmos and aurora.
+- Scenes (seasons snow/petals/rain/leaves, cosmos stars, aurora ribbons, ocean ripples) sit behind the glass as ambient motion. Slow drift looks the same at 30 fps and halves GPU/battery cost.
+- A 3x phone at full DPR draws 9x the pixels of 1x; capping at 2 keeps it sharp but cheaper.
 
 ## Diagram
 ```mermaid
 flowchart TB
-  START[Scene mounts after first paint] --> CHK{reduced motion, Save-Data,<br/>low-power, Motion Off?}
-  CHK -->|yes| STATIC[Static painting]
-  CHK -->|no| LOOP[rAF tick]
-  LOOP --> DT[dt = now - last, clamp]
-  DT --> UPD[update particles by v*dt]
-  UPD --> DRAW[clear + draw]
-  DRAW --> LOOP
-  VIS[visibilitychange hidden] -->|cancelAnimationFrame| PAUSE[Paused]
-  IO[IntersectionObserver not visible] --> PAUSE
-  PAUSE -->|visible again, reset last| LOOP
+  START["renderer.start()"] --> RS["resize: dpr = min(2, devicePixelRatio)<br/>canvas = w*dpr x h*dpr<br/>parts.length = particleCount(w, h)"]
+  RS --> RAF[requestAnimationFrame frame]
+  RAF --> GATE{"now - last >= 33 ms - 2?"}
+  GATE -->|no| RAF
+  GATE -->|yes| DT["dt = min(0.1, elapsed/1000)<br/>every 60 draws: re-read palette tokens"]
+  DT --> DRAW["setTransform(dpr) + clearRect + draw(scene)"]
+  DRAW --> RAF
+  VIS["visibilitychange hidden"] -->|"renderer.stop(): cancelAnimationFrame"| PAUSE[Paused]
+  PAUSE -->|"visible: start(), last = performance.now()"| RS
 ```
-
-## Shape
-```ts
-const dpr = Math.min(devicePixelRatio, 2);            // cap: 3x phones = 2.25x fewer pixels
-canvas.width = w * dpr; canvas.height = h * dpr; ctx.scale(dpr, dpr);
-let id = 0, last = 0, onScreen = true;
-const tick = (now: number) => {
-  const dt = Math.min((now - last) / 1000, 0.05); last = now;
-  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; }
-  ctx.clearRect(0, 0, w, h); /* draw */
-  id = requestAnimationFrame(tick);
-};
-const start = () => { if (!id && onScreen && !document.hidden) { last = performance.now(); id = requestAnimationFrame(tick); } };
-const stop = () => { cancelAnimationFrame(id); id = 0; };
-document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
-new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; onScreen ? start() : stop(); }).observe(canvas);
-```
-- **~30 fps ambient**: skip draws until `now - lastDraw ≥ 33 ms`; halves GPU work for slow snow you cannot tell apart.
-- **Count scales with area**: e.g. `n = (w * h) / 12000`, so phones get fewer particles than a 4K monitor.
-
-## How Scenes will use it
-- `seasons`: picks winter/spring/summer/monsoon/autumn from the IST date, one particle preset each.
-- `cosmos`: star layers with different speeds = parallax; tick fires a one-shot shooting-star emitter.
-- Lazy-loaded after first paint (never blocks LCP); static fallback under the rules above.
 
 ## Where it lives in this repo
-- Planned: scene canvas under `apps/web/src/` (none yet). Spec: [docs/design.md](../docs/design.md) → Scenes and "Rules that keep scenes fast".
+- [`apps/web/src/scenes/canvasRenderer.ts`](../apps/web/src/scenes/canvasRenderer.ts): `frameMs = 1000 / 30`, `maxDpr = 2`, `frame()` reschedules first then returns early if `elapsed < frameMs - 2`; `start`/`stop` add/remove the `resize` listener; palette comes from `--scene-*` CSS vars (design tokens, never raw colours) via `getComputedStyle`.
+- [`apps/web/src/scenes/gating.ts`](../apps/web/src/scenes/gating.ts): `particleCount(w, h) = clamp(round(w*h / 10000), 12, 160)`.
+- [`apps/web/src/scenes/SceneLayer.tsx`](../apps/web/src/scenes/SceneLayer.tsx): listens to `visibilitychange`, calls `renderer.stop()` when hidden, `start()` when visible, `stop()` on unmount.
+- Tests: [`gating.test.ts`](../apps/web/src/scenes/gating.test.ts) (`particleCases` table, monotonic count), [`SceneLayer.test.tsx`](../apps/web/src/scenes/SceneLayer.test.tsx) ("stops the loop while the tab is hidden and resumes when visible", "never starts when hidden before first paint completes").
 
 ## Gotcha
-- Forget the DPR scale and the canvas looks blurry; forget the cap and a 3x phone draws 9x the pixels of 1x.
-- After a pause, reset `last` on resume or the first `dt` is huge.
+- The `- 2` ms slack in the throttle matters: rAF on 60 Hz fires every ~16.7 ms, so 2 frames = 33.3 ms. Without slack, jitter makes some draws wait for a 3rd frame (20 fps stutter).
+- On resume, reset `last = performance.now()` or the first `dt` is huge (clamped to 0.1 here as a second guard).
 
 ## Self-quiz
-1. Why multiply velocity by `dt` instead of moving a fixed amount per frame?
-2. Name two signals that should pause the loop.
+1. Why multiply by `dt` if the loop already throttles to 30 fps?
+2. Why is the particle count tied to `w * h` and capped at 160?
 
 <details><summary>Answers</summary>
 
-1. Frame rates differ (60/120 Hz, dropped frames); `dt` keeps real-world speed constant.
-2. `visibilitychange` with `document.hidden`, and IntersectionObserver reporting the canvas off screen.
+1. Real gaps between draws still vary (33, 50 ms, a dropped frame). `dt` keeps on-screen speed constant whatever the gap.
+2. Density stays the same on a phone and a desktop, and the cap stops a 4K monitor from drawing thousands of particles per frame.
 </details>

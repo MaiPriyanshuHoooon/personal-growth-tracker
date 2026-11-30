@@ -22,3 +22,5 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E016 | `json()` on 204 | 204 has no body; return `undefined` before parsing JSON in `payloadOf` | [E016](E016-json-parse-on-204-no-content.md) |
 | E017 | PGlite auth test timeout | PGlite boot + scrypt under parallel load passes 5 s; api `testTimeout: 20_000` | [E017](E017-pglite-auth-test-timeout-under-load.md) |
 | E018 | Lint scans agent worktree | `.claude/worktrees/` holds a second repo copy; ignore it in ESLint and git | [E018](E018-lint-scans-agent-worktree.md) |
+| E019 | Optional prop rejects `undefined` | TS2379 + `exactOptionalPropertyTypes`: source has `key: undefined` → type it `key?: T \| undefined` | [E019](E019-optional-prop-explicit-undefined.md) |
+| E020 | Timeouts from parallel suites | Passes alone, fails in full run at load ~23; check `uptime`, run one suite at a time | [E020](E020-test-timeouts-from-parallel-suites.md) |
