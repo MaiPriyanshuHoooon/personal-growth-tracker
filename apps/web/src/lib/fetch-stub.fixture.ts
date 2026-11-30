@@ -381,3 +381,61 @@ export const sundayReportJson = (overrides: Record<string, unknown> = {}) => ({
   insights: [],
   ...overrides,
 });
+
+export const APPLICATION_ID = "abababab-abab-4bab-8bab-abababababab";
+
+let applicationCount = 0;
+
+export const applicationJson = (overrides: Record<string, unknown> = {}) => {
+  applicationCount += 1;
+  return {
+    id: `cdcdcdcd-cdcd-4dcd-8dcd-${String(applicationCount).padStart(12, "0")}`,
+    company: "Stripe",
+    role: "Backend engineer",
+    stage: "wishlist",
+    referral: "",
+    notes: "",
+    appliedOn: null,
+    position: 0,
+    createdAt: "2026-11-30T04:00:00.000Z",
+    updatedAt: "2026-11-30T04:00:00.000Z",
+    ...overrides,
+  };
+};
+
+export const aiUsageDaysJson = (count = 30, end = "2026-11-30", filled: Record<string, [number, number]> = {}) =>
+  Array.from({ length: count }, (_, i) => {
+    const date = addDays(end, i - count + 1);
+    const [requests, tokens] = filled[date] ?? [0, 0];
+    return { date, requests, tokens };
+  });
+
+export const aiUsageJson = (overrides: Record<string, unknown> = {}) => ({
+  today: { requests: 3, tokens: 265, limits: { requests: 40, tokens: 200000 } },
+  byDay: aiUsageDaysJson(30, "2026-11-30", { "2026-11-28": [1, 120], "2026-11-29": [1, 40], "2026-11-30": [3, 265] }),
+  byAgent: [
+    { agent: "guitar_coach", requests: 4, tokens: 305 },
+    { agent: "interviewer", requests: 1, tokens: 120 },
+  ],
+  ...overrides,
+});
+
+export const agentProposalJson = (agent: string, kind: string, payload: unknown, overrides: Record<string, unknown> = {}) => ({
+  ...planProposalJson(),
+  agent,
+  kind,
+  payload,
+  ...overrides,
+});
+
+export const rescheduleProposalJson = (overrides: Record<string, unknown> = {}) =>
+  agentProposalJson("planner", "reschedule", { moves: [{ taskId: "44444444-4444-4444-8444-444444444444", date: "2026-12-05" }, { taskId: "55555555-5555-4555-8555-555555555555", date: "2026-12-06" }] }, overrides);
+
+export const trackProposalJson = (overrides: Record<string, unknown> = {}) =>
+  agentProposalJson("skill_architect", "track", { name: "Rust", template: "skill", metrics: [{ label: "Minutes", type: "duration" }, { label: "Exercises", type: "count" }] }, overrides);
+
+export const agentCardsProposalJson = (overrides: Record<string, unknown> = {}) =>
+  agentProposalJson("revision_coach", "cards", { cards: [{ front: "What is a borrow?", back: "A reference" }, { front: "Lifetimes?", back: "Scopes of validity" }] }, overrides);
+
+export const applicationProposalJson = (overrides: Record<string, unknown> = {}) =>
+  agentProposalJson("career_coach", "application", { company: "Stripe", role: "Backend engineer", stage: "applied" }, overrides);

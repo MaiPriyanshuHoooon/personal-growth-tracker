@@ -148,7 +148,7 @@ export const ActivityDayResponse = z.object({ day: ActivityDay, tasks: z.array(T
 export type ActivityDayResponse = z.infer<typeof ActivityDayResponse>;
 
 export const CARD_POOLS = ["active", "monthly"] as const;
-export const CARD_SOURCES = ["manual", "gap", "mock"] as const;
+export const CARD_SOURCES = ["manual", "gap", "mock", "agent"] as const;
 export const CARD_GRADES = ["pass", "miss"] as const;
 export const GAP_STATUSES = ["open", "carded"] as const;
 
@@ -262,7 +262,7 @@ export const ScorecardProposalPayload = z.object({ scorecard: Scorecard });
 
 export const EXERCISE_KINDS = ["rhythm", "lead", "chords", "technique"] as const;
 export const REPERTOIRE_STATUSES = ["learning", "polishing", "performance_ready"] as const;
-export const COACH_AGENTS = ["guitar_coach"] as const;
+export const COACH_AGENTS = ["guitar_coach", "planner", "skill_architect", "revision_coach", "insights_analyst", "career_coach"] as const;
 
 const Bpm = z.number().int().min(20).max(300);
 const HttpsUrl = z.url({ protocol: /^https$/ });
@@ -376,6 +376,73 @@ export const GuitarPlanPayload = z.object({
 });
 export type GuitarPlanPayload = z.infer<typeof GuitarPlanPayload>;
 
+export const APPLICATION_STAGES = ["wishlist", "applied", "screen", "interview", "offer", "rejected"] as const;
+
+const ApplicationCompany = z.string().trim().min(1).max(80);
+const ApplicationRole = z.string().trim().min(1).max(80);
+const ApplicationReferral = z.string().max(120);
+const ApplicationNotes = z.string().max(2000);
+const ApplicationStage = z.enum(APPLICATION_STAGES);
+
+export const Application = z.object({
+  id: z.uuid(),
+  company: ApplicationCompany,
+  role: ApplicationRole,
+  stage: ApplicationStage,
+  referral: ApplicationReferral,
+  notes: ApplicationNotes,
+  appliedOn: IsoDate.nullable(),
+  position: z.number().int().min(0),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Application = z.infer<typeof Application>;
+
+export const ApplicationCreate = z.object({
+  company: ApplicationCompany,
+  role: ApplicationRole,
+  stage: ApplicationStage.default("wishlist"),
+  referral: ApplicationReferral.default(""),
+  notes: ApplicationNotes.default(""),
+  appliedOn: IsoDate.optional(),
+});
+export type ApplicationCreate = z.infer<typeof ApplicationCreate>;
+export type ApplicationCreateInput = z.input<typeof ApplicationCreate>;
+
+export const ApplicationUpdate = z
+  .object({
+    company: ApplicationCompany,
+    role: ApplicationRole,
+    stage: ApplicationStage,
+    referral: ApplicationReferral,
+    notes: ApplicationNotes,
+    appliedOn: IsoDate.nullable(),
+    position: z.number().int().min(0),
+  })
+  .partial();
+export type ApplicationUpdate = z.infer<typeof ApplicationUpdate>;
+
+const UsageCount = z.number().int().min(0);
+
+export const AiUsage = z.object({
+  today: z.object({ requests: UsageCount, tokens: UsageCount, limits: z.object({ requests: UsageCount, tokens: UsageCount }) }),
+  byDay: z.array(z.object({ date: IsoDate, requests: UsageCount, tokens: UsageCount })),
+  byAgent: z.array(z.object({ agent: z.string(), requests: UsageCount, tokens: UsageCount })),
+});
+export type AiUsage = z.infer<typeof AiUsage>;
+
+export const AiUsageQuery = z.object({ days: z.coerce.number().int().min(1).max(90).default(30) });
+
+export const ReschedulePayload = z.object({
+  moves: z.array(z.object({ taskId: z.uuid(), date: IsoDate })).min(1).max(50),
+});
+export const TrackProposalPayload = z.object({
+  name: TrackName,
+  template: z.enum(TRACK_TEMPLATES),
+  metrics: z.array(MetricCreate.pick({ label: true, type: true })).max(8),
+});
+export const ApplicationProposalPayload = ApplicationCreate.pick({ company: true, role: true, stage: true });
+
 export const PROPOSAL_STATUSES = ["pending", "approved", "rejected"] as const;
 
 const proposalBase = {
@@ -391,6 +458,9 @@ export const Proposal = z.discriminatedUnion("kind", [
   z.object({ ...proposalBase, kind: z.literal("cards"), payload: CardsProposalPayload }),
   z.object({ ...proposalBase, kind: z.literal("scorecard"), payload: ScorecardProposalPayload }),
   z.object({ ...proposalBase, kind: z.literal("plan"), payload: GuitarPlanPayload }),
+  z.object({ ...proposalBase, kind: z.literal("reschedule"), payload: ReschedulePayload }),
+  z.object({ ...proposalBase, kind: z.literal("track"), payload: TrackProposalPayload }),
+  z.object({ ...proposalBase, kind: z.literal("application"), payload: ApplicationProposalPayload }),
 ]);
 export type Proposal = z.infer<typeof Proposal>;
 

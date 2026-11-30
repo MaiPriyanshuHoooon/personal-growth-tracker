@@ -17,6 +17,7 @@ import { createTasksService, DayFullError, istToday } from "./modules/tasks/inde
 import { createPlanningService } from "./modules/planning/index.js";
 import { createGuitarService } from "./modules/guitar/index.js";
 import { createRevisionService } from "./modules/revision/index.js";
+import { createCareerService } from "./modules/career/index.js";
 import { createInsightsService } from "./modules/insights/index.js";
 import {
   AgentsCapError,
@@ -75,11 +76,21 @@ const buildServices = (basePath: string, options: AppOptions) => {
   const revision = createRevisionService(db, clock);
   const tracks = createTracksService(db);
   const tasks = createTasksService(db, clock);
-  const interview = createInterviewService(db, clock, { agents, limits: options.aiLimits ?? limitsFromEnv(process.env), revision, tasks, tracks });
+  const career = createCareerService(db, clock);
+  const lateInsights = { getSummary: (userId: string, date: string | undefined) => insights.getSummary(userId, date) };
+  const interview = createInterviewService(db, clock, {
+    agents,
+    limits: options.aiLimits ?? limitsFromEnv(process.env),
+    revision,
+    tasks,
+    tracks,
+    career,
+    insights: lateInsights,
+  });
   const planning = createPlanningService(db);
   const guitar = createGuitarService(db, clock);
   const insights = createInsightsService(db, clock, { tasks, planning, revision, guitar, interview });
-  return { auth, clock, tracks, tasks, planning, revision, interview, guitar, insights };
+  return { auth, clock, tracks, tasks, planning, revision, interview, guitar, insights, career };
 };
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
@@ -285,6 +296,22 @@ export const createApp = (options: AppOptions = {}) => {
       ? c.json(await getServices().interview.sendCoachTurn(c.get("userId"), agent.data, await readJson(c.req.raw)))
       : problem(404, "Not Found");
   });
+
+  api.use("/career/*", requireUser);
+  api.use("/ai/*", requireUser);
+
+  api.get("/career/applications", async (c) => c.json(await getServices().career.listApplications(c.get("userId"))));
+  api.post("/career/applications", async (c) =>
+    c.json(await getServices().career.createApplication(c.get("userId"), await readJson(c.req.raw)), 201),
+  );
+  api.patch("/career/applications/:id", async (c) =>
+    orNotFound(c, await getServices().career.updateApplication(c.get("userId"), c.req.param("id"), await readJson(c.req.raw))),
+  );
+  api.delete("/career/applications/:id", async (c) =>
+    (await getServices().career.deleteApplication(c.get("userId"), c.req.param("id"))) ? c.body(null, 204) : problem(404, "Not Found"),
+  );
+
+  api.get("/ai/usage", async (c) => c.json(await getServices().interview.getUsage(c.get("userId"), { days: c.req.query("days") })));
 
   api.use("/guitar/*", requireUser);
 

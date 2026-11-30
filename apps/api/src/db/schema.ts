@@ -1,5 +1,5 @@
 import { bigint, boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { ExerciseCreate, RepertoireItem, RoundType, Scorecard } from "@pgt/contracts";
+import type { CoachAgent, ExerciseCreate, RepertoireItem, RoundType, Scorecard } from "@pgt/contracts";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -207,7 +207,7 @@ export const rateLimit = pgTable("rate_limit", {
 });
 
 export const cardPool = pgEnum("card_pool", ["active", "monthly"]);
-export const cardSource = pgEnum("card_source", ["manual", "gap", "mock"]);
+export const cardSource = pgEnum("card_source", ["manual", "gap", "mock", "agent"]);
 export const reviewGrade = pgEnum("review_grade", ["pass", "miss"]);
 export const gapStatus = pgEnum("gap_status", ["open", "carded"]);
 
@@ -251,7 +251,7 @@ export const gapItems = pgTable("gap_items", {
 export const mockSessionStatus = pgEnum("mock_session_status", ["active", "completed"]);
 export const mockMessageRole = pgEnum("mock_message_role", ["user", "model"]);
 export const agentRunStatus = pgEnum("agent_run_status", ["ok", "error"]);
-export const proposalKind = pgEnum("proposal_kind", ["cards", "scorecard", "plan"]);
+export const proposalKind = pgEnum("proposal_kind", ["cards", "scorecard", "plan", "reschedule", "track", "application"]);
 export const proposalStatus = pgEnum("proposal_status", ["pending", "approved", "rejected"]);
 
 export const mockSessions = pgTable(
@@ -304,7 +304,7 @@ export const proposals = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     sourceSessionId: uuid("source_session_id").references(() => mockSessions.id, { onDelete: "set null" }),
-    agent: text("agent").$type<"interviewer" | "guitar_coach">().notNull().default("interviewer"),
+    agent: text("agent").$type<"interviewer" | CoachAgent>().notNull().default("interviewer"),
     kind: proposalKind("kind").notNull(),
     payload: jsonb("payload").$type<unknown>().notNull(),
     status: proposalStatus("status").notNull().default("pending"),
@@ -383,4 +383,24 @@ export const coachMessages = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("coach_messages_user_id_agent_seq_idx").on(table.userId, table.agent, table.seq)],
+);
+
+export const applicationStage = pgEnum("application_stage", ["wishlist", "applied", "screen", "interview", "offer", "rejected"]);
+
+export const applications = pgTable(
+  "applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    company: text("company").notNull(),
+    role: text("role").notNull(),
+    stage: applicationStage("stage").notNull(),
+    referral: text("referral").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    appliedOn: date("applied_on", { mode: "string" }),
+    position: integer("position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("applications_user_id_stage_idx").on(table.userId, table.stage)],
 );

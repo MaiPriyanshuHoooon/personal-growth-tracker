@@ -71,7 +71,7 @@ export const createRevisionRepo = (db: Db, clock: Clock) => {
     },
 
     async listCards(userId: string) {
-      const rows = await db.select().from(cards).where(eq(cards.userId, userId)).orderBy(asc(cards.dueOn), asc(cards.id));
+      const rows = await db.select().from(cards).where(eq(cards.userId, userId)).orderBy(asc(cards.dueOn), asc(cards.createdAt), asc(cards.id));
       return rows.map(toCard);
     },
 
@@ -84,10 +84,14 @@ export const createRevisionRepo = (db: Db, clock: Clock) => {
 
     async createCards(userId: string, inputs: Omit<CardCreate, "source">[], source: CardCreate["source"]) {
       const parsed = CardCreate.array().parse(inputs.map((input) => ({ ...input, source })));
-      const rows = await db
-        .insert(cards)
-        .values(parsed.map((input) => ({ ...input, userId, ...scheduleNew(istToday(clock)) })))
-        .returning();
+      const rows = [];
+      for (const input of parsed) {
+        const [row] = await db
+          .insert(cards)
+          .values({ ...input, userId, ...scheduleNew(istToday(clock)) })
+          .returning();
+        rows.push(row!);
+      }
       return rows.map(toCard);
     },
 

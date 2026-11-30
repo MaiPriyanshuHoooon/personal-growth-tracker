@@ -49,6 +49,11 @@ const day = { offset: 0, title: "Chromatic warm-up", minutes: 15 };
 const week = { week: 1, days: [day] };
 const plan = { weeks: [week] };
 
+const move = { taskId: EXERCISE_ID, date: "2026-12-05" };
+const metric = { label: "Minutes", type: "duration" };
+const trackPayload = { name: "Rust", template: "skill", metrics: [metric] };
+const applicationPayload = { company: "Stripe", role: "Backend engineer", stage: "applied" };
+
 const planProposalJson = {
   id: PROPOSAL_ID,
   sourceSessionId: null,
@@ -230,12 +235,14 @@ describe("GuitarPlanPayload", () => {
 });
 
 describe("CoachAgent", () => {
-  it("allowlists only the guitar coach for now", () => {
-    expect(COACH_AGENTS).toEqual(["guitar_coach"]);
+  it("allowlists the six coach agents", () => {
+    expect(COACH_AGENTS).toEqual(["guitar_coach", "planner", "skill_architect", "revision_coach", "insights_analyst", "career_coach"]);
   });
 
   it.each<Row>([
     ["guitar_coach", "guitar_coach", true],
+    ...["planner", "skill_architect", "revision_coach", "insights_analyst", "career_coach"].map((agent): Row => [agent, agent, true]),
+    ["chat", "chat", false],
     ["interviewer", "interviewer", false],
     ["uppercase", "GUITAR_COACH", false],
     ["empty", "", false],
@@ -283,6 +290,26 @@ describe("Proposal with an agent and a plan", () => {
     ["an unknown agent", { ...planProposalJson, agent: "hacker" }, false],
     ["a plan with no weeks", { ...planProposalJson, payload: { weeks: [] } }, false],
     ["a plan with offset 28", { ...planProposalJson, payload: { weeks: [{ ...week, days: [{ ...day, offset: 28 }] }] } }, false],
+    ...["planner", "skill_architect", "revision_coach", "insights_analyst", "career_coach"].map((agent): Row => [`agent ${agent}`, { ...planProposalJson, agent }, true]),
+    ["a reschedule", { ...planProposalJson, agent: "planner", kind: "reschedule", payload: { moves: [move] } }, true],
+    ["a reschedule of 50 moves", { ...planProposalJson, kind: "reschedule", payload: { moves: Array(50).fill(move) } }, true],
+    ["a reschedule of no moves", { ...planProposalJson, kind: "reschedule", payload: { moves: [] } }, false],
+    ["a reschedule of 51 moves", { ...planProposalJson, kind: "reschedule", payload: { moves: Array(51).fill(move) } }, false],
+    ["a reschedule with a bad task id", { ...planProposalJson, kind: "reschedule", payload: { moves: [{ ...move, taskId: "nope" }] } }, false],
+    ["a reschedule with a bad date", { ...planProposalJson, kind: "reschedule", payload: { moves: [{ ...move, date: "2026-02-30" }] } }, false],
+    ["a track", { ...planProposalJson, agent: "skill_architect", kind: "track", payload: trackPayload }, true],
+    ["a track with no metrics", { ...planProposalJson, kind: "track", payload: { ...trackPayload, metrics: [] } }, true],
+    ["a track with 8 metrics", { ...planProposalJson, kind: "track", payload: { ...trackPayload, metrics: Array(8).fill(metric) } }, true],
+    ["a track with 9 metrics", { ...planProposalJson, kind: "track", payload: { ...trackPayload, metrics: Array(9).fill(metric) } }, false],
+    ["a track with an unknown template", { ...planProposalJson, kind: "track", payload: { ...trackPayload, template: "hobby" } }, false],
+    ["a track with an empty name", { ...planProposalJson, kind: "track", payload: { ...trackPayload, name: " " } }, false],
+    ["a track with an unknown metric type", { ...planProposalJson, kind: "track", payload: { ...trackPayload, metrics: [{ ...metric, type: "percent" }] } }, false],
+    ["a track with a 41-char metric label", { ...planProposalJson, kind: "track", payload: { ...trackPayload, metrics: [{ ...metric, label: "a".repeat(41) }] } }, false],
+    ["an application", { ...planProposalJson, agent: "career_coach", kind: "application", payload: applicationPayload }, true],
+    ["an application with an unknown stage", { ...planProposalJson, kind: "application", payload: { ...applicationPayload, stage: "ghosted" } }, false],
+    ["an application with an 81-char company", { ...planProposalJson, kind: "application", payload: { ...applicationPayload, company: "a".repeat(81) } }, false],
+    ["an application missing role", { ...planProposalJson, kind: "application", payload: { company: "Stripe", stage: "applied" } }, false],
+    ["a track kind with an application payload", { ...planProposalJson, kind: "track", payload: applicationPayload }, false],
   ])("%s -> valid %s", (_label, input, ok) => {
     expect(Proposal.safeParse(input).success).toBe(ok);
   });

@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { CoachCard } from "./CoachCard";
 import {
   PLAN_PROPOSAL_ID,
+  agentCardsProposalJson,
+  applicationProposalJson,
   callsTo,
   coachMessageJson,
   coachThreadJson,
@@ -10,7 +12,9 @@ import {
   json,
   planProposalJson,
   problem,
+  rescheduleProposalJson,
   stubFetch,
+  trackProposalJson,
 } from "../lib/fetch-stub.fixture";
 
 const THREAD_URL = "/api/coach/guitar_coach";
@@ -119,5 +123,51 @@ describe("CoachCard: plan proposals", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Approve plan" }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(button("Approve plan")).toBeDefined();
+  });
+});
+
+const AGENT_PROPOSALS = [
+  ["planner", "reschedule", rescheduleProposalJson, "Proposed reschedule", "Approve reschedule", ["2026-12-05", "2026-12-06"]],
+  ["skill_architect", "track", trackProposalJson, "Proposed track", "Approve track", ["Rust", "skill", "Minutes", "Exercises"]],
+  ["revision_coach", "cards", agentCardsProposalJson, "Proposed cards", "Approve cards", ["What is a borrow?", "Lifetimes?"]],
+  ["career_coach", "application", applicationProposalJson, "Proposed application", "Approve application", ["Stripe", "Backend engineer", "Applied"]],
+] as const;
+
+const renderAgent = (agent: string, proposal: unknown, routes: Parameters<typeof stubFetch>[0] = {}) => {
+  const fetchMock = stubFetch({ [`GET /api/coach/${agent}`]: () => json(coachThreadJson([], [proposal])), ...routes });
+  render(<CoachCard agent={agent as never} />);
+  return fetchMock;
+};
+
+describe("CoachCard: proposals from the other agents", () => {
+  it.each(AGENT_PROPOSALS)("%s shows a pending %s proposal and writes nothing until approved", async (agent, _kind, proposal, region, approve, texts) => {
+    const fetchMock = renderAgent(agent, proposal());
+    const view = within(await screen.findByRole("region", { name: region }));
+    texts.forEach((text) => expect(view.getByText(new RegExp(text))).toBeDefined());
+    expect(view.getByRole("button", { name: approve })).toBeDefined();
+    expect(view.getByRole("button", { name: "Dismiss" })).toBeDefined();
+    expect(callsTo(fetchMock, "POST", APPROVE_URL)).toHaveLength(0);
+  });
+
+  it.each(AGENT_PROPOSALS.flatMap(([agent, kind, proposal, region, approve]) => [
+    [agent, kind, approve, APPROVE_URL, "approved", region, proposal],
+    [agent, kind, "Dismiss", REJECT_URL, "rejected", region, proposal],
+  ] as const))("%s %s: %s posts to %s, marks it %s and stops offering actions", async (agent, kind, label, url, status, region, proposal) => {
+    const fetchMock = renderAgent(agent, proposal(), { [`POST ${url}`]: () => json(proposal({ status, decidedAt: "2026-11-30T05:00:00.000Z" })) });
+    const view = within(await screen.findByRole("region", { name: region }));
+    fireEvent.click(view.getByRole("button", { name: label }));
+    await waitFor(() => expect(callsTo(fetchMock, "POST", url)).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("button", { name: `Approve ${kind}` })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+  });
+
+  it("a proposal arriving in a turn is shown for that agent", async () => {
+    const fetchMock = renderAgent("career_coach", applicationProposalJson({ status: "approved" }), {
+      [`POST /api/coach/career_coach/turn`]: () => json(coachTurnJson("Track it?", [applicationProposalJson({ id: "24242424-2424-4424-8424-242424242424" })])),
+    });
+    await screen.findByRole("list", { name: "Conversation" });
+    send("I applied to Stripe");
+    expect(await screen.findByRole("button", { name: "Approve application" })).toBeDefined();
+    expect(callsTo(fetchMock, "POST", "/api/coach/career_coach/turn")).toHaveLength(1);
   });
 });

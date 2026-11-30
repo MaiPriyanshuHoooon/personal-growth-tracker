@@ -9,6 +9,9 @@ import { InsightsPage } from "../insights/InsightsPage";
 import { PlanPage } from "./PlanPage";
 import { PasskeysCard } from "./PasskeysCard";
 import { TracksPage } from "./TracksPage";
+import { AgentsPage } from "../agents/AgentsPage";
+import { CareerBoard } from "../career/CareerBoard";
+import { AiUsageCard } from "../settings/AiUsageCard";
 import { GuitarPage } from "../guitar/GuitarPage";
 import { PracticePage } from "../interview/PracticePage";
 import { RevisePage } from "../revision/RevisePage";
@@ -162,6 +165,18 @@ export const AppShell = () => {
             <>
               <TracksPage />
               <GuitarPage />
+              <GlassCard className="span-2 stack-lg" label="Career board">
+                <h2 className="t-headline">Career board</h2>
+                <CareerBoard />
+              </GlassCard>
+              <GlassCard className="span-2 stack-lg" label="Agents">
+                <h2 className="t-headline">Agents</h2>
+                <AgentsPage />
+              </GlassCard>
+              <GlassCard className="span-2 stack-lg" label="AI usage">
+                <h2 className="t-headline">AI usage</h2>
+                <AiUsageCard />
+              </GlassCard>
               <GlassCard className="span-2" label="Account">
                 <div className="card-head">
                   <h2 className="t-headline">Account</h2>

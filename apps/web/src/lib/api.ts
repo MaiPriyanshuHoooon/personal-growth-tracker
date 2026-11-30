@@ -1,5 +1,7 @@
 import {
   ActivityDayResponse,
+  AiUsage,
+  Application,
   MetricCreate,
   MetricDefinition,
   Card,
@@ -26,6 +28,8 @@ import {
   Task,
   TodayResponse,
   Track,
+  type ApplicationCreateInput,
+  type ApplicationUpdate,
   type CardCreate,
   type CoachAgent,
   type ExerciseCreate,
@@ -225,3 +229,18 @@ export const addRestDay = async (date: string) => RestDay.parse(await payloadOf(
 export const removeRestDay = async (date: string) => {
   await payloadOf(await request(`/rest-days/${date}`, "DELETE"));
 };
+
+export const listApplications = async () => Application.array().parse(await payloadOf(await request("/career/applications")));
+
+export const createApplication = async (input: ApplicationCreateInput) =>
+  Application.parse(await payloadOf(await request("/career/applications", "POST", input)));
+
+export const updateApplication = async (id: string, patch: ApplicationUpdate) =>
+  Application.parse(await payloadOf(await request(`/career/applications/${id}`, "PATCH", patch)));
+
+export const deleteApplication = async (id: string) => {
+  await payloadOf(await request(`/career/applications/${id}`, "DELETE"));
+};
+
+export const getAiUsage = async (days?: number) =>
+  AiUsage.parse(await payloadOf(await request(withQuery("/ai/usage", "days", days === undefined ? undefined : String(days)))));

@@ -34,3 +34,5 @@
 - Plan approval creates tasks one by one after the proposal is marked approved; a mid-way failure leaves a partial plan. Batch insert in one transaction with the Pool driver.
 - No migration test with existing rows: PGlite starts empty, so a generated `ADD COLUMN … NOT NULL` on a populated table (E029) isn't caught; add a test that migrates to N-1, inserts rows, then applies N.
 - A metric label that slugs to an empty key ("!!!") returns 409 instead of 400.
+- No global `.sr-only` rule exists, though `Tuner`, `TracksPage` and `AppearanceCard` use the class; add one to styles.css (agents.css has a scoped version).
+- More shows the guitar coach twice (Guitar section and Agents page); drop the Guitar one once its tests move to AgentsPage.

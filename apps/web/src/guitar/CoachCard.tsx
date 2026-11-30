@@ -1,12 +1,21 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { TurnRequest, type CoachAgent, type CoachMessage, type Proposal } from "@pgt/contracts";
+import { APPLICATION_STAGES, TurnRequest, type CoachAgent, type CoachMessage, type Proposal } from "@pgt/contracts";
 import { Button } from "../components/Button";
 import { ApiError, approveProposal, getCoach, rejectProposal, sendCoachTurn } from "../lib/api";
 import "../interview/practice.css";
 
 const GENERIC_FAILURE = "Something went wrong. Try again.";
 
-type PlanProposal = Extract<Proposal, { kind: "plan" }>;
+type Shown = Exclude<Proposal, { kind: "scorecard" }>;
+
+const STAGE_LABELS: Record<(typeof APPLICATION_STAGES)[number], string> = {
+  wishlist: "Wishlist",
+  applied: "Applied",
+  screen: "Screen",
+  interview: "Interview",
+  offer: "Offer",
+  rejected: "Rejected",
+};
 
 const failureMessage = (failure: unknown) => {
   if (failure instanceof ApiError && failure.status === 429) return "Daily AI limit reached. Try again tomorrow.";
@@ -19,34 +28,94 @@ const mergeProposals = (current: Proposal[], incoming: Proposal[]) => {
   return [...current, ...incoming.filter((proposal) => !known.has(proposal.id))];
 };
 
-const isPlan = (proposal: Proposal): proposal is PlanProposal => proposal.kind === "plan";
+const isShown = (proposal: Proposal): proposal is Shown => proposal.kind !== "scorecard";
 
-const PlanView = ({ proposal, busy, onDecide }: { proposal: PlanProposal; busy: boolean; onDecide: (approve: boolean) => void }) => (
-  <section aria-label="Proposed plan" className="practice-proposal">
-    {proposal.payload.weeks.map((week) => (
-      <div key={week.week} className="grid-tight">
-        <h4 className="t-callout">Week {week.week}</h4>
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const ProposalBody = ({ proposal }: { proposal: Shown }) => {
+  switch (proposal.kind) {
+    case "plan":
+      return (
+        <>
+          {proposal.payload.weeks.map((week) => (
+            <div key={week.week} className="grid-tight">
+              <h4 className="t-callout">Week {week.week}</h4>
+              <ul className="practice-proposal-cards">
+                {week.days.map((day) => (
+                  <li key={`${week.week}-${day.offset}`} className="revise-item-head">
+                    <span className="t-subhead">{day.title}</span>
+                    <span className="t-subhead c-2 num">{day.minutes} min</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </>
+      );
+    case "reschedule":
+      return (
         <ul className="practice-proposal-cards">
-          {week.days.map((day) => (
-            <li key={`${week.week}-${day.offset}`} className="revise-item-head">
-              <span className="t-subhead">{day.title}</span>
-              <span className="t-subhead c-2 num">{day.minutes} min</span>
+          {proposal.payload.moves.map((move) => (
+            <li key={`${move.taskId}-${move.date}`} className="revise-item-head">
+              <span className="t-subhead c-2">Move a task to</span>
+              <span className="t-subhead num">{move.date}</span>
             </li>
           ))}
         </ul>
-      </div>
-    ))}
+      );
+    case "track":
+      return (
+        <div className="grid-tight">
+          <h4 className="t-callout">{proposal.payload.name}</h4>
+          <p className="t-subhead c-2">{proposal.payload.template}</p>
+          <ul className="practice-proposal-cards">
+            {proposal.payload.metrics.map((metric) => (
+              <li key={metric.label} className="revise-item-head">
+                <span className="t-subhead">{metric.label}</span>
+                <span className="t-subhead c-2">{metric.type}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      );
+    case "cards":
+      return (
+        <ul className="practice-proposal-cards">
+          {proposal.payload.cards.map((card) => (
+            <li key={`${card.front}-${card.back}`} className="grid-tight">
+              <span className="t-subhead">{card.front}</span>
+              <span className="t-subhead c-2">{card.back}</span>
+            </li>
+          ))}
+        </ul>
+      );
+    case "application":
+      return (
+        <div className="grid-tight">
+          <h4 className="t-callout">{proposal.payload.company}</h4>
+          <p className="t-subhead c-2">{proposal.payload.role}</p>
+          <p className="t-subhead">{STAGE_LABELS[proposal.payload.stage]}</p>
+        </div>
+      );
+  }
+};
+
+const ProposalView = ({ proposal, busy, onDecide }: { proposal: Shown; busy: boolean; onDecide: (approve: boolean) => void }) => (
+  <section aria-label={`Proposed ${proposal.kind}`} className="practice-proposal">
+    <ProposalBody proposal={proposal} />
     {proposal.status === "pending" ? (
       <div className="revise-actions">
         <Button disabled={busy} onClick={() => onDecide(true)}>
-          Approve plan
+          Approve {proposal.kind}
         </Button>
         <Button disabled={busy} onClick={() => onDecide(false)}>
           Dismiss
         </Button>
       </div>
     ) : (
-      <span className="t-headline">{proposal.status === "approved" ? "Plan approved" : "Plan dismissed"}</span>
+      <span className="t-headline">
+        {capitalised(proposal.kind)} {proposal.status === "approved" ? "approved" : "dismissed"}
+      </span>
     )}
   </section>
 );
@@ -118,8 +187,8 @@ export const CoachCard = ({ agent }: { agent: CoachAgent }) => {
           </li>
         ))}
       </ul>
-      {proposals.filter(isPlan).map((proposal) => (
-        <PlanView key={proposal.id} proposal={proposal} busy={busy} onDecide={(approve) => void decide(proposal, approve)} />
+      {proposals.filter(isShown).map((proposal) => (
+        <ProposalView key={proposal.id} proposal={proposal} busy={busy} onDecide={(approve) => void decide(proposal, approve)} />
       ))}
       <form aria-label="Send message" onSubmit={send} noValidate className="stack-lg">
         <div className="field">

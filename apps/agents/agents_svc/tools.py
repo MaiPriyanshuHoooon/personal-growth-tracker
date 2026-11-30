@@ -114,4 +114,70 @@ TOOLS: dict[str, Tool] = {
             },
         ),
     ),
+    "propose_reschedule": Tool(
+        ToolSpec(
+            "propose_reschedule",
+            "Propose moving tasks to new dates for the user to approve.",
+            {
+                "type": "object",
+                "properties": {
+                    "moves": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "task_id": {"type": "string"},
+                                "date": {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$"},
+                            },
+                            "required": ["task_id", "date"],
+                        },
+                    }
+                },
+                "required": ["moves"],
+            },
+        ),
+    ),
+    "propose_track": Tool(
+        ToolSpec(
+            "propose_track",
+            "Propose a new tracker for the user to approve.",
+            {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "template": {
+                        "type": "string",
+                        "enum": ["course", "skill", "habit", "project", "reading", "blank"],
+                    },
+                    "metrics": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {"label": {"type": "string"}, "type": {"type": "string"}},
+                            "required": ["label", "type"],
+                        },
+                    },
+                },
+                "required": ["name", "template", "metrics"],
+            },
+        ),
+    ),
+    "propose_application": Tool(
+        ToolSpec(
+            "propose_application",
+            "Propose a job application entry for the user to approve.",
+            {
+                "type": "object",
+                "properties": {
+                    "company": {"type": "string"},
+                    "role": {"type": "string"},
+                    "stage": {
+                        "type": "string",
+                        "enum": ["wishlist", "applied", "screen", "interview", "offer", "rejected"],
+                    },
+                },
+                "required": ["company", "role", "stage"],
+            },
+        ),
+    ),
 }

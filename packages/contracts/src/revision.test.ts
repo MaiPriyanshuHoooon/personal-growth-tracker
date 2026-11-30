@@ -96,6 +96,7 @@ describe("Card", () => {
     ["re-solve from blank", { ...cardJson, step: 3, resolveFromBlank: true }, true],
     ["monthly card", { ...cardJson, step: 4, pool: "monthly" }, true],
     ["gap card", { ...cardJson, source: "gap" }, true],
+    ["agent card", { ...cardJson, source: "agent" }, true],
     ["step 5", { ...cardJson, step: 5 }, false],
     ["negative step", { ...cardJson, step: -1 }, false],
     ["unknown pool", { ...cardJson, pool: "archived" }, false],

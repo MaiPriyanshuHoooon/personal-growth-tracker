@@ -56,6 +56,11 @@ import {
   listRestDays,
   addRestDay,
   removeRestDay,
+  listApplications,
+  createApplication,
+  updateApplication,
+  deleteApplication,
+  getAiUsage,
 } from "./api";
 import {
   PROPOSAL_ID,
@@ -93,6 +98,9 @@ import {
   insightsChartsJson,
   insightsSummaryJson,
   sundayReportJson,
+  APPLICATION_ID,
+  applicationJson,
+  aiUsageJson,
 } from "./fetch-stub.fixture";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
@@ -105,6 +113,8 @@ const CARD_ID = "88888888-8888-4888-8888-888888888888";
 const GAP_ID = "99999999-9999-4999-8999-999999999999";
 const cardInput = { topic: "Graphs", front: "When is BFS optimal?", back: "Unweighted shortest paths" };
 const gapInput = { topic: "Union find", note: "Forgot path compression" };
+
+const applicationInput = { company: "Stripe", role: "Backend engineer" };
 
 const metricInput = { label: "Deep work", type: "duration" as const, unit: "minutes" };
 
@@ -184,6 +194,13 @@ describe("api client requests", () => {
     ["listRestDays", () => listRestDays(), "GET", "/api/rest-days", undefined],
     ["addRestDay", () => addRestDay("2026-12-05"), "POST", "/api/rest-days", { date: "2026-12-05" }],
     ["removeRestDay", () => removeRestDay("2026-12-05"), "DELETE", "/api/rest-days/2026-12-05", undefined],
+    ["listApplications", () => listApplications(), "GET", "/api/career/applications", undefined],
+    ["createApplication", () => createApplication(applicationInput), "POST", "/api/career/applications", applicationInput],
+    ["updateApplication", () => updateApplication(APPLICATION_ID, { stage: "interview", position: 0 }), "PATCH", `/api/career/applications/${APPLICATION_ID}`, { stage: "interview", position: 0 }],
+    ["deleteApplication", () => deleteApplication(APPLICATION_ID), "DELETE", `/api/career/applications/${APPLICATION_ID}`, undefined],
+    ["getAiUsage", () => getAiUsage(), "GET", "/api/ai/usage", undefined],
+    ["getAiUsage with days", () => getAiUsage(30), "GET", "/api/ai/usage?days=30", undefined],
+    ["getCoach for a new agent", () => getCoach("career_coach"), "GET", "/api/coach/career_coach", undefined],
   ] as const)("%s sends %s %s with cookies and JSON", async (_name, call, method, url, body) => {
     const fetchMock = respondWith(json(null));
     await Promise.resolve(call()).catch(() => undefined);
@@ -272,6 +289,7 @@ describe("tracks and tasks mapping", () => {
   it.each([
     ["deleteTrack", () => deleteTrack(TRACK_ID)],
     ["deleteMetric", () => deleteMetric(TRACK_ID, METRIC_ID)],
+    ["deleteApplication", () => deleteApplication(APPLICATION_ID)],
   ])("%s resolves with nothing on 204", async (_label, call) => {
     respondWith(new Response(null, { status: 204 }));
     await expect(call()).resolves.toBeUndefined();
@@ -329,6 +347,10 @@ describe("tracks and tasks mapping", () => {
     ["logSession signed out", () => logSession({ minutes: 25 }), problem(401, "Unauthorized"), 401, "Unauthorized"],
     ["getCoach unknown agent", () => getCoach("guitar_coach"), problem(404, "Not Found"), 404, "Not Found"],
     ["sendCoachTurn over the daily AI limit", () => sendCoachTurn("guitar_coach", "Hi"), problem(429, "Daily AI limit reached"), 429, "Daily AI limit reached"],
+    ["createApplication invalid body", () => createApplication(applicationInput), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["updateApplication of another user's application", () => updateApplication(APPLICATION_ID, { stage: "offer" }), problem(404, "Not Found"), 404, "Not Found"],
+    ["deleteApplication of another user's application", () => deleteApplication(APPLICATION_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["getAiUsage days out of range", () => getAiUsage(91), problem(400, "Bad Request"), 400, "Bad Request"],
   ])("%s rejects with a typed ApiError", async (_label, call, response, status, title) => {
     respondWith(response);
     const error = await call().catch((e: unknown) => e);
@@ -341,6 +363,8 @@ describe("tracks and tasks mapping", () => {
     ["updateTrack", () => updateTrack(TRACK_ID, trackUpdate), json({ id: TRACK_ID })],
     ["listMetrics", () => listMetrics(TRACK_ID), json([{ id: "nope" }])],
     ["createMetric", () => createMetric(TRACK_ID, metricInput), json({ ...metricJson(), type: "percent" })],
+    ["listApplications", () => listApplications(), json([{ ...applicationJson(), stage: "ghosted" }])],
+    ["getAiUsage", () => getAiUsage(30), json({ today: { requests: 0, tokens: 0 } })],
   ])("%s rejects a malformed payload", async (_label, call, response) => {
     respondWith(response);
     await expect(call()).rejects.toBeDefined();
@@ -611,5 +635,28 @@ describe("insights mapping", () => {
   ])("%s rejects", async (_label, call, response) => {
     respondWith(response);
     await expect(call()).rejects.toBeDefined();
+  });
+});
+
+describe("career and usage mapping", () => {
+  it.each([
+    ["listApplications", () => listApplications(), json([applicationJson({ stage: "applied" })])],
+    ["createApplication", () => createApplication(applicationInput), json(applicationJson(), 201)],
+    ["updateApplication", () => updateApplication(APPLICATION_ID, { stage: "offer" }), json(applicationJson({ stage: "offer" }))],
+  ])("%s parses applications with Date timestamps", async (_label, call, response) => {
+    respondWith(response);
+    const result = await call();
+    const apps = Array.isArray(result) ? result : [result];
+    expect(apps).toHaveLength(1);
+    expect(apps[0]!.createdAt).toBeInstanceOf(Date);
+    expect(apps[0]!.company).toBe("Stripe");
+  });
+
+  it("getAiUsage parses today, byDay and byAgent", async () => {
+    respondWith(json(aiUsageJson()));
+    const usage = await getAiUsage(30);
+    expect(usage.today).toEqual({ requests: 3, tokens: 265, limits: { requests: 40, tokens: 200000 } });
+    expect(usage.byDay).toHaveLength(30);
+    expect(usage.byAgent.map((a) => a.agent)).toEqual(["guitar_coach", "interviewer"]);
   });
 });

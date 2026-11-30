@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { CoachThread, CoachTurnResponse, InterviewDetail, Proposal, TodayResponse, Track } from "@pgt/contracts";
+import { Application, Card, CoachThread, CoachTurnResponse, InsightsSummary, InterviewDetail, MetricDefinition, Proposal, Task, TodayResponse, Track } from "@pgt/contracts";
 import { agentRuns } from "./db/schema";
 import { createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 import { AgentsCapError, AgentsUnavailableError, type AgentsClient } from "./modules/interview/index.js";
@@ -114,6 +114,41 @@ const plannedTasks = async (dates: string[], user: TestClient = owner) =>
   (await Promise.all(dates.map((date) => todayOf(date, user)))).flatMap((today) =>
     today.tasks.map((t) => ({ plannedDate: t.plannedDate, title: t.title, minutes: t.minutes, trackId: t.trackId })),
   );
+
+const NEW_AGENTS = ["planner", "skill_architect", "revision_coach", "insights_analyst", "career_coach"] as const;
+
+const turnAs = async (agent: string, message: string, user: TestClient = owner) => {
+  const res = await user.send("POST", `/coach/${agent}/turn`, { message });
+  expect(res.status).toBe(200);
+  return CoachTurnResponse.parse(await res.json());
+};
+
+const threadAs = async (agent: string, user: TestClient = owner) => {
+  const res = await user.send("GET", `/coach/${agent}`);
+  expect(res.status).toBe(200);
+  return CoachThread.parse(await res.json());
+};
+
+const trackPayload = { name: "Rust", template: "skill", metrics: [{ label: "Minutes", type: "duration" }, { label: "Exercises", type: "count" }] };
+const applicationPayload = { company: "Stripe", role: "Backend engineer", stage: "applied" };
+const cardsPayload = { cards: [{ front: "What is a borrow?", back: "A reference" }, { front: "Lifetimes?", back: "Scopes of validity" }] };
+
+const addTask = async (title: string, plannedDate = "2026-12-01", user: TestClient = owner) => {
+  const created = await user.send("POST", "/tracks", { name: `${title} track`, template: "course", color: "azure" });
+  const trackId = Track.parse(await created.json()).id;
+  const res = await user.send("POST", "/tasks", { trackId, plannedDate, minutes: 30, title });
+  expect(res.status).toBe(201);
+  return Task.parse(await res.json());
+};
+
+const titlesOn = async (date: string, user: TestClient = owner) => (await todayOf(date, user)).tasks.map((t) => t.title);
+
+const proposeAs = async (agent: string, tool: string, payload: unknown) => {
+  fake.script.push(reply("Proposal", [rawProposal(tool, payload)]));
+  const res = await turnAs(agent, "Propose something");
+  expect(res.proposals).toHaveLength(1);
+  return res.proposals[0]!;
+};
 
 const PLAN_DATES = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-10", "2026-12-11"];
 
@@ -436,5 +471,189 @@ describe("coach authz matrix", () => {
     if (actor === "other" && expected === 200 && method === "POST") {
       expect(fake.calls.at(-1)!.history).toEqual([]);
     }
+  });
+});
+
+describe("new coach agents", () => {
+  it.each(NEW_AGENTS)("GET /coach/%s returns an empty thread", async (agent) => {
+    expect(await threadAs(agent)).toEqual({ messages: [], proposals: [] });
+  });
+
+  it.each(NEW_AGENTS)("POST /coach/%s/turn calls that agent, stores the thread and tags the run", async (agent) => {
+    const res = await turnAs(agent, "Hi");
+    expect(res.reply).toMatchObject({ role: "model", text: "Coach 1", agent });
+    expect(fake.calls[0]).toMatchObject({ agentId: agent, userId: await userIdOf(owner), history: [] });
+    expect(lines(await threadAs(agent))).toEqual([
+      ["user", "Hi"],
+      ["model", "Coach 1"],
+    ]);
+    expect(await threadOf()).toEqual({ messages: [], proposals: [] });
+    const runs = await ctx.db.select().from(agentRuns);
+    expect(runs.map((r) => r.agent)).toEqual([agent]);
+  });
+
+  it("keeps each agent's thread and history separate", async () => {
+    await turnAs("planner", "Plan my week");
+    await turnAs("career_coach", "Help me apply");
+    expect(fake.calls[1]!.history).toEqual([]);
+    expect(lines(await threadAs("planner"))).toEqual([
+      ["user", "Plan my week"],
+      ["model", "Coach 1"],
+    ]);
+  });
+
+  it.each([
+    ["planner", "propose_reschedule", { moves: [{ taskId: MISSING_ID, date: "2026-12-05" }] }, "reschedule"],
+    ["skill_architect", "propose_track", trackPayload, "track"],
+    ["revision_coach", "propose_cards", cardsPayload, "cards"],
+    ["career_coach", "propose_application", applicationPayload, "application"],
+  ])("%s maps %s to a pending %s proposal", async (agent, tool, payload, kind) => {
+    const proposal = await proposeAs(agent, tool, payload);
+    expect(proposal).toMatchObject({ kind, agent, status: "pending", payload, sourceSessionId: null, decidedAt: null });
+    expect((await threadAs(agent)).proposals.map((p) => p.id)).toEqual([proposal.id]);
+  });
+
+  it.each([
+    ["planner", "propose_plan", plan],
+    ["planner", "propose_track", trackPayload],
+    ["planner", "propose_reschedule", { moves: [] }],
+    ["planner", "propose_reschedule", { moves: Array(51).fill({ taskId: MISSING_ID, date: "2026-12-05" }) }],
+    ["planner", "propose_reschedule", { moves: [{ taskId: "nope", date: "2026-12-05" }] }],
+    ["skill_architect", "propose_cards", cardsPayload],
+    ["skill_architect", "propose_track", { ...trackPayload, metrics: Array(9).fill({ label: "Minutes", type: "duration" }) }],
+    ["skill_architect", "propose_track", { ...trackPayload, template: "hobby" }],
+    ["revision_coach", "propose_track", trackPayload],
+    ["revision_coach", "propose_cards", { cards: [] }],
+    ["career_coach", "propose_reschedule", { moves: [{ taskId: MISSING_ID, date: "2026-12-05" }] }],
+    ["career_coach", "propose_application", { ...applicationPayload, stage: "ghosted" }],
+    ["career_coach", "propose_application", { ...applicationPayload, company: "" }],
+    ["insights_analyst", "propose_cards", cardsPayload],
+    ["insights_analyst", "propose_application", applicationPayload],
+    ["guitar_coach", "propose_reschedule", { moves: [{ taskId: MISSING_ID, date: "2026-12-05" }] }],
+    ["guitar_coach", "propose_application", applicationPayload],
+  ])("%s drops %s with this payload and counts it", async (agent, tool, payload) => {
+    fake.script.push(reply("Reply", [rawProposal(tool, payload)]));
+    const res = await turnAs(agent, "Go");
+    expect(res.proposals).toEqual([]);
+    expect(res.dropped).toBe(1);
+    expect((await threadAs(agent)).proposals).toEqual([]);
+  });
+});
+
+describe("approving new proposal kinds", () => {
+  it("reschedule moves the caller's tasks to the proposed dates", async () => {
+    const first = await addTask("Graphs");
+    const second = await addTask("Heaps");
+    const kept = await addTask("Tries");
+    const proposal = await proposeAs("planner", "propose_reschedule", {
+      moves: [
+        { taskId: first.id, date: "2026-12-05" },
+        { taskId: second.id, date: "2026-12-06" },
+      ],
+    });
+    expect(await titlesOn("2026-12-01")).toEqual(["Graphs", "Heaps", "Tries"]);
+    expect(await decide(proposal.id, "approve")).toMatchObject({ kind: "reschedule", agent: "planner", status: "approved" });
+    expect(await titlesOn("2026-12-01")).toEqual([kept.title]);
+    expect(await titlesOn("2026-12-05")).toEqual(["Graphs"]);
+    expect(await titlesOn("2026-12-06")).toEqual(["Heaps"]);
+  });
+
+  it.each([
+    ["another user's task", true],
+    ["a missing task", false],
+  ])("reschedule including %s returns 404 and moves nothing", async (_label, foreign) => {
+    const mine = await addTask("Graphs");
+    const theirs = await addTask("Theirs", "2026-12-01", other);
+    const proposal = await proposeAs("planner", "propose_reschedule", {
+      moves: [
+        { taskId: mine.id, date: "2026-12-05" },
+        { taskId: foreign ? theirs.id : MISSING_ID, date: "2026-12-05" },
+      ],
+    });
+    await expectProblem(await owner.send("POST", `/proposals/${proposal.id}/approve`), 404);
+    expect(await titlesOn("2026-12-01")).toEqual(["Graphs"]);
+    expect(await titlesOn("2026-12-05")).toEqual([]);
+    expect(await titlesOn("2026-12-01", other)).toEqual(["Theirs"]);
+  });
+
+  it("another user cannot approve a reschedule", async () => {
+    const task = await addTask("Graphs");
+    const proposal = await proposeAs("planner", "propose_reschedule", { moves: [{ taskId: task.id, date: "2026-12-05" }] });
+    await expectProblem(await other.send("POST", `/proposals/${proposal.id}/approve`), 404);
+    expect(await titlesOn("2026-12-01")).toEqual(["Graphs"]);
+  });
+
+  it("track creates the track with its metric definitions", async () => {
+    const proposal = await proposeAs("skill_architect", "propose_track", trackPayload);
+    expect(await tracksOf()).toEqual([]);
+    expect(await decide(proposal.id, "approve")).toMatchObject({ kind: "track", status: "approved" });
+    const tracks = await tracksOf();
+    expect(tracks).toMatchObject([{ name: "Rust", template: "skill", parentId: null }]);
+    const metrics = await owner.send("GET", `/tracks/${tracks[0]!.id}/metrics`);
+    expect(MetricDefinition.array().parse(await metrics.json()).map((m) => [m.label, m.type])).toEqual([
+      ["Minutes", "duration"],
+      ["Exercises", "count"],
+    ]);
+    expect(await tracksOf(other)).toEqual([]);
+  });
+
+  it("cards create new active cards with source agent", async () => {
+    const proposal = await proposeAs("revision_coach", "propose_cards", cardsPayload);
+    await decide(proposal.id, "approve");
+    const res = await owner.send("GET", "/cards");
+    const cards = Card.array().parse(await res.json());
+    expect(cards.map((c) => [c.front, c.back])).toEqual(cardsPayload.cards.map((c) => [c.front, c.back]));
+    cards.forEach((card) => expect(card).toMatchObject({ source: "agent", step: 0, pool: "active" }));
+    expect(Card.array().parse(await (await other.send("GET", "/cards")).json())).toEqual([]);
+  });
+
+  it("application creates a career application", async () => {
+    const proposal = await proposeAs("career_coach", "propose_application", applicationPayload);
+    await decide(proposal.id, "approve");
+    const res = await owner.send("GET", "/career/applications");
+    expect(Application.array().parse(await res.json())).toMatchObject([{ ...applicationPayload, position: 0 }]);
+    expect(Application.array().parse(await (await other.send("GET", "/career/applications")).json())).toEqual([]);
+  });
+
+  it.each([
+    ["planner", "propose_reschedule", { moves: [{ taskId: MISSING_ID, date: "2026-12-05" }] }],
+    ["skill_architect", "propose_track", trackPayload],
+    ["career_coach", "propose_application", applicationPayload],
+  ])("rejecting a %s proposal writes nothing", async (agent, tool, payload) => {
+    const proposal = await proposeAs(agent, tool, payload);
+    expect(await decide(proposal.id, "reject")).toMatchObject({ status: "rejected", agent });
+    expect(await tracksOf()).toEqual([]);
+    expect(Application.array().parse(await (await owner.send("GET", "/career/applications")).json())).toEqual([]);
+  });
+});
+
+describe("insights_analyst context", () => {
+  it("prefixes the message with the caller's auto-insights but stores only the user text", async () => {
+    clock = new Date("2026-11-29T04:00:00.000Z");
+    const task = await addTask("Graphs", "2026-11-29");
+    expect((await owner.send("POST", `/tasks/${task.id}/complete`)).status).toBe(200);
+    clock = new Date("2026-11-30T04:00:00.000Z");
+    const summary = InsightsSummary.parse(await (await owner.send("GET", "/insights/summary")).json());
+    expect(summary.insights.length).toBeGreaterThan(0);
+    await turnAs("insights_analyst", "  How am I doing? ");
+    expect(fake.calls[0]!.message).toBe(`<insights>${JSON.stringify(summary.insights)}</insights>\nHow am I doing?`);
+    expect(lines(await threadAs("insights_analyst"))[0]).toEqual(["user", "How am I doing?"]);
+    await turnAs("insights_analyst", "And now?");
+    expect(fake.calls[1]!.history[0]).toEqual({ role: "user", text: "How am I doing?" });
+  });
+
+  it("never includes another user's insights", async () => {
+    clock = new Date("2026-11-29T04:00:00.000Z");
+    const task = await addTask("Theirs", "2026-11-29", other);
+    expect((await other.send("POST", `/tasks/${task.id}/complete`)).status).toBe(200);
+    clock = new Date("2026-11-30T04:00:00.000Z");
+    const mine = InsightsSummary.parse(await (await owner.send("GET", "/insights/summary")).json());
+    await turnAs("insights_analyst", "Hi");
+    expect(fake.calls[0]!.message).toBe(`<insights>${JSON.stringify(mine.insights)}</insights>\nHi`);
+  });
+
+  it.each([["guitar_coach"], ["planner"]])("%s gets the plain message", async (agent) => {
+    await turnAs(agent, "Hi");
+    expect(fake.calls[0]!.message).toBe("Hi");
   });
 });

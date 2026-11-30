@@ -74,8 +74,8 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 
 ## M6 — Chat and agents
 - ⬜ Chatbot (streaming, saved, sanitized markdown, "use my data" off by default)
-- ⬜ Planner, Skill architect, Revision coach, Insights analyst, Career coach
-- ⬜ Career board; AI usage dashboard
+- ✅ Planner, Skill architect, Revision coach, Insights analyst, Career coach (registry + allowlists + proposal kinds reschedule/track/cards/application; Agents page under More)
+- ✅ Career board (stages, keyboard Move menu); AI usage dashboard (`/ai/usage`)
 - Acceptance: proposals flow; caps refuse at limit; evals in CI
 
 ## M7 — Hardening

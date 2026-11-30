@@ -51,21 +51,32 @@ export const createTracksRepo = (db: Db) => {
   };
 
   return {
-    async createTrack(userId: string, input: TrackCreate) {
+    async createTrack(userId: string, input: TrackCreate, customMetrics?: Pick<MetricCreate, "label" | "type">[]) {
       const { name, template, color, parentId } = TrackCreate.parse(input);
       if (parentId) await assertOwnParent(userId, parentId);
       const [row] = await db
         .insert(tracks)
         .values({ userId, name, template, color, parentId: parentId ?? null })
         .returning();
-      const metrics = TEMPLATE_METRICS[template].map((metric) => ({ ...metric, userId, trackId: row!.id }));
-      if (metrics.length) {
-        try {
-          await db.insert(metricDefinitions).values(metrics);
-        } catch (error) {
-          await db.delete(tracks).where(and(eq(tracks.id, row!.id), eq(tracks.userId, userId)));
-          throw error;
+      try {
+        if (customMetrics) {
+          for (const { label, type } of customMetrics) {
+            const key = slugOf(label);
+            if (!key) throw new DuplicateMetricError();
+            const inserted = await db
+              .insert(metricDefinitions)
+              .values({ userId, trackId: row!.id, key, label, type, unit: null })
+              .onConflictDoNothing()
+              .returning();
+            if (!inserted.length) throw new DuplicateMetricError();
+          }
+        } else {
+          const metrics = TEMPLATE_METRICS[template].map((metric) => ({ ...metric, userId, trackId: row!.id }));
+          if (metrics.length) await db.insert(metricDefinitions).values(metrics);
         }
+      } catch (error) {
+        await db.delete(tracks).where(and(eq(tracks.id, row!.id), eq(tracks.userId, userId)));
+        throw error;
       }
       return Track.parse(row);
     },

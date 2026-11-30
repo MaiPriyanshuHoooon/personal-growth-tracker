@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
 import { z } from "zod";
 import {
+  AiUsageQuery,
+  ApplicationProposalPayload,
   CardsProposalPayload,
   CoachAgent,
   CoachMessage,
@@ -14,7 +16,9 @@ import {
   MockSession,
   PROPOSAL_STATUSES,
   Proposal,
+  ReschedulePayload,
   ScorecardProposalPayload,
+  TrackProposalPayload,
   TurnRequest,
   TurnResponse,
 } from "@pgt/contracts";
@@ -24,8 +28,11 @@ import { addDays } from "../planning/index.js";
 import type { createTracksService } from "../tracks/index.js";
 import type { Db } from "../tracks/repo.js";
 import type { createRevisionService } from "../revision/index.js";
+import type { createCareerService } from "../career/index.js";
+import type { createInsightsService } from "../insights/index.js";
 import { AgentsCapError, AgentsNotConfiguredError, type AgentsClient } from "./agents-client.js";
 import { checkCaps, istDayBounds, type CapLimits } from "./domain/caps.js";
+import { summariseUsage, usageWindowStart } from "./domain/usage.js";
 
 export class InterviewConflictError extends Error {}
 
@@ -34,6 +41,14 @@ const GUITAR_TRACK_NAME = "Guitar";
 const COACH_HISTORY_LIMIT = 30;
 const HINT_MESSAGE = "Hint please (next rung).";
 const FINISH_MESSAGE = "Wrap up now with the scorecard and cards.";
+
+const COACH_TOOLS = {
+  guitar_coach: { tool: "propose_plan", kind: "plan", schema: GuitarPlanPayload },
+  planner: { tool: "propose_reschedule", kind: "reschedule", schema: ReschedulePayload },
+  skill_architect: { tool: "propose_track", kind: "track", schema: TrackProposalPayload },
+  revision_coach: { tool: "propose_cards", kind: "cards", schema: CardsProposalPayload },
+  career_coach: { tool: "propose_application", kind: "application", schema: ApplicationProposalPayload },
+} as const;
 
 const isUuid = (id: string) => z.uuid().safeParse(id).success;
 
@@ -52,11 +67,13 @@ type Deps = {
   agents: AgentsClient | undefined;
   limits: CapLimits;
   revision: Pick<ReturnType<typeof createRevisionService>, "createCards">;
-  tasks: Pick<ReturnType<typeof createTasksService>, "createTask">;
+  tasks: Pick<ReturnType<typeof createTasksService>, "createTask" | "moveTask" | "ownsAll">;
   tracks: Pick<ReturnType<typeof createTracksService>, "listTracks" | "createTrack">;
+  career: Pick<ReturnType<typeof createCareerService>, "createApplication">;
+  insights: Pick<ReturnType<typeof createInsightsService>, "getSummary">;
 };
 
-export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revision, tasks, tracks }: Deps) => {
+export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revision, tasks, tracks, career, insights }: Deps) => {
   const findSession = async (userId: string, id: string) => {
     if (!isUuid(id)) return null;
     const [row] = await db
@@ -130,12 +147,13 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
     return { valid, dropped: raw.length - valid.length };
   };
 
-  const validPlans = (raw: unknown[]) => {
-    const valid: { kind: "plan"; payload: GuitarPlanPayload }[] = [];
+  const validCoachProposals = (agent: CoachAgent, raw: unknown[]) => {
+    const valid: { kind: Proposal["kind"]; payload: unknown }[] = [];
+    const allowed = agent === "insights_analyst" ? undefined : COACH_TOOLS[agent];
     for (const item of raw) {
       const parsed = RawProposal.safeParse(item);
-      const plan = parsed.success && parsed.data.tool === "propose_plan" ? GuitarPlanPayload.safeParse(parsed.data.payload) : undefined;
-      if (plan?.success) valid.push({ kind: "plan", payload: plan.data });
+      const payload = parsed.success && allowed && parsed.data.tool === allowed.tool ? allowed.schema.safeParse(parsed.data.payload) : undefined;
+      if (payload?.success) valid.push({ kind: allowed!.kind, payload: payload.data });
     }
     return { valid, dropped: raw.length - valid.length };
   };
@@ -199,6 +217,11 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
     return recordTurn(userId, id, message, result);
   };
 
+  const withInsights = async (userId: string, message: string) => {
+    const { insights: autoInsights } = await insights.getSummary(userId, undefined);
+    return `<insights>${JSON.stringify(autoInsights)}</insights>\n${message}`;
+  };
+
   const takeCoachTurn = async (userId: string, agent: CoachAgent, message: string) => {
     requireAgents();
     const recent = await db
@@ -208,9 +231,10 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
       .orderBy(desc(coachMessages.seq))
       .limit(COACH_HISTORY_LIMIT);
     const history = recent.reverse().map(({ role, text }) => ({ role, text }));
-    const result = await runAgent(userId, randomUUID(), history, message, agent);
+    const agentMessage = agent === "insights_analyst" ? await withInsights(userId, message) : message;
+    const result = await runAgent(userId, randomUUID(), history, agentMessage, agent);
     const now = clock.now();
-    const { valid, dropped } = validPlans(result.proposals);
+    const { valid, dropped } = validCoachProposals(agent, result.proposals);
     return db.transaction(async (tx) => {
       await tx.insert(coachMessages).values({ userId, agent, role: "user", text: message, createdAt: now });
       const [reply] = await tx.insert(coachMessages).values({ userId, agent, role: "model", text: result.text, createdAt: now }).returning();
@@ -245,6 +269,9 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
     }
   };
 
+  const canApply = (userId: string, proposal: Proposal) =>
+    proposal.kind === "reschedule" ? tasks.ownsAll(userId, proposal.payload.moves.map((move) => move.taskId)) : true;
+
   const decide = async (userId: string, id: string, status: "approved" | "rejected") => {
     if (!isUuid(id)) return null;
     const [existing] = await db
@@ -252,6 +279,7 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
       .from(proposals)
       .where(and(eq(proposals.id, id), eq(proposals.userId, userId)));
     if (!existing) return null;
+    if (status === "approved" && !(await canApply(userId, toProposal(existing)))) return null;
     const [claimed] = await db
       .update(proposals)
       .set({ status, decidedAt: clock.now() })
@@ -264,10 +292,19 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
   const applyApproved = async (userId: string, proposal: Proposal) => {
     const session = proposal.sourceSessionId ? await findSession(userId, proposal.sourceSessionId) : null;
     if (proposal.kind === "cards") {
-      const topic = session ? sessionLabel(session) : "mock";
-      await revision.createCards(userId, proposal.payload.cards.map(({ front, back }) => ({ topic, front, back })), "mock");
+      const fromMock = proposal.agent === "interviewer";
+      const topic = session ? sessionLabel(session) : fromMock ? "mock" : "revision";
+      await revision.createCards(userId, proposal.payload.cards.map(({ front, back }) => ({ topic, front, back })), fromMock ? "mock" : "agent");
     }
     if (proposal.kind === "plan") await applyPlan(userId, proposal.payload);
+    if (proposal.kind === "reschedule") {
+      for (const { taskId, date } of proposal.payload.moves) await tasks.moveTask(userId, taskId, { plannedDate: date });
+    }
+    if (proposal.kind === "track") {
+      const { metrics, ...track } = proposal.payload;
+      await tracks.createTrack(userId, { ...track, color: "azure" }, metrics);
+    }
+    if (proposal.kind === "application") await career.createApplication(userId, proposal.payload);
     if (proposal.kind === "scorecard" && session) {
       await db
         .update(mockSessions)
@@ -313,6 +350,16 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
     },
 
     sendCoachTurn: (userId: string, agent: CoachAgent, input: unknown) => takeCoachTurn(userId, agent, TurnRequest.parse(input).message),
+
+    async getUsage(userId: string, query: unknown) {
+      const { days } = AiUsageQuery.parse(query);
+      const now = clock.now();
+      const runs = await db
+        .select()
+        .from(agentRuns)
+        .where(and(eq(agentRuns.userId, userId), gte(agentRuns.createdAt, usageWindowStart(now, days))));
+      return summariseUsage({ runs, now, days, limits });
+    },
 
     async listProposals(userId: string, status: string | undefined) {
       const filter = StatusFilter.parse(status);

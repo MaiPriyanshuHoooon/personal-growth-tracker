@@ -1,0 +1,11 @@
+.usage-meters { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.usage-meter { display: grid; gap: var(--s2); }
+.usage-meter-head { display: flex; justify-content: space-between; gap: var(--s3); }
+.usage-meter-bar { height: var(--s2); border-radius: var(--r-pill); background: var(--fill-3); overflow: hidden; }
+.usage-meter-fill { height: 100%; border-radius: var(--r-pill); background: var(--tint); transform-origin: left center; }
+.usage-meter[data-over="true"] .usage-meter-fill { background: var(--warn); }
+.usage-table-wrap { max-height: 320px; overflow: auto; }
+.usage-table { width: 100%; border-collapse: collapse; }
+.usage-table th, .usage-table td { padding: var(--s2) var(--s3); text-align: left; }
+.usage-table th:not(:first-child), .usage-table td:not(:first-child) { text-align: right; }
+.usage-table tbody tr + tr { border-top: 1px solid var(--hairline); }

@@ -1,7 +1,11 @@
 import hmac
+import json
 import os
+import re
+from collections.abc import Iterator
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from agents_svc.gateway import CapExceeded, Caps, Gateway, InMemoryUsageSink
@@ -17,6 +21,13 @@ class TurnRequest(BaseModel):
     history: list[HistoryItem] = Field(default=[], max_length=60)
 
 
+def ndjson_lines(outcome: dict[str, object]) -> Iterator[str]:
+    text = str(outcome["text"])
+    for chunk in re.findall(r"\S+\s*|\s+", text):
+        yield json.dumps({"type": "delta", "text": chunk}) + "\n"
+    yield json.dumps({"type": "done", **outcome}) + "\n"
+
+
 def create_app(gateway: Gateway, token: str | None = None) -> FastAPI:
     expected = (token if token is not None else os.environ.get("INTERNAL_TOKEN", "")).encode()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -29,8 +40,7 @@ def create_app(gateway: Gateway, token: str | None = None) -> FastAPI:
     def healthz() -> dict[str, bool]:
         return {"ok": True}
 
-    @app.post("/internal/agents/{agent_id}/turn", dependencies=[Depends(require_service_token)])
-    def turn(agent_id: str, body: TurnRequest) -> dict[str, object]:
+    def execute(agent_id: str, body: TurnRequest) -> dict[str, object]:
         agent = REGISTRY.get(agent_id)
         if agent is None:
             raise HTTPException(status_code=404, detail="unknown agent")
@@ -48,6 +58,15 @@ def create_app(gateway: Gateway, token: str | None = None) -> FastAPI:
                 "model": agent.model,
             },
         }
+
+    @app.post("/internal/agents/{agent_id}/turn", dependencies=[Depends(require_service_token)])
+    def turn(agent_id: str, body: TurnRequest) -> dict[str, object]:
+        return execute(agent_id, body)
+
+    @app.post("/internal/agents/{agent_id}/stream", dependencies=[Depends(require_service_token)])
+    def stream(agent_id: str, body: TurnRequest) -> StreamingResponse:
+        outcome = execute(agent_id, body)
+        return StreamingResponse(ndjson_lines(outcome), media_type="application/x-ndjson")
 
     return app
 
