@@ -27,3 +27,4 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E021 | Contracts entry missing in fresh worktree | `dist/` is gitignored; api tests need `contracts/dist/index.js`; run `npm run build` after checkout | [E021](E021-contracts-dist-missing-fresh-worktree.md) |
 | E022 | `PlanResponse.parse` undefined | api tests load stale contracts `dist`; `npm -w packages/contracts run build` after adding an export | [E022](E022-api-tests-read-stale-contracts-dist.md) |
 | E023 | `_first` defined but never used | No `varsIgnorePattern` here, so `_` exempts nothing; restructure (`slice`, use the field) | [E023](E023-underscore-unused-rest-sibling.md) |
+| E024 | `Element type is invalid … got: undefined` | macOS is case-insensitive: `metronome.ts` shadowed `Metronome.tsx`; renamed the pure module to `tempo.ts` | [E024](E024-case-insensitive-module-collision.md) |

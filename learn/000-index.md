@@ -76,3 +76,5 @@ flowchart LR
 | 035 | Idempotent seeding | Second `POST /plan/seed` returns 200 and the same plan; unique `(user_id, name)` stops a racing duplicate | [035](035-idempotent-seeding.md) |
 | 036 | Batched `UPDATE … FROM (VALUES …)` | One statement per 1000 moved tasks instead of N round trips; typed casts; still `user_id`-scoped | [036](036-batched-update-from-values.md) |
 | 037 | Tool allowlist + proposals | Runner refuses tools not on the agent allowlist; write tools return proposals; user text escaped inside `<data>` | [037](037-tool-allowlist-and-proposals.md) |
+| 038 | YIN pitch detection | Normalised self-difference, first dip under 0.15, parabola between samples; silence/noise → `null`; tuner within ±5 cents | [038](038-yin-pitch-detection.md) |
+| 039 | Web Audio lookahead scheduling | 25 ms timer books every beat in the next 100 ms on the audio clock; grid by beat index; gain envelope click | [039](039-web-audio-lookahead-scheduling.md) |
