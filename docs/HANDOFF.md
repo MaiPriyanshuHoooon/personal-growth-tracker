@@ -8,7 +8,7 @@ Updated 30 Nov 2026 (end of session 2, cloud). Read this first in every new sess
 - Neon prod DB: migrations 0000–0003 applied; **0004–0009 pending**: cards/review logs/gaps, mock sessions/agent_runs/proposals, guitar + coach messages, metric label + passkey, applications + new proposal kinds, conversations + chat messages. Run locally: `set -a && . ./.env.local && set +a && npm -w apps/api run db:migrate` (auto mode blocks Claude from writing to the live DB).
 - Vercel env (Production, Sensitive): `DATABASE_URL`, `CRON_SECRET`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`. New optional: `AGENTS_URL`, `INTERNAL_TOKEN` (without them AI routes return 503 "AI is not configured"), `AI_DAILY_REQUESTS` (default 40), `AI_DAILY_TOKENS` (default 200000).
 - Local only, gitignored: `.env.local` (Neon), `apps/agents/.env` (`GEMINI_API_KEY`, `INTERNAL_TOKEN`).
-- Tests: `npm test` → see the M6c commit log (all green); `cd apps/agents && uv run pytest` → 196 green. All AI calls in tests use fakes.
+- Tests: `npm test` → 3865 green; `cd apps/agents && uv run pytest` → 196 green. All AI calls in tests use fakes.
 - Pre-commit: typecheck, lint, `vitest related` on staged files (full suite when contracts, migrations, configs or lockfile change). CI runs the full suite on every push. Don't write RED tests while a commit hook runs (E028), and never pipe `git commit` into `tail` (it hides the exit code).
 
 ## Done
@@ -21,7 +21,7 @@ Updated 30 Nov 2026 (end of session 2, cloud). Read this first in every new sess
 | M3 | ✅ revision (c4d6d9c), mock interviews + proposals + AI caps (4cb0b64) |
 | M4 | ✅ guitar (555e49b) |
 | M5 | ✅ insights (2353459) |
-| M6 | ✅ agents + career + AI usage (14d403a), chat (see git log) |
+| M6 | ✅ agents + career + AI usage (14d403a), streaming chat (ff04911) |
 | M7 | ⬜ |
 
 ## Next, in order
