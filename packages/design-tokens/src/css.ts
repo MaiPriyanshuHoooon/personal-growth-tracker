@@ -1,4 +1,4 @@
-import { accents, modes, motion, radius, space, status, type } from "./tokens";
+import { accents, modes, motion, radius, scenes, space, status, type } from "./tokens";
 
 type ModeName = keyof typeof modes;
 type AccentName = keyof typeof accents;
@@ -15,6 +15,7 @@ const modeVars = (mode: ModeName) => {
     "color-scheme": scheme,
     ...Object.fromEntries(Object.entries(rest).map(([key, value]) => [`--${kebab(key)}`, value])),
     ...Object.fromEntries(Object.entries(status).map(([name, v]) => [`--${name}`, v[mode]])),
+    ...Object.fromEntries(Object.entries(scenes[mode]).map(([key, value]) => [`--${kebab(key)}`, value])),
   });
 };
 

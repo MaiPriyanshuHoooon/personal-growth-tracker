@@ -3,9 +3,24 @@ import { motion } from "motion/react";
 import { GlassCard } from "./GlassCard";
 import { LiquidGlass } from "./LiquidGlass";
 import { snappy } from "../lib/motion";
-import { accentNames, applyTheme, loadTheme, modePreferences, saveTheme, type Accent, type Mode, type Theme } from "../lib/theme";
+import {
+  accentNames,
+  applyTheme,
+  loadTheme,
+  modePreferences,
+  motionPreferences,
+  saveTheme,
+  sceneNames,
+  type Accent,
+  type Mode,
+  type Motion,
+  type Scene,
+  type Theme,
+} from "../lib/theme";
 
 const modeLabels: Record<Mode, string> = { system: "System", light: "Light", dark: "Dark" };
+const sceneLabels: Record<Scene, string> = { calm: "Calm", seasons: "Seasons", cosmos: "Cosmos", aurora: "Aurora", ocean: "Ocean" };
+const motionLabels: Record<Motion, string> = { full: "Full", reduced: "Reduced", off: "Off" };
 const accentLabels: Record<Accent, string> = {
   azure: "Azure",
   spruce: "Spruce",
@@ -13,6 +28,28 @@ const accentLabels: Record<Accent, string> = {
   violet: "Violet",
   crimson: "Crimson",
 };
+
+type SegmentedProps<T extends string> = {
+  name: string;
+  legend: string;
+  options: readonly T[];
+  labels: Record<T, string>;
+  value: T;
+  onChoose: (option: T) => void;
+};
+
+const Segmented = <T extends string>({ name, legend, options, labels, value, onChoose }: SegmentedProps<T>) => (
+  <LiquidGlass as="fieldset" size="sm" refract className="seg">
+    <legend className="sr-only">{legend}</legend>
+    {options.map((option) => (
+      <label key={option} className="seg-opt">
+        <input type="radio" name={name} className="sr-only" checked={value === option} onChange={() => onChoose(option)} />
+        {value === option && <motion.span layoutId={`${name}-pill`} transition={snappy} aria-hidden="true" className="pill" />}
+        <span className="seg-label">{labels[option]}</span>
+      </label>
+    ))}
+  </LiquidGlass>
+);
 
 export const AppearanceCard = () => {
   const [theme, setTheme] = useState<Theme>(loadTheme);
@@ -27,22 +64,9 @@ export const AppearanceCard = () => {
     <GlassCard className="span-2 stack-lg">
       <h2 className="t-headline">Appearance</h2>
 
-      <LiquidGlass as="fieldset" size="sm" refract className="seg">
-        <legend className="sr-only">Appearance</legend>
-        {modePreferences.map((mode) => (
-          <label key={mode} className="seg-opt">
-            <input
-              type="radio"
-              name="mode"
-              className="sr-only"
-              checked={theme.mode === mode}
-              onChange={() => choose({ ...theme, mode })}
-            />
-            {theme.mode === mode && <motion.span layoutId="mode-pill" transition={snappy} aria-hidden="true" className="pill" />}
-            <span className="seg-label">{modeLabels[mode]}</span>
-          </label>
-        ))}
-      </LiquidGlass>
+      <Segmented name="mode" legend="Appearance" options={modePreferences} labels={modeLabels} value={theme.mode} onChoose={(mode) => choose({ ...theme, mode })} />
+      <Segmented name="scene" legend="Scene" options={sceneNames} labels={sceneLabels} value={theme.scene} onChoose={(scene) => choose({ ...theme, scene })} />
+      <Segmented name="motion" legend="Motion" options={motionPreferences} labels={motionLabels} value={theme.motion} onChoose={(motion) => choose({ ...theme, motion })} />
 
       <fieldset className="swatches">
         <legend className="sr-only">Accent</legend>

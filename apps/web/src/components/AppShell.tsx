@@ -6,8 +6,12 @@ import { LiquidDefs, LiquidGlass } from "./LiquidGlass";
 import { TodayPage } from "./TodayPage";
 import { TracksPage } from "./TracksPage";
 import { Button } from "./Button";
+import type { Motion } from "../lib/theme";
 import { signOut } from "../lib/api";
 import { rise, snappy, stagger } from "../lib/motion";
+import { useTheme } from "../lib/useTheme";
+import { SceneLayer } from "../scenes/SceneLayer";
+import { sceneMode } from "../scenes/gating";
 
 const pages: { title: string; icon: LucideIcon }[] = [
   { title: "Today", icon: CalendarDays },
@@ -44,13 +48,39 @@ const useCompactOnScroll = () => {
   return [compact, setCompact] as const;
 };
 
+type NavigatorHints = Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+
+const useSceneMode = (motionSetting: Motion) => {
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReducedMotion(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  const hints = navigator as NavigatorHints;
+  return sceneMode({
+    reducedMotion,
+    motionSetting,
+    saveData: hints.connection?.saveData === true,
+    hardwareConcurrency: hints.hardwareConcurrency,
+    deviceMemory: hints.deviceMemory,
+    batterySaver: false,
+  });
+};
+
 export const AppShell = () => {
+  const theme = useTheme();
+  const mode = useSceneMode(theme.motion);
   const [current, setCurrent] = useState("Today");
   const [compact, setCompact] = useCompactOnScroll();
   const today = useMemo(() => dateFormat.format(new Date()), []);
 
   return (
     <div className="app">
+      <SceneLayer scene={theme.scene} mode={mode} />
       <LiquidDefs />
       <a href="#main" className="skip-link">
         Skip to content

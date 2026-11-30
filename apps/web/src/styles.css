@@ -154,6 +154,37 @@
 
   .app { position: relative; z-index: 1; }
 
+  .scene { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--canvas); }
+  .scene canvas { display: block; width: 100%; height: 100%; }
+  .scene[data-scene="seasons"] {
+    --season-glow: var(--scene-snow);
+    background:
+      radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, var(--season-glow) 40%, transparent), transparent 72%),
+      radial-gradient(60% 50% at 90% 100%, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%),
+      var(--canvas);
+  }
+  .scene[data-season="spring"] { --season-glow: var(--scene-petal); }
+  .scene[data-season="summer"] { --season-glow: var(--scene-shimmer); }
+  .scene[data-season="monsoon"] { --season-glow: var(--scene-rain); }
+  .scene[data-season="autumn"] { --season-glow: var(--scene-leaf-a); }
+  .scene[data-scene="cosmos"] {
+    background:
+      radial-gradient(60% 50% at 25% 15%, color-mix(in srgb, var(--scene-nebula-a) 60%, transparent), transparent 72%),
+      radial-gradient(55% 50% at 80% 85%, color-mix(in srgb, var(--scene-nebula-b) 55%, transparent), transparent 70%),
+      linear-gradient(180deg, var(--scene-deep-a), var(--scene-deep-b));
+  }
+  .scene[data-scene="aurora"] {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--tint) 26%, transparent), transparent 55%),
+      radial-gradient(50% 35% at 70% 0%, color-mix(in srgb, var(--scene-aurora-mint) 30%, transparent), transparent 72%),
+      var(--canvas);
+  }
+  .scene[data-scene="ocean"] {
+    background:
+      radial-gradient(60% 40% at 30% 10%, color-mix(in srgb, var(--scene-ripple) 30%, transparent), transparent 72%),
+      linear-gradient(180deg, var(--scene-water-a), var(--scene-water-b));
+  }
+
   .nav {
     position: fixed;
     z-index: 20;
