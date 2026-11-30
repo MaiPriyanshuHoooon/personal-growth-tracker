@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
-import { json, stubFetch } from "../lib/fetch-stub.fixture";
+import { json, problem, stubFetch } from "../lib/fetch-stub.fixture";
 
 const tabs = ["Today", "Plan", "Revise", "Insights", "More"];
 const modes = ["System", "Light", "Dark"];
@@ -143,12 +143,22 @@ describe("AppShell", () => {
     expect(document.documentElement.getAttribute("data-accent")).toBe("violet");
   });
 
-  it("More opens the Tracks page with its create form", async () => {
-    stubFetch({ "GET /api/tracks": () => json([]) });
+  it.each([
+    ["More", "the Tracks page", async (main: ReturnType<typeof within>) => {
+      expect(await main.findByRole("heading", { name: "Tracks" })).toBeDefined();
+      expect(main.getByRole("form", { name: "New track" })).toBeDefined();
+    }],
+    ["Plan", "the roadmap empty state", async (main: ReturnType<typeof within>) => {
+      expect(await main.findByRole("button", { name: "Load my 34-week roadmap" })).toBeDefined();
+    }],
+    ["Insights", "the activity heatmap", async (main: ReturnType<typeof within>) => {
+      expect(await main.findByRole("heading", { name: "Activity" })).toBeDefined();
+    }],
+  ])("%s opens %s", async (tab, _label, expectPage) => {
+    stubFetch({ "GET /api/tracks": () => json([]), "GET /api/plan": () => problem(404, "Not Found") });
     render(<AppShell />);
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "More" }));
-    const main = within(screen.getByRole("main"));
-    expect(await main.findByRole("heading", { name: "Tracks" })).toBeDefined();
-    expect(main.getByRole("form", { name: "New track" })).toBeDefined();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: tab }));
+    await expectPage(within(screen.getByRole("main")));
+    expect(screen.queryByText("Arriving in a later milestone.")).toBeNull();
   });
 });

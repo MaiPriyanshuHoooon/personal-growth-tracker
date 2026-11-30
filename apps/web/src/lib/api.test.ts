@@ -6,8 +6,14 @@ import {
   createTask,
   createTrack,
   deleteTrack,
+  getActivity,
+  getActivityDay,
+  getPlan,
   getSession,
   getToday,
+  moveTask,
+  reschedule,
+  seedPlan,
   listTracks,
   signIn,
   signOut,
@@ -16,7 +22,7 @@ import {
   updateTrack,
   verifyTotp,
 } from "./api";
-import { json, problem, requestOf, sessionBody, taskJson, todayJson, trackJson } from "./fetch-stub.fixture";
+import { activityDayJson, json, planJson, problem, requestOf, sessionBody, taskJson, todayJson, trackJson } from "./fetch-stub.fixture";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
 const TRACK_ID = "11111111-1111-4111-8111-111111111111";
@@ -50,6 +56,14 @@ describe("api client requests", () => {
     ["createTask", () => createTask(taskInput), "POST", "/api/tasks", taskInput],
     ["completeTask", () => completeTask(TASK_ID), "POST", `/api/tasks/${TASK_ID}/complete`, undefined],
     ["uncompleteTask", () => uncompleteTask(TASK_ID), "POST", `/api/tasks/${TASK_ID}/uncomplete`, undefined],
+    ["seedPlan", () => seedPlan(), "POST", "/api/plan/seed", undefined],
+    ["getPlan", () => getPlan(), "GET", "/api/plan", undefined],
+    ["reschedule", () => reschedule(), "POST", "/api/plan/reschedule", undefined],
+    ["reschedule with a date", () => reschedule("2026-12-01"), "POST", "/api/plan/reschedule", { date: "2026-12-01" }],
+    ["moveTask", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), "PATCH", `/api/tasks/${TASK_ID}/move`, { plannedDate: "2026-12-01" }],
+    ["moveTask with a position", () => moveTask(TASK_ID, { plannedDate: "2026-12-01", position: 2 }), "PATCH", `/api/tasks/${TASK_ID}/move`, { plannedDate: "2026-12-01", position: 2 }],
+    ["getActivity", () => getActivity("2025-11-25", "2026-11-30"), "GET", "/api/activity?from=2025-11-25&to=2026-11-30", undefined],
+    ["getActivityDay", () => getActivityDay("2026-11-30"), "GET", "/api/activity/2026-11-30", undefined],
   ] as const)("%s sends %s %s with cookies and JSON", async (_name, call, method, url, body) => {
     const fetchMock = respondWith(json(null));
     await Promise.resolve(call()).catch(() => undefined);
@@ -156,6 +170,13 @@ describe("tracks and tasks mapping", () => {
     ["createTask on another user's track", () => createTask(taskInput), problem(404, "Not Found"), 404, "Not Found"],
     ["completeTask of another user's task", () => completeTask(TASK_ID), problem(404, "Not Found"), 404, "Not Found"],
     ["uncompleteTask server error", () => uncompleteTask(TASK_ID), problem(500, "Internal Server Error"), 500, "Internal Server Error"],
+    ["getPlan before seeding", () => getPlan(), problem(404, "Not Found"), 404, "Not Found"],
+    ["seedPlan signed out", () => seedPlan(), problem(401, "Unauthorized"), 401, "Unauthorized"],
+    ["reschedule bad date", () => reschedule("2026-02-30"), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["moveTask onto a full day", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), problem(409, "Day is full"), 409, "Day is full"],
+    ["moveTask of another user's task", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), problem(404, "Not Found"), 404, "Not Found"],
+    ["getActivity range too long", () => getActivity("2020-01-01", "2026-11-30"), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["getActivityDay bad date", () => getActivityDay("2026-02-30"), problem(400, "Bad Request"), 400, "Bad Request"],
   ])("%s rejects with a typed ApiError", async (_label, call, response, status, title) => {
     respondWith(response);
     const error = await call().catch((e: unknown) => e);
@@ -198,6 +219,61 @@ describe("tasks mapping", () => {
   it.each([
     ["getToday", () => getToday(), json({ date: "2026-11-30", tasks: [{ id: "nope" }] })],
     ["completeTask", () => completeTask(TASK_ID), json({ id: TASK_ID })],
+  ])("%s rejects a malformed payload", async (_label, call, response) => {
+    respondWith(response);
+    await expect(call()).rejects.toBeDefined();
+  });
+});
+
+describe("plan and activity mapping", () => {
+  it.each([
+    ["getPlan", () => getPlan(), json(planJson())],
+    ["seedPlan created", () => seedPlan(), json(planJson(), 201)],
+    ["seedPlan already seeded", () => seedPlan(), json(planJson())],
+  ])("%s parses a PlanResponse", async (_label, call, response) => {
+    respondWith(response);
+    const plan = await call();
+    expect(plan.phases).toHaveLength(4);
+    expect(plan.weeks).toHaveLength(34);
+    expect(plan.checkpoints).toHaveLength(4);
+  });
+
+  it.each([
+    ["moved some", json({ moved: 3 }), 3],
+    ["moved none", json({ moved: 0 }), 0],
+  ])("reschedule returns the moved count: %s", async (_label, response, moved) => {
+    respondWith(response);
+    await expect(reschedule()).resolves.toEqual({ moved });
+  });
+
+  it("moveTask returns the parsed Task", async () => {
+    respondWith(json(taskJson({ plannedDate: "2026-12-01", originalDate: "2026-11-30" })));
+    const task = await moveTask(TASK_ID, { plannedDate: "2026-12-01" });
+    expect(task).toMatchObject({ id: TASK_ID, plannedDate: "2026-12-01", originalDate: "2026-11-30" });
+    expect(task.createdAt).toBeInstanceOf(Date);
+  });
+
+  it.each([
+    ["two days", [activityDayJson("2026-11-29"), activityDayJson("2026-11-30", 45)]],
+    ["no days", []],
+  ])("getActivity parses %s", async (_label, days) => {
+    respondWith(json(days));
+    await expect(getActivity("2026-11-29", "2026-11-30")).resolves.toEqual(days);
+  });
+
+  it("getActivityDay parses the day and its tasks", async () => {
+    respondWith(json({ day: activityDayJson("2026-11-30", 30), tasks: [taskJson({ status: "done", completedAt: "2026-11-30T03:00:00.000Z" })] }));
+    const view = await getActivityDay("2026-11-30");
+    expect(view.day).toEqual(activityDayJson("2026-11-30", 30));
+    expect(view.tasks[0]!.completedAt).toBeInstanceOf(Date);
+  });
+
+  it.each([
+    ["getPlan", () => getPlan(), json({ plan: { id: "nope" } })],
+    ["reschedule", () => reschedule(), json({ moved: -1 })],
+    ["moveTask", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), json({ id: TASK_ID })],
+    ["getActivity", () => getActivity("2026-11-29", "2026-11-30"), json([{ date: "2026-11-30" }])],
+    ["getActivityDay", () => getActivityDay("2026-11-30"), json({ tasks: [] })],
   ])("%s rejects a malformed payload", async (_label, call, response) => {
     respondWith(response);
     await expect(call()).rejects.toBeDefined();

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { PlanResponse, RescheduleResponse, TodayResponse } from "@pgt/contracts";
+import { PlanResponse, RescheduleResponse, Task, TodayResponse, Track } from "@pgt/contracts";
 import { tasks } from "./db/schema";
 import { createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 
@@ -88,5 +88,70 @@ describe("M2 acceptance", () => {
     const perDay = rows.reduce<Record<string, number>>((acc, t) => ({ ...acc, [t.plannedDate]: (acc[t.plannedDate] ?? 0) + t.minutes }), {});
     expect(Object.values(perDay).every((m) => m <= 120)).toBe(true);
     expect(rows.filter((t) => t.originalDate !== null).every((t) => t.plannedDate > t.originalDate!)).toBe(true);
+  });
+});
+
+const createTrackFor = async (user: TestClient) =>
+  Track.parse(await (await user.send("POST", "/tracks", { name: "DSA", template: "course", color: "azure" })).json()).id;
+
+const createTaskFor = async (user: TestClient, trackId: string, plannedDate: string, title: string, startLocal?: string) => {
+  const res = await user.send("POST", "/tasks", { trackId, plannedDate, title, minutes: 30, ...(startLocal ? { startLocal } : {}) });
+  expect(res.status).toBe(201);
+  return Task.parse(await res.json());
+};
+
+const calendarTasks = async () => {
+  const trackId = await createTrackFor(owner);
+  const other = await ctx.signedUp("other@example.com");
+  const created = {
+    yesterday: await createTaskFor(owner, trackId, "2026-11-29", "Yesterday"),
+    todayTimed: await createTaskFor(owner, trackId, "2026-11-30", "Today timed", "07:30"),
+    tomorrow: await createTaskFor(owner, trackId, "2026-12-01", "Tomorrow"),
+    done: await createTaskFor(owner, trackId, "2026-12-01", "Done already"),
+    lastDay: await createTaskFor(owner, trackId, "2027-01-28", "Day 60"),
+    tooFar: await createTaskFor(owner, trackId, "2027-01-29", "Day 61"),
+    others: await createTaskFor(other, await createTrackFor(other), "2026-12-01", "Other's task"),
+  };
+  expect((await owner.send("POST", `/tasks/${created.done.id}/complete`)).status).toBe(200);
+  return created;
+};
+
+const uidsIn = (ics: string) =>
+  ics
+    .replace(/\r\n /g, "")
+    .split("\r\n")
+    .filter((l) => l.startsWith("UID:"))
+    .map((l) => l.slice(4).replace("@mypersonalgrowth", ""));
+
+describe("GET /plan/calendar.ics", () => {
+  it.each([
+    ["IST morning on 30 Nov", "2026-11-30T04:00:00.000Z", ["todayTimed", "tomorrow", "lastDay"]],
+    ["IST midnight into 1 Dec", "2026-11-30T18:30:00.000Z", ["tomorrow", "lastDay", "tooFar"]],
+  ] as const)("at %s lists open tasks in the next 60 IST days only", async (_label, now, expected) => {
+    const created = await calendarTasks();
+    clock = new Date(now);
+    const res = await owner.send("GET", "/plan/calendar.ics");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/^text\/calendar/);
+    const ics = await res.text();
+    expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
+    expect(uidsIn(ics).sort()).toEqual(expected.map((key) => created[key].id).sort());
+  });
+
+  it("renders timed tasks in Asia/Kolkata and untimed tasks as all-day", async () => {
+    const created = await calendarTasks();
+    const ics = (await (await owner.send("GET", "/plan/calendar.ics")).text()).replace(/\r\n /g, "");
+    const event = (id: string) => ics.split("BEGIN:VEVENT").find((block) => block.includes(`UID:${id}@mypersonalgrowth`))!;
+    expect(event(created.todayTimed.id)).toContain("DTSTART;TZID=Asia/Kolkata:20261130T073000\r\n");
+    expect(event(created.todayTimed.id)).toContain("SUMMARY:Today timed\r\n");
+    expect(event(created.tomorrow.id)).toContain("DTSTART;VALUE=DATE:20261201\r\n");
+  });
+
+  it("returns an empty calendar for a user with no tasks", async () => {
+    const res = await owner.send("GET", "/plan/calendar.ics");
+    expect(res.status).toBe(200);
+    const ics = await res.text();
+    expect(ics).toContain("END:VCALENDAR\r\n");
+    expect(ics).not.toContain("BEGIN:VEVENT");
   });
 });

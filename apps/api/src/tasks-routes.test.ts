@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Task, TodayResponse, Track } from "@pgt/contracts";
+import { ActivityDayResponse, ActivityResponse, Task, TodayResponse, Track } from "@pgt/contracts";
+import { plans } from "./db/schema";
 import { createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 
 const MISSING_ID = "00000000-0000-4000-8000-000000000000";
@@ -117,11 +118,14 @@ describe("tasks routes: behaviour", () => {
     ["POST", "complete", MISSING_ID],
     ["POST", "uncomplete", MISSING_ID],
     ["DELETE", "", MISSING_ID],
+    ["PATCH", "move", MISSING_ID],
     ["POST", "complete", "not-a-uuid"],
     ["POST", "uncomplete", "not-a-uuid"],
     ["DELETE", "", "not-a-uuid"],
+    ["PATCH", "move", "not-a-uuid"],
   ])("%s /tasks/:id/%s with %s returns 404 problem+json", async (method, action, id) => {
-    await expectProblem(await owner.send(method, `/tasks/${id}${action ? `/${action}` : ""}`), 404);
+    const body = action === "move" ? { plannedDate: "2026-12-01" } : undefined;
+    await expectProblem(await owner.send(method, `/tasks/${id}${action ? `/${action}` : ""}`, body), 404);
   });
 
   it.each([
@@ -163,3 +167,218 @@ const otherTrackId = async () => {
   const res = await other.send("POST", "/tracks", { name: "Other's", template: "blank", color: "ember" });
   return Track.parse(await res.json()).id;
 };
+
+const move = (user: TestClient, id: string, body: unknown) => user.send("PATCH", `/tasks/${id}/move`, body);
+
+const titlesOn = async (date: string) => (await todayOf(owner, `?date=${date}`)).tasks.map((t) => t.title);
+
+describe("PATCH /tasks/:id/move", () => {
+  it("moves a task to another day, returns it and sets originalDate on the first move only", async () => {
+    const task = await createTask({ plannedDate: "2026-12-01" });
+    const res = await move(owner, task.id, { plannedDate: "2026-12-03" });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(Task.parse(await res.json())).toMatchObject({ id: task.id, plannedDate: "2026-12-03", originalDate: "2026-12-01" });
+    const again = Task.parse(await (await move(owner, task.id, { plannedDate: "2026-12-04" })).json());
+    expect(again).toMatchObject({ plannedDate: "2026-12-04", originalDate: "2026-12-01" });
+    expect(await titlesOn("2026-12-01")).toEqual([]);
+    expect(await titlesOn("2026-12-03")).toEqual([]);
+    expect(await titlesOn("2026-12-04")).toEqual(["Active recall"]);
+  });
+
+  it("reordering within the same day keeps originalDate null", async () => {
+    await createTask({ title: "First" });
+    const second = await createTask({ title: "Second" });
+    const res = await move(owner, second.id, { plannedDate: DAY, position: 0 });
+    expect(res.status).toBe(200);
+    expect(Task.parse(await res.json())).toMatchObject({ plannedDate: DAY, originalDate: null });
+    expect(await titlesOn(DAY)).toEqual(["Second", "First"]);
+  });
+
+  it.each([
+    ["without a position appends to the end", undefined, ["X", "Y", "Z"]],
+    ["at position 0 goes first", 0, ["Z", "X", "Y"]],
+    ["at position 1 goes in the middle", 1, ["X", "Z", "Y"]],
+    ["past the end goes last", 9, ["X", "Y", "Z"]],
+  ])("moving onto a day %s", async (_label, position, expected) => {
+    await createTask({ title: "X", minutes: 10 });
+    await createTask({ title: "Y", minutes: 10 });
+    const z = await createTask({ title: "Z", minutes: 10, plannedDate: "2026-12-01" });
+    const res = await move(owner, z.id, position === undefined ? { plannedDate: DAY } : { plannedDate: DAY, position });
+    expect(res.status).toBe(200);
+    expect(await titlesOn(DAY)).toEqual(expected);
+  });
+
+  it.each([
+    ["fits exactly at capacity", 90, 30, false, 200],
+    ["one minute over capacity", 90, 31, false, 409],
+    ["a done task still uses capacity", 90, 31, true, 409],
+    ["an oversize task alone on an empty day", 0, 200, false, 200],
+    ["an oversize task onto a busy day", 10, 200, false, 409],
+  ])("without a plan the default 120 min capacity applies: %s", async (_label, occupied, minutes, occupiedDone, expected) => {
+    if (occupied) {
+      const existing = await createTask({ title: "Existing", minutes: occupied });
+      if (occupiedDone) await owner.send("POST", `/tasks/${existing.id}/complete`);
+    }
+    const task = await createTask({ title: "Mover", minutes, plannedDate: "2026-12-01" });
+    const res = await move(owner, task.id, { plannedDate: DAY });
+    if (expected === 409) {
+      const body = await expectProblem(res, 409);
+      expect(body.title).toBe("Day is full");
+      expect(await titlesOn("2026-12-01")).toEqual(["Mover"]);
+      expect(await titlesOn(DAY)).not.toContain("Mover");
+    } else {
+      expect(res.status).toBe(200);
+      expect(await titlesOn(DAY)).toContain("Mover");
+    }
+  });
+
+  it.each([
+    ["Google Skills (30 min) fits a raised 150 min capacity", "Google Skills", 200],
+    ["AI course (75 min) does not", "AI course", 409],
+  ])("uses the plan's daily capacity: %s", async (_label, title, expected) => {
+    expect((await owner.send("POST", "/plan/seed")).status).toBe(201);
+    await ctx.db.update(plans).set({ dailyCapacityMin: 150 });
+    const source = (await todayOf(owner, "?date=2026-12-01")).tasks.find((t) => t.title === title)!;
+    const res = await move(owner, source.id, { plannedDate: DAY });
+    if (expected === 409) expect((await expectProblem(res, 409)).title).toBe("Day is full");
+    else expect(res.status).toBe(200);
+  });
+
+  it("another user's full day does not count against the owner's capacity", async () => {
+    const othersTrack = await otherTrackId();
+    const res = await other.send("POST", "/tasks", { trackId: othersTrack, plannedDate: DAY, minutes: 120, title: "Other's day" });
+    expect(res.status).toBe(201);
+    const task = await createTask({ title: "Mover", minutes: 60, plannedDate: "2026-12-01" });
+    expect((await move(owner, task.id, { plannedDate: DAY })).status).toBe(200);
+  });
+
+  it("another user cannot move the owner's task and gets 404", async () => {
+    const task = await createTask({ plannedDate: "2026-12-01" });
+    await expectProblem(await move(other, task.id, { plannedDate: DAY }), 404);
+    expect(await titlesOn("2026-12-01")).toEqual(["Active recall"]);
+  });
+
+  it.each([
+    ["no plannedDate", { position: 0 }],
+    ["a bad plannedDate", { plannedDate: "2026-02-30" }],
+    ["a negative position", { plannedDate: DAY, position: -1 }],
+    ["a fractional position", { plannedDate: DAY, position: 1.5 }],
+    ["a non-object body", ["2026-12-01"]],
+    ["malformed JSON", "{not json"],
+    ["no body", undefined],
+  ])("with %s returns 400 problem+json and moves nothing", async (_label, body) => {
+    const task = await createTask({ plannedDate: "2026-12-01" });
+    await expectProblem(await move(owner, task.id, body), 400);
+    expect(await titlesOn("2026-12-01")).toEqual(["Active recall"]);
+  });
+});
+
+const completeAt = async (id: string, instant: string) => {
+  clock = new Date(instant);
+  const res = await owner.send("POST", `/tasks/${id}/complete`);
+  expect(res.status).toBe(200);
+};
+
+const activity = async (user: TestClient, from: string, to: string) => {
+  const res = await user.send("GET", `/activity?from=${from}&to=${to}`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toContain("application/json");
+  return ActivityResponse.parse(await res.json());
+};
+
+const activityDay = async (user: TestClient, date: string) => {
+  const res = await user.send("GET", `/activity/${date}`);
+  expect(res.status).toBe(200);
+  return ActivityDayResponse.parse(await res.json());
+};
+
+const seedActivity = async () => {
+  const t1 = await createTask({ title: "T1", minutes: 30 });
+  await createTask({ title: "T2", minutes: 45 });
+  const t3 = await createTask({ title: "T3", minutes: 60, plannedDate: "2026-12-01" });
+  const t4 = await createTask({ title: "T4", minutes: 20, plannedDate: "2026-12-01" });
+  const t5 = await createTask({ title: "T5", minutes: 15, plannedDate: "2026-12-02" });
+  await completeAt(t1.id, "2026-11-30T04:00:00.000Z");
+  await completeAt(t3.id, "2026-11-30T19:00:00.000Z");
+  await completeAt(t4.id, "2026-12-01T18:29:59.000Z");
+  await completeAt(t5.id, "2026-12-02T18:30:00.000Z");
+};
+
+const zero = (date: string) => ({ date, doneMinutes: 0, doneCount: 0, plannedMinutes: 0 });
+
+describe("GET /activity", () => {
+  it("returns one entry per day in range, zero days included, done by IST completion day and planned by planned day", async () => {
+    await seedActivity();
+    expect(await activity(owner, "2026-11-29", "2026-12-04")).toEqual([
+      zero("2026-11-29"),
+      { date: "2026-11-30", doneMinutes: 30, doneCount: 1, plannedMinutes: 75 },
+      { date: "2026-12-01", doneMinutes: 80, doneCount: 2, plannedMinutes: 80 },
+      { date: "2026-12-02", doneMinutes: 0, doneCount: 0, plannedMinutes: 15 },
+      { date: "2026-12-03", doneMinutes: 15, doneCount: 1, plannedMinutes: 0 },
+      zero("2026-12-04"),
+    ]);
+  });
+
+  it.each([
+    ["a single day", "2026-11-30", "2026-11-30", 1],
+    ["a week", "2026-11-30", "2026-12-06", 7],
+    ["a leap February", "2028-02-01", "2028-02-29", 29],
+    ["a year", "2025-12-01", "2026-11-30", 365],
+    ["exactly 400 days", "2026-01-01", "2027-02-04", 400],
+  ])("covers %s from %s to %s in %i ordered days", async (_label, from, to, length) => {
+    const days = await activity(owner, from, to);
+    expect(days).toHaveLength(length);
+    expect([days[0]!.date, days.at(-1)!.date]).toEqual([from, to]);
+    expect(days.map((d) => d.date)).toEqual([...days.map((d) => d.date)].sort());
+  });
+
+  it.each([
+    ["no query", ""],
+    ["missing to", "?from=2026-11-30"],
+    ["missing from", "?to=2026-11-30"],
+    ["a bad from", "?from=2026-02-30&to=2026-03-01"],
+    ["a wrong-format to", "?from=2026-11-30&to=30-11-2026"],
+    ["from after to", "?from=2026-12-01&to=2026-11-30"],
+    ["401 days", "?from=2026-01-01&to=2027-02-05"],
+    ["five years", "?from=2022-01-01&to=2026-12-31"],
+  ])("with %s returns 400 problem+json", async (_label, query) => {
+    await expectProblem(await owner.send("GET", `/activity${query}`), 400);
+  });
+
+  it("never mixes in another user's tasks", async () => {
+    await seedActivity();
+    const days = await activity(other, "2026-11-29", "2026-12-04");
+    expect(days).toEqual(["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"].map(zero));
+  });
+});
+
+describe("GET /activity/:date", () => {
+  it.each([
+    ["a day planned and done", "2026-12-01", { doneMinutes: 80, doneCount: 2, plannedMinutes: 80 }, ["T3", "T4"]],
+    ["a day with done and open tasks", "2026-11-30", { doneMinutes: 30, doneCount: 1, plannedMinutes: 75 }, ["T1", "T2"]],
+    ["a day with a task done late", "2026-12-02", { doneMinutes: 0, doneCount: 0, plannedMinutes: 15 }, ["T5"]],
+    ["the IST day a late task was done", "2026-12-03", { doneMinutes: 15, doneCount: 1, plannedMinutes: 0 }, ["T5"]],
+    ["an empty day", "2026-12-04", { doneMinutes: 0, doneCount: 0, plannedMinutes: 0 }, []],
+  ])("drills into %s", async (_label, date, totals, titles) => {
+    await seedActivity();
+    const view = await activityDay(owner, date);
+    expect(view.day).toEqual({ date, ...totals });
+    expect(view.tasks.map((t) => t.title).sort()).toEqual(titles);
+  });
+
+  it("matches the totals GET /activity gives for the same day", async () => {
+    await seedActivity();
+    const days = await activity(owner, "2026-11-30", "2026-12-03");
+    for (const day of days) expect((await activityDay(owner, day.date)).day).toEqual(day);
+  });
+
+  it.each([["2026-02-30"], ["2026-13-01"], ["30-11-2026"], ["today"]])("with %s returns 400 problem+json", async (date) => {
+    await expectProblem(await owner.send("GET", `/activity/${date}`), 400);
+  });
+
+  it("never shows another user's tasks", async () => {
+    await seedActivity();
+    expect(await activityDay(other, "2026-12-01")).toEqual({ day: zero("2026-12-01"), tasks: [] });
+  });
+});

@@ -16,7 +16,7 @@
     "csp:hash": "node scripts/csp-hash.mjs",
     "tokens": "npm -w packages/design-tokens run build",
     "build": "npm run tokens && npm -ws --if-present run build",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=4",
     "typecheck": "npm -ws --if-present run typecheck",
     "lint": "eslint ."
   },

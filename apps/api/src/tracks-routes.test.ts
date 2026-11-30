@@ -48,6 +48,10 @@ const routes = [
   { route: "POST /plan/seed", method: "POST", path: () => "/plan/seed", body: undefined, other: 201, owner: 201 },
   { route: "POST /plan/reschedule", method: "POST", path: () => "/plan/reschedule", body: { date: DAY }, other: 200, owner: 200 },
   { route: "GET /plan", method: "GET", path: () => "/plan", body: undefined, other: 404, owner: 404 },
+  { route: "PATCH /tasks/:id/move", method: "PATCH", path: ({ taskId }: Ids) => `/tasks/${taskId}/move`, body: { plannedDate: "2026-12-01" }, other: 404, owner: 200 },
+  { route: "GET /activity", method: "GET", path: () => `/activity?from=${DAY}&to=${DAY}`, body: undefined, other: 200, owner: 200 },
+  { route: "GET /activity/:date", method: "GET", path: () => `/activity/${DAY}`, body: undefined, other: 200, owner: 200 },
+  { route: "GET /plan/calendar.ics", method: "GET", path: () => "/plan/calendar.ics", body: undefined, other: 200, owner: 200 },
 ] as const;
 
 const actors: Actor[] = ["anonymous", "forged", "other", "owner"];

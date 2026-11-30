@@ -79,3 +79,36 @@ export const todayJson = (tasks: TaskJson[], date = "2026-11-30") => ({
     totalCount: tasks.length,
   },
 });
+
+export const addDays = (isoDate: string, days: number) =>
+  new Date(Date.parse(`${isoDate}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+const PHASES = [
+  { number: 1, name: "AI engineering", startDate: "2026-11-30", endDate: "2027-01-03", checkpoint: "Capstones and badge lab", weeks: [1, 5] },
+  { number: 2, name: "DSA, backend, design", startDate: "2027-01-04", endDate: "2027-03-28", checkpoint: "About 100 problems, 8 designs, mini API started", weeks: [6, 17] },
+  { number: 3, name: "Depth and project", startDate: "2027-03-29", endDate: "2027-05-30", checkpoint: "About 220 problems, 15 designs, deployed service, applications out", weeks: [18, 26] },
+  { number: 4, name: "Interview sprint", startDate: "2027-05-31", endDate: "2027-07-25", checkpoint: "Offers", weeks: [27, 34] },
+] as const;
+
+export const planJson = () => ({
+  plan: { id: "77777777-7777-4777-8777-777777777777", name: "Job-switch roadmap", startDate: "2026-11-30", endDate: "2027-07-25", dailyCapacityMin: 120 },
+  phases: PHASES.map(({ number, name, startDate, endDate, checkpoint }) => ({ number, name, startDate, endDate, checkpoint, targets: `Targets ${number}` })),
+  weeks: Array.from({ length: 34 }, (_, i) => ({
+    weekNo: i + 1,
+    phaseNumber: PHASES.find((p) => i + 1 >= p.weeks[0] && i + 1 <= p.weeks[1])!.number,
+    startDate: addDays("2026-11-30", i * 7),
+    topics: `Topics for week ${i + 1}`,
+    totalTasks: 25,
+    doneTasks: 0,
+  })),
+  checkpoints: PHASES.map((p) => ({ date: p.endDate, title: p.checkpoint })),
+  progress: { totalTasks: 850, doneTasks: 0 },
+});
+
+export const activityDayJson = (date: string, doneMinutes = 0, extra: Record<string, number> = {}) => ({
+  date,
+  doneMinutes,
+  doneCount: doneMinutes > 0 ? 1 : 0,
+  plannedMinutes: doneMinutes,
+  ...extra,
+});
