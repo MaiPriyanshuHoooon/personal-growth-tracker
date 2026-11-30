@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TracksPage } from "./TracksPage";
-import { callsTo, json, problem, stubFetch, trackJson } from "../lib/fetch-stub.fixture";
+import { callsTo, json, problem, requestOf, stubFetch, trackJson } from "../lib/fetch-stub.fixture";
 
 const templates = [
   ["course", "Course"],
@@ -17,6 +17,25 @@ const exact = (name: string) => new RegExp(`^${name}$`, "i");
 const form = () => within(screen.getByRole("form", { name: "New track" }));
 const colorGroup = () => within(form().getByRole("group", { name: "Color" }));
 const nameInput = () => form().getByLabelText("Name") as HTMLInputElement;
+
+const DSA_ID = "11111111-1111-4111-8111-111111111111";
+const GUITAR_ID = "33333333-3333-4333-8333-333333333333";
+const twoTracks = () => json([trackJson(), trackJson({ id: GUITAR_ID, name: "Guitar", template: "habit", color: "ember" })]);
+const rowOf = (name: string) =>
+  within(screen.getByRole("list", { name: "Tracks" }))
+    .getAllByRole("listitem")
+    .find((item) => within(item).queryByText(name)) as HTMLElement;
+const rowButton = (name: string, action: string) =>
+  within(rowOf(name)).getByRole("button", { name: new RegExp(`^${action}( ${name})?$`, "i") });
+const editForm = () => within(screen.getByRole("form", { name: "Edit track" }));
+const editNameInput = () => editForm().getByLabelText("Name") as HTMLInputElement;
+
+const renderTracks = async (routes: Parameters<typeof stubFetch>[0] = {}) => {
+  const fetchMock = stubFetch({ "GET /api/tracks": twoTracks, ...routes });
+  render(<TracksPage />);
+  await screen.findByRole("list", { name: "Tracks" });
+  return fetchMock;
+};
 
 const renderEmpty = async () => {
   const fetchMock = stubFetch({ "GET /api/tracks": () => json([]) });
@@ -145,5 +164,83 @@ describe("TracksPage", () => {
     fireEvent.click(form().getByRole("button", { name: "Add track" }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(screen.queryByText("Rust")).toBeNull();
+  });
+
+  it("edits a track inline and updates the row", async () => {
+    const fetchMock = await renderTracks({
+      [`PATCH /api/tracks/${DSA_ID}`]: () => json(trackJson({ name: "Algorithms", color: "violet" })),
+    });
+    fireEvent.click(rowButton("DSA", "Edit"));
+    expect(editNameInput().value).toBe("DSA");
+    expect((within(editForm().getByRole("group", { name: "Color" })).getByRole("radio", { name: exact("Spruce") }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(editNameInput(), { target: { value: "Algorithms" } });
+    fireEvent.click(within(editForm().getByRole("group", { name: "Color" })).getByRole("radio", { name: exact("Violet") }));
+    fireEvent.click(editForm().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Edit track" })).toBeNull());
+    expect(within(rowOf("Algorithms")).getByText(exact("Course"))).toBeDefined();
+    expect(screen.queryByText("DSA")).toBeNull();
+    expect(screen.getByText("Guitar")).toBeDefined();
+    expect(callsTo(fetchMock, "PATCH", `/api/tracks/${DSA_ID}`)[0]?.body).toEqual({ name: "Algorithms", color: "violet" });
+  });
+
+  it.each([
+    ["empty", ""],
+    ["whitespace only", "   "],
+    ["over 80 characters", "x".repeat(81)],
+  ])("rejects a %s name when editing without calling the api", async (_label, value) => {
+    const fetchMock = await renderTracks();
+    fireEvent.click(rowButton("DSA", "Edit"));
+    fireEvent.change(editNameInput(), { target: { value } });
+    fireEvent.click(editForm().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(editNameInput().getAttribute("aria-invalid")).toBe("true"));
+    const error = document.getElementById(editNameInput().getAttribute("aria-describedby") ?? "");
+    expect(error?.textContent?.trim()).toBeTruthy();
+    expect(fetchMock.mock.calls.map((c) => requestOf(c as unknown[])).filter((r) => r.method === "PATCH")).toHaveLength(0);
+  });
+
+  it.each([
+    ["another user's track", () => problem(404, "Not Found")],
+    ["server error", () => problem(500, "Internal Server Error")],
+  ])("shows an alert and keeps the row when editing fails with %s", async (_label, reply) => {
+    await renderTracks({ [`PATCH /api/tracks/${DSA_ID}`]: reply });
+    fireEvent.click(rowButton("DSA", "Edit"));
+    fireEvent.change(editNameInput(), { target: { value: "Algorithms" } });
+    fireEvent.click(editForm().getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect(within(screen.getByRole("list", { name: "Tracks" })).queryByText("Algorithms")).toBeNull();
+  });
+
+  it("deletes a track only after in-page confirmation and removes the row", async () => {
+    const confirmSpy = vi.fn(() => true);
+    vi.stubGlobal("confirm", confirmSpy);
+    const fetchMock = await renderTracks({ [`DELETE /api/tracks/${DSA_ID}`]: () => new Response(null, { status: 204 }) });
+    fireEvent.click(rowButton("DSA", "Delete"));
+    expect(callsTo(fetchMock, "DELETE", `/api/tracks/${DSA_ID}`)).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Delete track" }));
+    await waitFor(() => expect(screen.queryByText("DSA")).toBeNull());
+    expect(screen.getByText("Guitar")).toBeDefined();
+    expect(callsTo(fetchMock, "DELETE", `/api/tracks/${DSA_ID}`)).toHaveLength(1);
+    expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it("cancelling the delete confirmation makes no call and keeps the row", async () => {
+    const fetchMock = await renderTracks();
+    fireEvent.click(rowButton("DSA", "Delete"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete track" })).toBeNull());
+    expect(rowOf("DSA")).toBeDefined();
+    expect(fetchMock.mock.calls.map((c) => requestOf(c as unknown[])).filter((r) => r.method === "DELETE")).toHaveLength(0);
+  });
+
+  it.each([
+    ["another user's track", () => problem(404, "Not Found")],
+    ["server error", () => problem(500, "Internal Server Error")],
+  ])("shows an alert and keeps the row when deleting fails with %s", async (_label, reply) => {
+    await renderTracks({ [`DELETE /api/tracks/${DSA_ID}`]: reply });
+    fireEvent.click(rowButton("DSA", "Delete"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete track" }));
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect(rowOf("DSA")).toBeDefined();
   });
 });

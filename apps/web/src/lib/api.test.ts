@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TaskCreate, TrackCreate } from "@pgt/contracts";
+import type { TaskCreate, TrackCreate, TrackUpdate } from "@pgt/contracts";
 import {
   ApiError,
   completeTask,
   createTask,
   createTrack,
+  deleteTrack,
   getSession,
   getToday,
   listTracks,
@@ -12,11 +13,14 @@ import {
   signOut,
   signUp,
   uncompleteTask,
+  updateTrack,
   verifyTotp,
 } from "./api";
 import { json, problem, requestOf, sessionBody, taskJson, todayJson, trackJson } from "./fetch-stub.fixture";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
+const TRACK_ID = "11111111-1111-4111-8111-111111111111";
+const trackUpdate: TrackUpdate = { name: "Algorithms", color: "violet" };
 const TASK_ID = "44444444-4444-4444-8444-444444444444";
 const taskInput: TaskCreate = { trackId: "11111111-1111-4111-8111-111111111111", plannedDate: "2026-11-30", minutes: 30, title: "Active recall" };
 
@@ -39,6 +43,8 @@ describe("api client requests", () => {
     ["signOut", () => signOut(), "POST", "/api/auth/sign-out", "any"],
     ["listTracks", () => listTracks(), "GET", "/api/tracks", undefined],
     ["createTrack", () => createTrack(input), "POST", "/api/tracks", input],
+    ["updateTrack", () => updateTrack(TRACK_ID, trackUpdate), "PATCH", `/api/tracks/${TRACK_ID}`, trackUpdate],
+    ["deleteTrack", () => deleteTrack(TRACK_ID), "DELETE", `/api/tracks/${TRACK_ID}`, undefined],
     ["getToday", () => getToday(), "GET", "/api/today", undefined],
     ["getToday with a date", () => getToday("2026-12-01"), "GET", "/api/today?date=2026-12-01", undefined],
     ["createTask", () => createTask(taskInput), "POST", "/api/tasks", taskInput],
@@ -118,11 +124,20 @@ describe("tracks and tasks mapping", () => {
     tracks.forEach((t) => expect(t.createdAt).toBeInstanceOf(Date));
   });
 
-  it("createTrack returns the parsed created track", async () => {
-    respondWith(json(trackJson({ name: "Rust", template: "skill", color: "ember" }), 201));
-    const track = await createTrack(input);
-    expect(track).toMatchObject({ name: "Rust", template: "skill", color: "ember", parentId: null });
+  it.each([
+    ["createTrack", () => createTrack(input), json(trackJson({ name: "Rust", template: "skill", color: "ember" }), 201), { name: "Rust", template: "skill", color: "ember", parentId: null }],
+    ["updateTrack", () => updateTrack(TRACK_ID, trackUpdate), json(trackJson({ name: "Algorithms", color: "violet", updatedAt: "2026-11-30T00:00:00.000Z" })), { id: TRACK_ID, name: "Algorithms", template: "course", color: "violet", parentId: null }],
+  ])("%s returns the parsed Track", async (_label, call, response, expected) => {
+    respondWith(response);
+    const track = await call();
+    expect(track).toMatchObject(expected);
     expect(track.createdAt).toBeInstanceOf(Date);
+    expect(track.updatedAt).toBeInstanceOf(Date);
+  });
+
+  it("deleteTrack resolves with nothing on 204", async () => {
+    respondWith(new Response(null, { status: 204 }));
+    await expect(deleteTrack(TRACK_ID)).resolves.toBeUndefined();
   });
 
   it.each([
@@ -130,6 +145,11 @@ describe("tracks and tasks mapping", () => {
     ["listTracks server error", () => listTracks(), problem(500, "Internal Server Error"), 500, "Internal Server Error"],
     ["createTrack invalid body", () => createTrack(input), problem(400, "Bad Request"), 400, "Bad Request"],
     ["createTrack parent owned by another user", () => createTrack({ ...input, parentId: "22222222-2222-4222-8222-222222222222" }), problem(404, "Not Found"), 404, "Not Found"],
+    ["updateTrack invalid body", () => updateTrack(TRACK_ID, trackUpdate), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["updateTrack of another user's track", () => updateTrack(TRACK_ID, trackUpdate), problem(404, "Not Found"), 404, "Not Found"],
+    ["deleteTrack signed out", () => deleteTrack(TRACK_ID), problem(401, "Unauthorized"), 401, "Unauthorized"],
+    ["deleteTrack of another user's track", () => deleteTrack(TRACK_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["deleteTrack server error", () => deleteTrack(TRACK_ID), problem(500, "Internal Server Error"), 500, "Internal Server Error"],
     ["getToday signed out", () => getToday(), problem(401, "Unauthorized"), 401, "Unauthorized"],
     ["getToday bad date", () => getToday("2026-02-30"), problem(400, "Bad Request"), 400, "Bad Request"],
     ["createTask invalid body", () => createTask(taskInput), problem(400, "Bad Request"), 400, "Bad Request"],
@@ -143,9 +163,12 @@ describe("tracks and tasks mapping", () => {
     expect(error).toMatchObject({ status, title });
   });
 
-  it("listTracks rejects a malformed payload", async () => {
-    respondWith(json([{ id: "nope" }]));
-    await expect(listTracks()).rejects.toBeDefined();
+  it.each([
+    ["listTracks", () => listTracks(), json([{ id: "nope" }])],
+    ["updateTrack", () => updateTrack(TRACK_ID, trackUpdate), json({ id: TRACK_ID })],
+  ])("%s rejects a malformed payload", async (_label, call, response) => {
+    respondWith(response);
+    await expect(call()).rejects.toBeDefined();
   });
 });
 
