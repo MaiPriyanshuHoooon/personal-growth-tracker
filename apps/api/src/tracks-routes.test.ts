@@ -45,6 +45,9 @@ const routes = [
   { route: "POST /tasks/:id/complete", method: "POST", path: ({ taskId }: Ids) => `/tasks/${taskId}/complete`, body: undefined, other: 404, owner: 200 },
   { route: "POST /tasks/:id/uncomplete", method: "POST", path: ({ taskId }: Ids) => `/tasks/${taskId}/uncomplete`, body: undefined, other: 404, owner: 200 },
   { route: "DELETE /tasks/:id", method: "DELETE", path: ({ taskId }: Ids) => `/tasks/${taskId}`, body: undefined, other: 404, owner: 204 },
+  { route: "POST /plan/seed", method: "POST", path: () => "/plan/seed", body: undefined, other: 201, owner: 201 },
+  { route: "POST /plan/reschedule", method: "POST", path: () => "/plan/reschedule", body: { date: DAY }, other: 200, owner: 200 },
+  { route: "GET /plan", method: "GET", path: () => "/plan", body: undefined, other: 404, owner: 404 },
 ] as const;
 
 const actors: Actor[] = ["anonymous", "forged", "other", "owner"];
