@@ -1,4 +1,4 @@
-import { bigint, boolean, date, index, integer, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -27,6 +27,60 @@ export const tracks = pgTable(
   (table) => [index("tracks_user_id_idx").on(table.userId)],
 );
 
+export const plans = pgTable(
+  "plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    endDate: date("end_date", { mode: "string" }).notNull(),
+    dailyCapacityMin: integer("daily_capacity_min").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("plans_user_id_name_idx").on(table.userId, table.name)],
+);
+
+export const phases = pgTable(
+  "phases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id").notNull().references(() => plans.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    name: text("name").notNull(),
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    endDate: date("end_date", { mode: "string" }).notNull(),
+    targets: text("targets").notNull(),
+    checkpoint: text("checkpoint").notNull(),
+  },
+  (table) => [index("phases_plan_id_idx").on(table.planId)],
+);
+
+export const planWeeks = pgTable(
+  "plan_weeks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id").notNull().references(() => plans.id, { onDelete: "cascade" }),
+    phaseId: uuid("phase_id").notNull().references(() => phases.id, { onDelete: "cascade" }),
+    weekNo: integer("week_no").notNull(),
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    topics: text("topics").notNull(),
+  },
+  (table) => [index("plan_weeks_plan_id_idx").on(table.planId)],
+);
+
+export const restDays = pgTable(
+  "rest_days",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+  },
+  (table) => [uniqueIndex("rest_days_user_id_date_idx").on(table.userId, table.date)],
+);
+
 export const taskStatus = pgEnum("task_status", ["open", "done", "skipped"]);
 
 export const tasks = pgTable(
@@ -35,6 +89,7 @@ export const tasks = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     trackId: uuid("track_id").notNull().references(() => tracks.id, { onDelete: "cascade" }),
+    planWeekId: uuid("plan_week_id").references(() => planWeeks.id, { onDelete: "set null" }),
     plannedDate: date("planned_date", { mode: "string" }).notNull(),
     startLocal: text("start_local"),
     minutes: integer("minutes").notNull(),

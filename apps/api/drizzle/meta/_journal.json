@@ -22,6 +22,13 @@
       "when": 1796003854370,
       "tag": "0002_last_stranger",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796005658912,
+      "tag": "0003_chubby_blindfold",
+      "breakpoints": true
     }
   ]
 }

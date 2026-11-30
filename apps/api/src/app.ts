@@ -8,11 +8,12 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
 import { z } from "zod";
-import { ApiEnv, type HealthResponse } from "@pgt/contracts";
+import { ApiEnv, RescheduleRequest, type HealthResponse } from "@pgt/contracts";
 import { getDb } from "./db/client.js";
 import * as schema from "./db/schema.js";
 import { createTracksService } from "./modules/tracks/index.js";
-import { createTasksService } from "./modules/tasks/index.js";
+import { createTasksService, istToday } from "./modules/tasks/index.js";
+import { createPlanningService } from "./modules/planning/index.js";
 import type { Db } from "./modules/tracks/repo.js";
 
 const problem = (status: number, title: string) =>
@@ -49,7 +50,8 @@ const buildServices = (basePath: string, options: AppOptions) => {
     rateLimit: { enabled: true, storage: "database" },
     plugins: [twoFactor()],
   });
-  return { auth, tracks: createTracksService(db), tasks: createTasksService(db, { now: options.now ?? (() => new Date()) }) };
+  const clock = { now: options.now ?? (() => new Date()) };
+  return { auth, clock, tracks: createTracksService(db), tasks: createTasksService(db, clock), planning: createPlanningService(db) };
 };
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
@@ -133,6 +135,24 @@ export const createApp = (options: AppOptions = {}) => {
       ? c.body(null, 204)
       : problem(404, "Not Found"),
   );
+
+  api.use("/plan", requireUser);
+  api.use("/plan/*", requireUser);
+
+  api.get("/plan", async (c) => {
+    const plan = await getServices().planning.getPlan(c.get("userId"));
+    return plan ? c.json(plan) : problem(404, "Not Found");
+  });
+  api.post("/plan/seed", async (c) => {
+    const { planning } = getServices();
+    const { created } = await planning.seedRoadmap(c.get("userId"));
+    return c.json(await planning.getPlan(c.get("userId")), created ? 201 : 200);
+  });
+  api.post("/plan/reschedule", async (c) => {
+    const { planning, clock } = getServices();
+    const body = RescheduleRequest.parse(await readJson(c.req.raw));
+    return c.json(await planning.rescheduleOverdue(c.get("userId"), body?.date ?? istToday(clock)));
+  });
 
   api.notFound(() => problem(404, "Not Found"));
 

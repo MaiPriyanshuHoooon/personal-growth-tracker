@@ -8,6 +8,8 @@ export type Clock = { now: () => Date };
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
+export const istToday = (clock: Clock) => new Date(clock.now().getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+
 const isUuid = (id: string) => z.uuid().safeParse(id).success;
 
 export const createTasksRepo = (db: Db, clock: Clock) => {
@@ -48,7 +50,7 @@ export const createTasksRepo = (db: Db, clock: Clock) => {
     },
 
     async getToday(userId: string, date?: string) {
-      const day = IsoDate.parse(date ?? new Date(clock.now().getTime() + IST_OFFSET_MS).toISOString().slice(0, 10));
+      const day = IsoDate.parse(date ?? istToday(clock));
       const rows = await db
         .select()
         .from(tasks)
