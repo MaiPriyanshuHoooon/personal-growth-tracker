@@ -81,3 +81,24 @@ export const TodayResponse = z.object({
   }),
 });
 export type TodayResponse = z.infer<typeof TodayResponse>;
+
+export const RescheduleRequest = z.object({ date: IsoDate.optional() }).optional();
+export type RescheduleRequest = z.infer<typeof RescheduleRequest>;
+
+export const RescheduleResponse = z.object({ moved: z.number().int().min(0) });
+export type RescheduleResponse = z.infer<typeof RescheduleResponse>;
+
+const Count = z.number().int().min(0);
+
+export const PlanResponse = z.object({
+  plan: z.object({ id: z.uuid(), name: z.string(), startDate: IsoDate, endDate: IsoDate, dailyCapacityMin: z.number().int() }),
+  phases: z.array(
+    z.object({ number: z.number().int(), name: z.string(), startDate: IsoDate, endDate: IsoDate, targets: z.string(), checkpoint: z.string() }),
+  ),
+  weeks: z.array(
+    z.object({ weekNo: z.number().int(), phaseNumber: z.number().int(), startDate: IsoDate, topics: z.string(), totalTasks: Count, doneTasks: Count }),
+  ),
+  checkpoints: z.array(z.object({ date: IsoDate, title: z.string() })),
+  progress: z.object({ totalTasks: Count, doneTasks: Count }),
+});
+export type PlanResponse = z.infer<typeof PlanResponse>;

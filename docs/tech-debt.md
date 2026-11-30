@@ -10,3 +10,8 @@
 - Web: a session that expires mid-use leaves AuthGate signed in while calls return 401; route 401 `ApiError`s back to sign-in.
 - Today: `RevisionCard` still shows static placeholder data until M3.
 - API tests boot a fresh PGlite per case (slow, needed `testTimeout: 20_000`); share one PGlite per file and truncate between cases if the suite gets slow.
+- `seedRoadmap` inserts plan, phases, weeks and tasks non-atomically on neon-http with a best-effort rollback; two concurrent first seeds race on `plans_user_id_name_idx` and one returns 500. Move to a transaction when the Pool driver lands.
+- `rescheduleOverdue` reads every open task for the user and repacks in memory; fine for ~1k tasks, bound it to a date window if plans grow.
+- `rest_days` has no API yet; rows are only read by reschedule.
+- Roadmap seed start date is fixed at 2026-11-30 and Sunday block minutes (20/30/30/10) are an assumption; Appendix A gives no Sunday durations.
+- Tests in `apps/api` resolve `@pgt/contracts` from `dist`, so new contract exports read as `undefined` until `npm -w packages/contracts run build`.

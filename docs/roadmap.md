@@ -36,8 +36,8 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - Acceptance: sign in on phone, create a track, tick a task; cross-user requests 404
 
 ## M2 — Plans and heatmap
-- ⬜ Plan/phase/week/task model, seed from Appendix A (34 weeks)
-- ⬜ Reschedule algorithm (never doubles up) + tests
+- 🟨 Plan/phase/week/task model, seed from Appendix A (34 weeks): ✅ API (`POST /plan/seed`, `GET /plan`); ⬜ UI
+- ✅ Reschedule algorithm (never doubles up) + tests (`POST /plan/reschedule`)
 - ⬜ Drag tasks between days
 - ⬜ Contribution heatmap + drill-down; activity rings
 - ⬜ iCal export
