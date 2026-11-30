@@ -19,3 +19,6 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E013 | PgliteDatabase not assignable | Default schema generic is `Record<string, never>`; type as `PgDatabase<PgQueryResultHKT, typeof schema>` | [E013](E013-pglite-db-not-assignable-pgdatabase.md) |
 | E014 | TS-source package at runtime | Vercel can't load `.ts` from `node_modules`; build contracts to `dist`, `source` condition for dev | [E014](E014-ts-source-workspace-package-at-runtime.md) |
 | E015 | TS5011 rootDir must be set | Set `rootDir: "src"` with `outDir` so output matches `exports`; delete stray `dist/src` | [E015](E015-tsc-rootdir-must-be-set.md) |
+| E016 | `json()` on 204 | 204 has no body; return `undefined` before parsing JSON in `payloadOf` | [E016](E016-json-parse-on-204-no-content.md) |
+| E017 | PGlite auth test timeout | PGlite boot + scrypt under parallel load passes 5 s; api `testTimeout: 20_000` | [E017](E017-pglite-auth-test-timeout-under-load.md) |
+| E018 | Lint scans agent worktree | `.claude/worktrees/` holds a second repo copy; ignore it in ESLint and git | [E018](E018-lint-scans-agent-worktree.md) |
