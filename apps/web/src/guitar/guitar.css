@@ -1,0 +1,65 @@
+.tuner-strings { grid-auto-columns: minmax(0, 1fr); }
+.tuner-string { flex-direction: column; gap: 0; min-width: 0; transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease); }
+.tuner-string:has(input:checked) { background: var(--tint-fill); color: var(--tint); }
+.tuner-string:has(input:checked) .c-3 { color: var(--tint); }
+
+.tuner-readout { display: grid; justify-items: center; gap: var(--s3); }
+.tuner-note { margin: 0; }
+.tuner-status { color: var(--label-2); }
+.tuner-readout.is-in-tune .tuner-status { color: var(--good); }
+
+.tuner-dial {
+  position: relative;
+  width: min(100%, 320px);
+  height: 120px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--hairline);
+}
+.tuner-centre {
+  position: absolute;
+  left: 50%;
+  top: var(--s2);
+  width: 2px;
+  height: var(--s4);
+  background: var(--label-3);
+  transform: translateX(-50%);
+}
+.tuner-needle {
+  position: absolute;
+  left: calc(50% - 1.5px);
+  bottom: 0;
+  width: 3px;
+  height: 104px;
+  border-radius: var(--r-pill);
+  background: var(--label-1);
+  transform-origin: 50% 100%;
+  transition: transform var(--t-fast) var(--ease);
+}
+.tuner-readout.is-in-tune .tuner-needle { background: var(--good); }
+
+.metronome-bpm, .practice-clock { margin: 0; text-align: center; }
+.metronome-slider { width: 100%; min-height: 44px; accent-color: var(--tint); }
+.metronome-row { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.metronome-row > .field { flex: 1 1 120px; }
+
+.beat-dots { display: flex; justify-content: center; gap: var(--s3); padding: var(--s2) 0; list-style: none; margin: 0; }
+.beat-dot {
+  width: var(--s4);
+  height: var(--s4);
+  border-radius: var(--r-pill);
+  background: var(--fill-3);
+  opacity: 0.5;
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+.beat-dot.is-accent { background: var(--tint); }
+.beat-dot[aria-current="true"] { opacity: 1; transform: scale(1.4); background: var(--label-1); }
+.beat-dot.is-accent[aria-current="true"] { background: var(--tint); }
+
+@media (prefers-reduced-motion: reduce) {
+  .beat-dot, .tuner-needle, .tuner-string { transition: none; }
+  .beat-dot[aria-current="true"] { transform: none; }
+}
+:root[data-motion="reduced"] :is(.beat-dot, .tuner-needle, .tuner-string),
+:root[data-motion="off"] :is(.beat-dot, .tuner-needle, .tuner-string) { transition: none; }
+:root[data-motion="reduced"] .beat-dot[aria-current="true"],
+:root[data-motion="off"] .beat-dot[aria-current="true"] { transform: none; }
