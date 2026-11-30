@@ -6,3 +6,6 @@
 - Track parent cycles and self-parenting are not prevented in `updateTrack`.
 - Password hashing uses Better Auth's default scrypt, not Argon2id.
 - Auth rate limiting trusts `x-forwarded-for`; check Vercel's header semantics before relying on it.
+- Today: Undo clicked while the original `completeTask` request is in flight can reach the server out of order; serialise per-task requests or send an expected-status precondition.
+- Web: a session that expires mid-use leaves AuthGate signed in while calls return 401; route 401 `ApiError`s back to sign-in.
+- Today: `RevisionCard` still shows static placeholder data until M3.

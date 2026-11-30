@@ -15,6 +15,13 @@
       "when": 1795994459760,
       "tag": "0001_numerous_shotgun",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796003854370,
+      "tag": "0002_last_stranger",
+      "breakpoints": true
     }
   ]
 }

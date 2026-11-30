@@ -12,6 +12,7 @@ import { ApiEnv, type HealthResponse } from "@pgt/contracts";
 import { getDb } from "./db/client.js";
 import * as schema from "./db/schema.js";
 import { createTracksService } from "./modules/tracks/index.js";
+import { createTasksService } from "./modules/tasks/index.js";
 import type { Db } from "./modules/tracks/repo.js";
 
 const problem = (status: number, title: string) =>
@@ -20,7 +21,7 @@ const problem = (status: number, title: string) =>
     headers: { "content-type": "application/problem+json" },
   });
 
-type AppOptions = { basePath?: string; db?: Db; authSecret?: string; baseURL?: string };
+type AppOptions = { basePath?: string; db?: Db; now?: () => Date; authSecret?: string; baseURL?: string };
 
 const buildServices = (basePath: string, options: AppOptions) => {
   const env = ApiEnv.parse(process.env);
@@ -48,7 +49,7 @@ const buildServices = (basePath: string, options: AppOptions) => {
     rateLimit: { enabled: true, storage: "database" },
     plugins: [twoFactor()],
   });
-  return { auth, tracks: createTracksService(db) };
+  return { auth, tracks: createTracksService(db), tasks: createTasksService(db, { now: options.now ?? (() => new Date()) }) };
 };
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
@@ -104,6 +105,31 @@ export const createApp = (options: AppOptions = {}) => {
   });
   api.delete("/tracks/:id", async (c) =>
     (await getServices().tracks.deleteTrack(c.get("userId"), c.req.param("id")))
+      ? c.body(null, 204)
+      : problem(404, "Not Found"),
+  );
+
+  api.use("/tasks", requireUser);
+  api.use("/tasks/*", requireUser);
+  api.use("/today", requireUser);
+
+  api.get("/today", async (c) =>
+    c.json(await getServices().tasks.getToday(c.get("userId"), c.req.query("date"))),
+  );
+  api.post("/tasks", async (c) => {
+    const task = await getServices().tasks.createTask(c.get("userId"), await readJson(c.req.raw));
+    return task ? c.json(task, 201) : problem(404, "Not Found");
+  });
+  api.post("/tasks/:id/complete", async (c) => {
+    const task = await getServices().tasks.completeTask(c.get("userId"), c.req.param("id"));
+    return task ? c.json(task) : problem(404, "Not Found");
+  });
+  api.post("/tasks/:id/uncomplete", async (c) => {
+    const task = await getServices().tasks.uncompleteTask(c.get("userId"), c.req.param("id"));
+    return task ? c.json(task) : problem(404, "Not Found");
+  });
+  api.delete("/tasks/:id", async (c) =>
+    (await getServices().tasks.deleteTask(c.get("userId"), c.req.param("id")))
       ? c.body(null, 204)
       : problem(404, "Not Found"),
   );

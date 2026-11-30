@@ -1,24 +1,14 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { TaskCreate, type Task, type TodayResponse, type Track } from "@pgt/contracts";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { AppearanceCard } from "./AppearanceCard";
 import { Button } from "./Button";
 import { CountUp } from "./CountUp";
 import { GlassCard } from "./GlassCard";
-import { pop, ring } from "../lib/motion";
-
-const rings = [
-  { key: "study", label: "Study", value: 75, goal: 120, unit: "min", radius: 60, opacity: 1 },
-  { key: "tasks", label: "Tasks", value: 3, goal: 5, unit: "done", radius: 46, opacity: 0.72 },
-  { key: "revision", label: "Revision", value: 6, goal: 10, unit: "cards", radius: 32, opacity: 0.48 },
-] as const;
-
-const blocks = [
-  { id: "recall", title: "Active recall", minutes: 10 },
-  { id: "course", title: "Course lesson", minutes: 75 },
-  { id: "notes", title: "Write notes", minutes: 5 },
-  { id: "skills", title: "Google Skills", minutes: 30 },
-] as const;
+import { TextField } from "./TextField";
+import { completeTask, createTask, getToday, listTracks, uncompleteTask } from "../lib/api";
+import { pop, ring, settle } from "../lib/motion";
 
 const due = [
   { id: "bsearch", title: "Binary search", when: "2 days overdue", tone: "bad" },
@@ -26,8 +16,26 @@ const due = [
   { id: "tcp", title: "TCP handshake", when: "Due today", tone: "warn" },
 ] as const;
 
-const HeroCard = () => {
+type Totals = TodayResponse["totals"];
+
+const totalsOf = (tasks: Task[]): Totals => {
+  const done = tasks.filter((task) => task.status === "done");
+  return {
+    plannedMinutes: tasks.reduce((sum, task) => sum + task.minutes, 0),
+    doneMinutes: done.reduce((sum, task) => sum + task.minutes, 0),
+    doneCount: done.length,
+    totalCount: tasks.length,
+  };
+};
+
+const fraction = (value: number, goal: number) => (goal > 0 ? value / goal : 0);
+
+const HeroCard = ({ totals }: { totals: Totals }) => {
   const reduced = useReducedMotion();
+  const rings = [
+    { key: "study", label: "Study", value: totals.doneMinutes, goal: totals.plannedMinutes, unit: "min", radius: 60, opacity: 1 },
+    { key: "tasks", label: "Tasks", value: totals.doneCount, goal: totals.totalCount, unit: "done", radius: 46, opacity: 0.72 },
+  ];
   const summary = rings.map((r) => `${r.label} ${r.value} of ${r.goal} ${r.unit}`).join(", ");
 
   return (
@@ -52,7 +60,7 @@ const HeroCard = () => {
                   stroke="url(#ring-gradient)"
                   strokeOpacity={r.opacity}
                   initial={reduced ? false : { pathLength: 0, opacity: 0 }}
-                  animate={{ pathLength: r.value / r.goal, opacity: 1 }}
+                  animate={{ pathLength: fraction(r.value, r.goal), opacity: 1 }}
                   transition={ring}
                 />
               </g>
@@ -76,48 +84,113 @@ const HeroCard = () => {
   );
 };
 
-const BlocksCard = () => {
-  const [done, setDone] = useState<ReadonlySet<string>>(new Set());
-  const all = done.size === blocks.length;
+const QuickAdd = ({ date, tracks, onCreated, onFailed }: { date: string; tracks: Track[]; onCreated: (task: Task) => void; onFailed: () => void }) => {
+  const [title, setTitle] = useState("");
+  const [minutes, setMinutes] = useState("30");
+  const [trackId, setTrackId] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const selectedTrack = trackId || tracks[0]?.id || "";
 
-  const toggle = (id: string) =>
-    setDone((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = TaskCreate.safeParse({ trackId: selectedTrack, plannedDate: date, title, minutes: Number(minutes) });
+    if (!parsed.success) {
+      setError("Add a title up to 120 characters and 1 to 600 minutes.");
+      titleRef.current?.focus();
+      return;
+    }
+    setError("");
+    setSaving(true);
+    try {
+      onCreated(await createTask(parsed.data));
+    } catch {
+      onFailed();
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <GlassCard className="stack-lg" label="Today's blocks">
-      <div className="card-head">
-        <div>
-          <h2 className="t-headline">Today&apos;s blocks</h2>
-          <p className="t-subhead c-3 num">
-            {done.size} of {blocks.length} done
-          </p>
-        </div>
-        <Button onClick={() => setDone(all ? new Set() : new Set(blocks.map((b) => b.id)))}>{all ? "Reset" : "Complete all"}</Button>
+    <form aria-label="Quick add" onSubmit={submit} noValidate className="stack-lg">
+      <TextField ref={titleRef} label="Title" value={title} onChange={(event) => setTitle(event.target.value)} error={error} autoComplete="off" />
+      <TextField label="Minutes" type="number" inputMode="numeric" value={minutes} onChange={(event) => setMinutes(event.target.value)} />
+      <div className="field">
+        <label htmlFor="quick-add-track" className="field-label t-footnote">
+          Track
+        </label>
+        <select id="quick-add-track" value={selectedTrack} onChange={(event) => setTrackId(event.target.value)} className="field-control">
+          {tracks.map((track) => (
+            <option key={track.id} value={track.id}>
+              {track.name}
+            </option>
+          ))}
+        </select>
       </div>
+      <Button type="submit" disabled={saving} className="btn-block">
+        Add
+      </Button>
+    </form>
+  );
+};
+
+const BlocksCard = ({ day, tracks, onToggle, onCreated, onFailed }: {
+  day: TodayResponse;
+  tracks: Track[];
+  onToggle: (task: Task) => void;
+  onCreated: (task: Task) => void;
+  onFailed: () => void;
+}) => (
+  <GlassCard className="stack-lg" label="Today's blocks">
+    <h2 className="t-headline">Today&apos;s blocks</h2>
+    {day.tasks.length === 0 ? (
+      <>
+        <p role="status" className="t-subhead c-2">
+          Nothing planned today
+        </p>
+        <QuickAdd date={day.date} tracks={tracks} onCreated={onCreated} onFailed={onFailed} />
+      </>
+    ) : (
       <ul className="rows">
-        {blocks.map((b) => {
-          const checked = done.has(b.id);
+        {day.tasks.map((task) => {
+          const checked = task.status === "done";
           return (
-            <li key={b.id}>
-              <button type="button" role="checkbox" aria-checked={checked} onClick={() => toggle(b.id)} className="row">
+            <li key={task.id}>
+              <button type="button" role="checkbox" aria-checked={checked} aria-label={task.title} onClick={() => onToggle(task)} className="row">
                 <span aria-hidden="true" className="tick">
                   <motion.span className="tick-fill" initial={false} animate={{ scale: checked ? 1 : 0.6, opacity: checked ? 1 : 0 }} transition={pop} />
                   <motion.span className="tick-mark" initial={false} animate={{ scale: checked ? 1 : 0.3, opacity: checked ? 1 : 0 }} transition={pop}>
                     <Check strokeWidth={3} />
                   </motion.span>
                 </span>
-                <span className={`t-callout row-title${checked ? " is-done" : ""}`}>{b.title}</span>
-                <span className="t-subhead c-3 num">{b.minutes} min</span>
+                <span className={`t-callout row-title${checked ? " is-done" : ""}`}>{task.title}</span>
+                <span className="t-subhead c-3 num">{task.minutes} min</span>
               </button>
             </li>
           );
         })}
       </ul>
-    </GlassCard>
+    )}
+  </GlassCard>
+);
+
+const UndoToast = ({ visible, onUndo }: { visible: boolean; onUndo: () => void }) => {
+  const reduced = useReducedMotion();
+  return (
+    <div aria-live="polite" className="toast-region">
+      {visible && (
+        <motion.div
+          className="toast"
+          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={settle}
+        >
+          <span className="t-subhead">Marked done</span>
+          <Button onClick={onUndo}>Undo</Button>
+        </motion.div>
+      )}
+    </div>
   );
 };
 
@@ -136,11 +209,87 @@ const RevisionCard = () => (
   </GlassCard>
 );
 
-export const TodayPage = () => (
-  <>
-    <HeroCard />
-    <BlocksCard />
-    <RevisionCard />
-    <AppearanceCard />
-  </>
-);
+export const TodayPage = () => {
+  const [day, setDay] = useState<TodayResponse | null>(null);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [error, setError] = useState("");
+  const [toastTaskId, setToastTaskId] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    getToday().then(setDay, () => setError("Couldn't load today. Try again in a moment."));
+    listTracks().then(setTracks, () => undefined);
+    return () => clearTimeout(timer.current);
+  }, []);
+
+  const setStatus = (id: string, status: Task["status"]) =>
+    setDay((current) => {
+      if (!current) return current;
+      const tasks = current.tasks.map((task) => (task.id === id ? { ...task, status } : task));
+      return { ...current, tasks, totals: totalsOf(tasks) };
+    });
+
+  const closeToast = () => {
+    clearTimeout(timer.current);
+    setToastTaskId(null);
+  };
+
+  const toggle = async (task: Task) => {
+    const ticking = task.status !== "done";
+    setError("");
+    setStatus(task.id, ticking ? "done" : "open");
+    if (ticking) {
+      setToastTaskId(task.id);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setToastTaskId(null), 5000);
+    }
+    try {
+      await (ticking ? completeTask(task.id) : uncompleteTask(task.id));
+    } catch {
+      setStatus(task.id, task.status);
+      closeToast();
+      setError("Couldn't save that. Try again.");
+    }
+  };
+
+  const undo = async () => {
+    const id = toastTaskId;
+    closeToast();
+    if (!id) return;
+    setStatus(id, "open");
+    try {
+      await uncompleteTask(id);
+    } catch {
+      setStatus(id, "done");
+      setError("Couldn't undo that. Try again.");
+    }
+  };
+
+  const created = (task: Task) => {
+    setError("");
+    setDay((current) => {
+      if (!current) return current;
+      const tasks = [...current.tasks, task];
+      return { ...current, tasks, totals: totalsOf(tasks) };
+    });
+  };
+
+  return (
+    <>
+      {error && (
+        <p role="alert" className="field-error t-subhead span-2">
+          {error}
+        </p>
+      )}
+      {day && (
+        <>
+          <HeroCard totals={day.totals} />
+          <BlocksCard day={day} tracks={tracks} onToggle={(task) => void toggle(task)} onCreated={created} onFailed={() => setError("Couldn't add that task. Try again.")} />
+        </>
+      )}
+      <RevisionCard />
+      <AppearanceCard />
+      <UndoToast visible={toastTaskId !== null} onUndo={() => void undo()} />
+    </>
+  );
+};

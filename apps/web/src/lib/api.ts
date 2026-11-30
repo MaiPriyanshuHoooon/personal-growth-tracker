@@ -1,4 +1,4 @@
-import { Track, type TrackCreate } from "@pgt/contracts";
+import { Task, TodayResponse, Track, type TaskCreate, type TrackCreate } from "@pgt/contracts";
 
 export class ApiError extends Error {
   constructor(
@@ -59,3 +59,12 @@ const payloadOf = async (response: Response) => {
 export const listTracks = async () => Track.array().parse(await payloadOf(await request("/tracks")));
 
 export const createTrack = async (input: TrackCreate) => Track.parse(await payloadOf(await request("/tracks", "POST", input)));
+
+export const getToday = async (date?: string) =>
+  TodayResponse.parse(await payloadOf(await request(date ? `/today?date=${date}` : "/today")));
+
+export const createTask = async (input: TaskCreate) => Task.parse(await payloadOf(await request("/tasks", "POST", input)));
+
+export const completeTask = async (id: string) => Task.parse(await payloadOf(await request(`/tasks/${id}/complete`, "POST")));
+
+export const uncompleteTask = async (id: string) => Task.parse(await payloadOf(await request(`/tasks/${id}/uncomplete`, "POST")));

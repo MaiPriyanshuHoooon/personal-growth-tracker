@@ -1,4 +1,4 @@
-import { bigint, boolean, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, index, integer, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -25,6 +25,28 @@ export const tracks = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("tracks_user_id_idx").on(table.userId)],
+);
+
+export const taskStatus = pgEnum("task_status", ["open", "done", "skipped"]);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    trackId: uuid("track_id").notNull().references(() => tracks.id, { onDelete: "cascade" }),
+    plannedDate: date("planned_date", { mode: "string" }).notNull(),
+    startLocal: text("start_local"),
+    minutes: integer("minutes").notNull(),
+    title: text("title").notNull(),
+    position: integer("position").notNull(),
+    status: taskStatus("status").notNull().default("open"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    originalDate: date("original_date", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("tasks_user_id_planned_date_idx").on(table.userId, table.plannedDate)],
 );
 
 export const metricDefinitions = pgTable(

@@ -39,3 +39,45 @@ export const TrackUpdate = z
   .object({ name: TrackName, color: z.enum(TRACK_COLORS), parentId: z.uuid().nullable() })
   .partial();
 export type TrackUpdate = z.infer<typeof TrackUpdate>;
+
+export const TASK_STATUSES = ["open", "done", "skipped"] as const;
+
+export const IsoDate = z.iso.date();
+export const LocalTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+export const Task = z.object({
+  id: z.uuid(),
+  trackId: z.uuid(),
+  plannedDate: IsoDate,
+  startLocal: LocalTime.nullable(),
+  minutes: z.number().int(),
+  title: z.string(),
+  position: z.number().int(),
+  status: z.enum(TASK_STATUSES),
+  completedAt: z.coerce.date().nullable(),
+  originalDate: IsoDate.nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Task = z.infer<typeof Task>;
+
+export const TaskCreate = z.object({
+  trackId: z.uuid(),
+  plannedDate: IsoDate,
+  startLocal: LocalTime.optional(),
+  minutes: z.number().int().min(1).max(600),
+  title: z.string().trim().min(1).max(120),
+});
+export type TaskCreate = z.infer<typeof TaskCreate>;
+
+export const TodayResponse = z.object({
+  date: IsoDate,
+  tasks: z.array(Task),
+  totals: z.object({
+    plannedMinutes: z.number().int().min(0),
+    doneMinutes: z.number().int().min(0),
+    doneCount: z.number().int().min(0),
+    totalCount: z.number().int().min(0),
+  }),
+});
+export type TodayResponse = z.infer<typeof TodayResponse>;

@@ -275,6 +275,27 @@
   .tick-mark { position: relative; display: grid; color: var(--on-tint); }
   .tick-mark svg { width: var(--s4); height: var(--s4); }
 
+  .toast-region {
+    position: fixed;
+    z-index: 30;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--s12) * 2 + env(safe-area-inset-bottom));
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--s4);
+    padding: var(--s2) var(--s2) var(--s2) var(--s5);
+    border-radius: var(--r-pill);
+    background: var(--card-bg);
+    box-shadow: var(--shadow-card), inset 0 0 0 1px var(--hairline);
+  }
+
   .brand-mark {
     width: var(--s8);
     height: var(--s8);
