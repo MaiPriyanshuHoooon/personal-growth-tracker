@@ -193,3 +193,96 @@ export const turnResponseJson = (replyText: string, proposals: unknown[] = [], d
   proposals,
   dropped,
 });
+
+export const EXERCISE_ID = "78787878-7878-4878-8878-787878787878";
+export const SONG_ID = "90909090-9090-4090-8090-909090909090";
+export const PLAN_PROPOSAL_ID = "23232323-2323-4323-8323-232323232323";
+
+export const exerciseJson = (overrides: Record<string, unknown> = {}) => ({
+  id: EXERCISE_ID,
+  name: "Spider walk",
+  kind: "technique",
+  targetBpm: 120,
+  createdAt: "2026-11-30T04:00:00.000Z",
+  ...overrides,
+});
+
+let tempoLogCount = 0;
+
+export const tempoLogJson = (bpm: number, clean: boolean, exerciseId = EXERCISE_ID) => {
+  tempoLogCount += 1;
+  return {
+    id: `67676767-6767-4767-8767-${String(tempoLogCount).padStart(12, "0")}`,
+    exerciseId,
+    bpm,
+    clean,
+    loggedOn: "2026-11-30",
+    createdAt: "2026-11-30T04:00:00.000Z",
+  };
+};
+
+export const tempoDetailJson = (
+  exercise: Record<string, unknown> = exerciseJson(),
+  logs: unknown[] = [],
+  best: number | null = null,
+  suggested: number | null = null,
+) => ({ exercise, logs, best, suggested });
+
+export const repertoireJson = (overrides: Record<string, unknown> = {}) => ({
+  id: SONG_ID,
+  title: "Blackbird",
+  artist: "The Beatles",
+  status: "learning",
+  tabUrl: null,
+  createdAt: "2026-11-30T04:00:00.000Z",
+  updatedAt: "2026-11-30T04:00:00.000Z",
+  ...overrides,
+});
+
+export const practiceSessionJson = (minutes: number, note = "") => ({
+  id: "45454545-4545-4545-8545-454545454545",
+  minutes,
+  note,
+  loggedOn: "2026-11-30",
+  createdAt: "2026-11-30T04:00:00.000Z",
+});
+
+let coachMessageCount = 0;
+
+export const coachMessageJson = (role: "user" | "model", text: string) => {
+  coachMessageCount += 1;
+  return {
+    id: `89898989-8989-4989-8989-${String(coachMessageCount).padStart(12, "0")}`,
+    agent: "guitar_coach",
+    role,
+    text,
+    createdAt: "2026-11-30T04:00:00.000Z",
+  };
+};
+
+export const guitarPlan = () => ({
+  weeks: [
+    { week: 1, days: [{ offset: 0, title: "Chromatic warm-up", minutes: 15 }, { offset: 2, title: "G major scale", minutes: 20 }] },
+    { week: 2, days: [{ offset: 9, title: "Barre chords", minutes: 30 }] },
+  ],
+});
+
+export const planProposalJson = (overrides: Record<string, unknown> = {}) => ({
+  id: PLAN_PROPOSAL_ID,
+  sourceSessionId: null,
+  agent: "guitar_coach",
+  kind: "plan",
+  payload: guitarPlan(),
+  status: "pending",
+  createdAt: "2026-11-30T04:00:00.000Z",
+  decidedAt: null,
+  ...overrides,
+});
+
+export const coachThreadJson = (messages: unknown[] = [], proposals: unknown[] = []) => ({ messages, proposals });
+
+export const coachTurnJson = (replyText: string, proposals: unknown[] = [], dropped = 0) => ({
+  reply: coachMessageJson("model", replyText),
+  proposals,
+  dropped,
+});

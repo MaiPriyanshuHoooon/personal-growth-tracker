@@ -9,7 +9,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 | M2 | Plans seeded from roadmap, reschedule, heatmap, rings, iCal | ✅ (iCal subscribe URL left) |
 | M2.5 | Scenes: scene engine, Seasons, Cosmos, Aurora, Ocean, signature animations | 🟨 (title collapse, scroll pause left) |
 | M3 | Revision + interview practice + Interviewer agent | 🟨 (agents service only) |
-| M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | 🟨 (tuner, metronome, timer done) |
+| M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | ✅ (agents hosting pending) |
 | M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ⬜ |
 | M6 | Chatbot + remaining agents + career board + usage dashboard | ⬜ |
 | M7 | Hardening: offline sync, reminders, backups, security, performance | ⬜ |
@@ -59,9 +59,9 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - Acceptance: a DSA mock end-to-end creates cards with the right dates
 
 ## M4 — Guitar
-- ⬜ Rhythm/Lead sub-tracks, exercises, tempo logs, repertoire
-- 🟨 ✅ Metronome, practice timer, tuner (YIN, ±5 cents tested); ⬜ tab viewer (alphaTab); ⬜ practice timer → session log
-- ⬜ Guitar coach: asks level/goals, proposes a 4-week plan
+- ✅ Rhythm/Lead sub-tracks, exercises, tempo logs (best clean + suggested BPM), repertoire
+- 🟨 ✅ Metronome, practice timer, tuner (YIN, ±5 cents tested); ✅ tab viewer (alphaTab, lazy-loaded, alphaTex + Guitar Pro files); ✅ practice timer → session log
+- ✅ Guitar coach: asks level/goals, proposes a 4-week plan; approve → tasks on the Guitar track
 - Acceptance: tuner within ±5 cents; approving the proposal creates tasks
 
 ## M5 — Insights

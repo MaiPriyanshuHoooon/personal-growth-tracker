@@ -35,6 +35,18 @@ import {
   finishInterview,
   approveProposal,
   rejectProposal,
+  listExercises,
+  createExercise,
+  deleteExercise,
+  getTempo,
+  logTempo,
+  listRepertoire,
+  createRepertoire,
+  updateRepertoire,
+  deleteRepertoire,
+  logSession,
+  getCoach,
+  sendCoachTurn,
 } from "./api";
 import {
   PROPOSAL_ID,
@@ -54,6 +66,18 @@ import {
   todayJson,
   trackJson,
   turnResponseJson,
+  EXERCISE_ID,
+  SONG_ID,
+  PLAN_PROPOSAL_ID,
+  coachMessageJson,
+  coachThreadJson,
+  coachTurnJson,
+  exerciseJson,
+  planProposalJson,
+  practiceSessionJson,
+  repertoireJson,
+  tempoDetailJson,
+  tempoLogJson,
 } from "./fetch-stub.fixture";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
@@ -66,6 +90,9 @@ const CARD_ID = "88888888-8888-4888-8888-888888888888";
 const GAP_ID = "99999999-9999-4999-8999-999999999999";
 const cardInput = { topic: "Graphs", front: "When is BFS optimal?", back: "Unweighted shortest paths" };
 const gapInput = { topic: "Union find", note: "Forgot path compression" };
+
+const exerciseInput = { name: "Spider walk", kind: "technique" as const, targetBpm: 120 };
+const songInput = { title: "Blackbird", artist: "The Beatles" };
 
 const respondWith = (response: Response | Error) => {
   const fetchMock = vi.fn(() => (response instanceof Error ? Promise.reject(response) : Promise.resolve(response)));
@@ -116,6 +143,18 @@ describe("api client requests", () => {
     ["finishInterview", () => finishInterview(SESSION_ID), "POST", `/api/interviews/${SESSION_ID}/finish`, undefined],
     ["approveProposal", () => approveProposal(PROPOSAL_ID), "POST", `/api/proposals/${PROPOSAL_ID}/approve`, undefined],
     ["rejectProposal", () => rejectProposal(PROPOSAL_ID), "POST", `/api/proposals/${PROPOSAL_ID}/reject`, undefined],
+    ["listExercises", () => listExercises(), "GET", "/api/guitar/exercises", undefined],
+    ["createExercise", () => createExercise(exerciseInput), "POST", "/api/guitar/exercises", exerciseInput],
+    ["deleteExercise", () => deleteExercise(EXERCISE_ID), "DELETE", `/api/guitar/exercises/${EXERCISE_ID}`, undefined],
+    ["getTempo", () => getTempo(EXERCISE_ID), "GET", `/api/guitar/exercises/${EXERCISE_ID}/tempo`, undefined],
+    ["logTempo", () => logTempo(EXERCISE_ID, { bpm: 80, clean: true }), "POST", `/api/guitar/exercises/${EXERCISE_ID}/tempo`, { bpm: 80, clean: true }],
+    ["listRepertoire", () => listRepertoire(), "GET", "/api/guitar/repertoire", undefined],
+    ["createRepertoire", () => createRepertoire(songInput), "POST", "/api/guitar/repertoire", songInput],
+    ["updateRepertoire", () => updateRepertoire(SONG_ID, { status: "polishing" }), "PATCH", `/api/guitar/repertoire/${SONG_ID}`, { status: "polishing" }],
+    ["deleteRepertoire", () => deleteRepertoire(SONG_ID), "DELETE", `/api/guitar/repertoire/${SONG_ID}`, undefined],
+    ["logSession", () => logSession({ minutes: 25 }), "POST", "/api/guitar/sessions", { minutes: 25 }],
+    ["getCoach", () => getCoach("guitar_coach"), "GET", "/api/coach/guitar_coach", undefined],
+    ["sendCoachTurn", () => sendCoachTurn("guitar_coach", "I am a beginner"), "POST", "/api/coach/guitar_coach/turn", { message: "I am a beginner" }],
   ] as const)("%s sends %s %s with cookies and JSON", async (_name, call, method, url, body) => {
     const fetchMock = respondWith(json(null));
     await Promise.resolve(call()).catch(() => undefined);
@@ -237,6 +276,15 @@ describe("tracks and tasks mapping", () => {
     ["getInterview of another user's session", () => getInterview(SESSION_ID), problem(404, "Not Found"), 404, "Not Found"],
     ["approveProposal decided twice", () => approveProposal(PROPOSAL_ID), problem(409, "Conflict"), 409, "Conflict"],
     ["rejectProposal of another user's proposal", () => rejectProposal(PROPOSAL_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["createExercise invalid body", () => createExercise(exerciseInput), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["getTempo of another user's exercise", () => getTempo(EXERCISE_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["deleteExercise of another user's exercise", () => deleteExercise(EXERCISE_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["logTempo invalid bpm", () => logTempo(EXERCISE_ID, { bpm: 400, clean: true }), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["updateRepertoire http tab url", () => updateRepertoire(SONG_ID, { tabUrl: "http://x.example.com" }), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["deleteRepertoire of another user's song", () => deleteRepertoire(SONG_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["logSession signed out", () => logSession({ minutes: 25 }), problem(401, "Unauthorized"), 401, "Unauthorized"],
+    ["getCoach unknown agent", () => getCoach("guitar_coach"), problem(404, "Not Found"), 404, "Not Found"],
+    ["sendCoachTurn over the daily AI limit", () => sendCoachTurn("guitar_coach", "Hi"), problem(429, "Daily AI limit reached"), 429, "Daily AI limit reached"],
   ])("%s rejects with a typed ApiError", async (_label, call, response, status, title) => {
     respondWith(response);
     const error = await call().catch((e: unknown) => e);
@@ -391,6 +439,81 @@ describe("interview mapping", () => {
     ["listInterviews", () => listInterviews(), json([{ id: "nope" }])],
     ["sendTurn", () => sendTurn(SESSION_ID, "Hi"), json({ reply: "hi", proposals: [], dropped: 0 })],
     ["approveProposal", () => approveProposal(PROPOSAL_ID), json({ id: PROPOSAL_ID, status: "approved" })],
+  ])("%s rejects a malformed payload", async (_label, call, response) => {
+    respondWith(response);
+    await expect(call()).rejects.toBeDefined();
+  });
+});
+
+describe("guitar mapping", () => {
+  it.each([
+    ["listExercises", () => listExercises(), json([exerciseJson(), exerciseJson({ id: "11111111-1111-4111-8111-111111111111", name: "Alt picking", kind: "lead" })]), 2],
+    ["listRepertoire", () => listRepertoire(), json([repertoireJson()]), 1],
+  ])("%s parses the list", async (_label, call, response, count) => {
+    respondWith(response);
+    const items = await call();
+    expect(items).toHaveLength(count);
+    expect(items[0]!.createdAt).toBeInstanceOf(Date);
+  });
+
+  it("createExercise returns the parsed exercise", async () => {
+    respondWith(json(exerciseJson(), 201));
+    await expect(createExercise(exerciseInput)).resolves.toMatchObject({ id: EXERCISE_ID, ...exerciseInput });
+  });
+
+  it("getTempo parses logs, best and suggested", async () => {
+    respondWith(json(tempoDetailJson(exerciseJson(), [tempoLogJson(80, true), tempoLogJson(85, false)], 80, 80)));
+    const detail = await getTempo(EXERCISE_ID);
+    expect(detail.logs.map((l) => [l.bpm, l.clean])).toEqual([[80, true], [85, false]]);
+    expect({ best: detail.best, suggested: detail.suggested }).toEqual({ best: 80, suggested: 80 });
+  });
+
+  it("getTempo keeps null best and suggested", async () => {
+    respondWith(json(tempoDetailJson()));
+    await expect(getTempo(EXERCISE_ID)).resolves.toMatchObject({ logs: [], best: null, suggested: null });
+  });
+
+  it.each([
+    ["logTempo", () => logTempo(EXERCISE_ID, { bpm: 80, clean: true }), json(tempoLogJson(80, true), 201), { bpm: 80, clean: true, loggedOn: "2026-11-30" }],
+    ["createRepertoire", () => createRepertoire(songInput), json(repertoireJson(), 201), { title: "Blackbird", status: "learning", tabUrl: null }],
+    ["updateRepertoire", () => updateRepertoire(SONG_ID, { status: "polishing" }), json(repertoireJson({ status: "polishing" })), { status: "polishing" }],
+    ["logSession", () => logSession({ minutes: 25 }), json(practiceSessionJson(25), 201), { minutes: 25, note: "", loggedOn: "2026-11-30" }],
+  ])("%s returns the parsed item", async (_label, call, response, expected) => {
+    respondWith(response);
+    await expect(call()).resolves.toMatchObject(expected);
+  });
+
+  it.each([
+    ["deleteExercise", () => deleteExercise(EXERCISE_ID)],
+    ["deleteRepertoire", () => deleteRepertoire(SONG_ID)],
+  ])("%s resolves on 204", async (_label, call) => {
+    respondWith(new Response(null, { status: 204 }));
+    await expect(call()).resolves.toBeUndefined();
+  });
+
+  it("getCoach parses messages and plan proposals", async () => {
+    respondWith(json(coachThreadJson([coachMessageJson("user", "Hi"), coachMessageJson("model", "Your level?")], [planProposalJson()])));
+    const thread = await getCoach("guitar_coach");
+    expect(thread.messages.map((m) => [m.role, m.text])).toEqual([["user", "Hi"], ["model", "Your level?"]]);
+    expect(thread.proposals[0]).toMatchObject({ id: PLAN_PROPOSAL_ID, kind: "plan", agent: "guitar_coach" });
+  });
+
+  it("sendCoachTurn parses the reply, proposals and drops", async () => {
+    respondWith(json(coachTurnJson("Here is a plan.", [planProposalJson()], 1)));
+    const res = await sendCoachTurn("guitar_coach", "Plan please");
+    expect(res.reply).toMatchObject({ role: "model", text: "Here is a plan.", agent: "guitar_coach" });
+    expect(res.proposals.map((p) => p.kind)).toEqual(["plan"]);
+    expect(res.dropped).toBe(1);
+  });
+
+  it.each([
+    ["listExercises", () => listExercises(), json([{ id: "nope" }])],
+    ["getTempo", () => getTempo(EXERCISE_ID), json({ exercise: exerciseJson(), logs: [] })],
+    ["logTempo", () => logTempo(EXERCISE_ID, { bpm: 80, clean: true }), json({ bpm: "fast" }, 201)],
+    ["listRepertoire", () => listRepertoire(), json([repertoireJson({ status: "mastered" })])],
+    ["logSession", () => logSession({ minutes: 25 }), json({ minutes: 0 }, 201)],
+    ["getCoach", () => getCoach("guitar_coach"), json({ messages: [{ role: "system" }], proposals: [] })],
+    ["sendCoachTurn", () => sendCoachTurn("guitar_coach", "Hi"), json({ reply: "hi", proposals: [], dropped: 0 })],
   ])("%s rejects a malformed payload", async (_label, call, response) => {
     respondWith(response);
     await expect(call()).rejects.toBeDefined();

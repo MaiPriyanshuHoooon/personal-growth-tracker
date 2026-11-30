@@ -43,6 +43,13 @@
       "when": 1796038820887,
       "tag": "0005_early_sinister_six",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796040728991,
+      "tag": "0006_clear_puff_adder",
+      "breakpoints": true
     }
   ]
 }

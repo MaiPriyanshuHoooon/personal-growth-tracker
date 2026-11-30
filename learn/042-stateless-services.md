@@ -29,7 +29,7 @@ Lasting picture: [`diagrams/042-stateless-services.excalidraw`](diagrams/042-sta
 - [`apps/agents/agents_svc/app.py`](../apps/agents/agents_svc/app.py): `TurnRequest.history` (Pydantic, `extra="forbid"`, max 60), `usage` in the reply.
 - [`apps/agents/agents_svc/runner.py`](../apps/agents/agents_svc/runner.py): `HistoryItem` (role `user|model` only), user text wrapped in `<data>` ([037](037-tool-allowlist-and-proposals.md)).
 - Tests: [`apps/agents/tests/test_app.py`](../apps/agents/tests/test_app.py) "service keeps no state between requests", history order and validation tables.
-- Caller side (caps, history load): `apps/api/src/modules/interview` per [`docs/specs/m3-interviews.md`](../docs/specs/m3-interviews.md) (planned).
+- Caller side (caps, history load): [`apps/api/src/modules/interview/repo.ts`](../apps/api/src/modules/interview/repo.ts), see [044](044-daily-usage-caps-in-db.md) and [045](045-calling-internal-service-safely.md).
 
 ## Gotcha
 - History from the client is untrusted: only `user`/`model` roles are accepted (a `system` item → 422), and user turns are re-escaped every time.

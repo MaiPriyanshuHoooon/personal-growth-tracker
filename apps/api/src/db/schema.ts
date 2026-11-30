@@ -1,5 +1,5 @@
 import { bigint, boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { RoundType, Scorecard } from "@pgt/contracts";
+import type { ExerciseCreate, RepertoireItem, RoundType, Scorecard } from "@pgt/contracts";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -282,6 +282,7 @@ export const proposals = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     sourceSessionId: uuid("source_session_id").references(() => mockSessions.id, { onDelete: "set null" }),
+    agent: text("agent").$type<"interviewer" | "guitar_coach">().notNull().default("interviewer"),
     kind: proposalKind("kind").notNull(),
     payload: jsonb("payload").$type<unknown>().notNull(),
     status: proposalStatus("status").notNull().default("pending"),
@@ -289,4 +290,75 @@ export const proposals = pgTable(
     decidedAt: timestamp("decided_at", { withTimezone: true }),
   },
   (table) => [index("proposals_user_id_status_idx").on(table.userId, table.status)],
+);
+
+export const guitarExercises = pgTable(
+  "guitar_exercises",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind").$type<ExerciseCreate["kind"]>().notNull(),
+    targetBpm: integer("target_bpm").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("guitar_exercises_user_id_idx").on(table.userId)],
+);
+
+export const tempoLogs = pgTable(
+  "tempo_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    exerciseId: uuid("exercise_id").notNull().references(() => guitarExercises.id, { onDelete: "cascade" }),
+    bpm: integer("bpm").notNull(),
+    clean: boolean("clean").notNull(),
+    loggedOn: date("logged_on", { mode: "string" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("tempo_logs_exercise_id_seq_idx").on(table.exerciseId, table.seq)],
+);
+
+export const repertoireItems = pgTable(
+  "repertoire_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    artist: text("artist").notNull(),
+    status: text("status").$type<RepertoireItem["status"]>().notNull(),
+    tabUrl: text("tab_url"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("repertoire_items_user_id_idx").on(table.userId)],
+);
+
+export const practiceSessions = pgTable(
+  "practice_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    minutes: integer("minutes").notNull(),
+    note: text("note").notNull(),
+    loggedOn: date("logged_on", { mode: "string" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("practice_sessions_user_id_logged_on_idx").on(table.userId, table.loggedOn)],
+);
+
+export const coachMessages = pgTable(
+  "coach_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    agent: text("agent").notNull(),
+    role: mockMessageRole("role").notNull(),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("coach_messages_user_id_agent_seq_idx").on(table.userId, table.agent, table.seq)],
 );

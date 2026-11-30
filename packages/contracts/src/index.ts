@@ -241,12 +241,129 @@ export type MockMessage = z.infer<typeof MockMessage>;
 export const CardsProposalPayload = z.object({ cards: z.array(Flashcard).min(1).max(5) });
 export const ScorecardProposalPayload = z.object({ scorecard: Scorecard });
 
+export const EXERCISE_KINDS = ["rhythm", "lead", "chords", "technique"] as const;
+export const REPERTOIRE_STATUSES = ["learning", "polishing", "performance_ready"] as const;
+export const COACH_AGENTS = ["guitar_coach"] as const;
+
+const Bpm = z.number().int().min(20).max(300);
+const HttpsUrl = z.url({ protocol: /^https$/ });
+
+export const CoachAgent = z.enum(COACH_AGENTS);
+export type CoachAgent = z.infer<typeof CoachAgent>;
+
+export const GuitarExercise = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  kind: z.enum(EXERCISE_KINDS),
+  targetBpm: Bpm,
+  createdAt: z.coerce.date(),
+});
+export type GuitarExercise = z.infer<typeof GuitarExercise>;
+
+export const ExerciseCreate = z.object({
+  name: z.string().trim().min(1).max(80),
+  kind: z.enum(EXERCISE_KINDS),
+  targetBpm: Bpm,
+});
+export type ExerciseCreate = z.infer<typeof ExerciseCreate>;
+
+export const TempoLog = z.object({
+  id: z.uuid(),
+  exerciseId: z.uuid(),
+  bpm: Bpm,
+  clean: z.boolean(),
+  loggedOn: IsoDate,
+  createdAt: z.coerce.date(),
+});
+export type TempoLog = z.infer<typeof TempoLog>;
+
+export const TempoLogCreate = z.object({ bpm: Bpm, clean: z.boolean() });
+export type TempoLogCreate = z.infer<typeof TempoLogCreate>;
+
+export const TempoDetail = z.object({
+  exercise: GuitarExercise,
+  logs: z.array(TempoLog),
+  best: Bpm.nullable(),
+  suggested: Bpm.nullable(),
+});
+export type TempoDetail = z.infer<typeof TempoDetail>;
+
+const RepertoireTitle = z.string().trim().min(1).max(120);
+const RepertoireArtist = z.string().max(80);
+const RepertoireStatus = z.enum(REPERTOIRE_STATUSES);
+
+export const RepertoireItem = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  artist: z.string(),
+  status: RepertoireStatus,
+  tabUrl: z.string().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type RepertoireItem = z.infer<typeof RepertoireItem>;
+
+export const RepertoireCreate = z.object({
+  title: RepertoireTitle,
+  artist: RepertoireArtist.default(""),
+  status: RepertoireStatus.default("learning"),
+  tabUrl: HttpsUrl.optional(),
+});
+export type RepertoireCreate = z.infer<typeof RepertoireCreate>;
+
+export const RepertoireUpdate = z
+  .object({ title: RepertoireTitle, artist: RepertoireArtist, status: RepertoireStatus, tabUrl: HttpsUrl.nullable() })
+  .partial();
+export type RepertoireUpdate = z.infer<typeof RepertoireUpdate>;
+
+export const PracticeSession = z.object({
+  id: z.uuid(),
+  minutes: z.number().int().min(1).max(600),
+  note: z.string(),
+  loggedOn: IsoDate,
+  createdAt: z.coerce.date(),
+});
+export type PracticeSession = z.infer<typeof PracticeSession>;
+
+export const SessionCreate = z.object({
+  minutes: z.number().int().min(1).max(600),
+  note: z.string().max(500).default(""),
+});
+export type SessionCreate = z.infer<typeof SessionCreate>;
+
+export const SessionRange = z
+  .object({ from: IsoDate.optional(), to: IsoDate.optional() })
+  .refine(({ from, to }) => from === undefined || to === undefined || from <= to, { message: "from must not be after to" });
+export type SessionRange = z.infer<typeof SessionRange>;
+
+export const GuitarPlanPayload = z.object({
+  weeks: z
+    .array(
+      z.object({
+        week: z.number().int().min(1).max(4),
+        days: z
+          .array(
+            z.object({
+              offset: z.number().int().min(0).max(27),
+              title: z.string().trim().min(1).max(120),
+              minutes: z.number().int().min(5).max(120),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .min(1)
+    .max(4),
+});
+export type GuitarPlanPayload = z.infer<typeof GuitarPlanPayload>;
+
 export const PROPOSAL_STATUSES = ["pending", "approved", "rejected"] as const;
 
 const proposalBase = {
   id: z.uuid(),
   sourceSessionId: z.uuid().nullable(),
   status: z.enum(PROPOSAL_STATUSES),
+  agent: z.enum(["interviewer", ...COACH_AGENTS]).default("interviewer"),
   createdAt: z.coerce.date(),
   decidedAt: z.coerce.date().nullable(),
 };
@@ -254,7 +371,7 @@ const proposalBase = {
 export const Proposal = z.discriminatedUnion("kind", [
   z.object({ ...proposalBase, kind: z.literal("cards"), payload: CardsProposalPayload }),
   z.object({ ...proposalBase, kind: z.literal("scorecard"), payload: ScorecardProposalPayload }),
-  z.object({ ...proposalBase, kind: z.literal("plan"), payload: z.record(z.string(), z.unknown()) }),
+  z.object({ ...proposalBase, kind: z.literal("plan"), payload: GuitarPlanPayload }),
 ]);
 export type Proposal = z.infer<typeof Proposal>;
 
@@ -263,3 +380,18 @@ export type InterviewDetail = z.infer<typeof InterviewDetail>;
 
 export const TurnResponse = z.object({ reply: MockMessage, proposals: z.array(Proposal), dropped: z.number().int().min(0) });
 export type TurnResponse = z.infer<typeof TurnResponse>;
+
+export const CoachMessage = z.object({
+  id: z.uuid(),
+  agent: CoachAgent,
+  role: z.enum(["user", "model"]),
+  text: z.string(),
+  createdAt: z.coerce.date(),
+});
+export type CoachMessage = z.infer<typeof CoachMessage>;
+
+export const CoachThread = z.object({ messages: z.array(CoachMessage), proposals: z.array(Proposal) });
+export type CoachThread = z.infer<typeof CoachThread>;
+
+export const CoachTurnResponse = z.object({ reply: CoachMessage, proposals: z.array(Proposal), dropped: z.number().int().min(0) });
+export type CoachTurnResponse = z.infer<typeof CoachTurnResponse>;

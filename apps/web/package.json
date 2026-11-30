@@ -3,12 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "npm run fonts && vite",
+    "build": "npm run fonts && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "fonts": "node scripts/copy-alphatab.mjs"
   },
   "dependencies": {
+    "@coderline/alphatab": "^1.9.0",
     "@pgt/contracts": "*",
     "@pgt/design-tokens": "*",
     "lucide-react": "^1.84.0",

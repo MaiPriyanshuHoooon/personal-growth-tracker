@@ -1,7 +1,14 @@
 import {
   ActivityDayResponse,
   Card,
+  CoachThread,
+  CoachTurnResponse,
   DueResponse,
+  GuitarExercise,
+  PracticeSession,
+  RepertoireItem,
+  TempoDetail,
+  TempoLog,
   GapItem,
   InterviewDetail,
   MockSession,
@@ -14,6 +21,12 @@ import {
   TodayResponse,
   Track,
   type CardCreate,
+  type CoachAgent,
+  type ExerciseCreate,
+  type RepertoireCreate,
+  type RepertoireUpdate,
+  type SessionCreate,
+  type TempoLogCreate,
   type GapCreate,
   type GapToCard,
   type InterviewCreate,
@@ -143,3 +156,37 @@ export const finishInterview = async (id: string) => TurnResponse.parse(await pa
 export const approveProposal = async (id: string) => Proposal.parse(await payloadOf(await request(`/proposals/${id}/approve`, "POST")));
 
 export const rejectProposal = async (id: string) => Proposal.parse(await payloadOf(await request(`/proposals/${id}/reject`, "POST")));
+
+export const listExercises = async () => GuitarExercise.array().parse(await payloadOf(await request("/guitar/exercises")));
+
+export const createExercise = async (input: ExerciseCreate) =>
+  GuitarExercise.parse(await payloadOf(await request("/guitar/exercises", "POST", input)));
+
+export const deleteExercise = async (id: string) => {
+  await payloadOf(await request(`/guitar/exercises/${id}`, "DELETE"));
+};
+
+export const getTempo = async (id: string) => TempoDetail.parse(await payloadOf(await request(`/guitar/exercises/${id}/tempo`)));
+
+export const logTempo = async (id: string, input: TempoLogCreate) =>
+  TempoLog.parse(await payloadOf(await request(`/guitar/exercises/${id}/tempo`, "POST", input)));
+
+export const listRepertoire = async () => RepertoireItem.array().parse(await payloadOf(await request("/guitar/repertoire")));
+
+export const createRepertoire = async (input: Pick<RepertoireCreate, "title"> & Partial<RepertoireCreate>) =>
+  RepertoireItem.parse(await payloadOf(await request("/guitar/repertoire", "POST", input)));
+
+export const updateRepertoire = async (id: string, input: RepertoireUpdate) =>
+  RepertoireItem.parse(await payloadOf(await request(`/guitar/repertoire/${id}`, "PATCH", input)));
+
+export const deleteRepertoire = async (id: string) => {
+  await payloadOf(await request(`/guitar/repertoire/${id}`, "DELETE"));
+};
+
+export const logSession = async (input: Pick<SessionCreate, "minutes"> & Partial<SessionCreate>) =>
+  PracticeSession.parse(await payloadOf(await request("/guitar/sessions", "POST", input)));
+
+export const getCoach = async (agent: CoachAgent) => CoachThread.parse(await payloadOf(await request(`/coach/${agent}`)));
+
+export const sendCoachTurn = async (agent: CoachAgent, message: string) =>
+  CoachTurnResponse.parse(await payloadOf(await request(`/coach/${agent}/turn`, "POST", { message })));

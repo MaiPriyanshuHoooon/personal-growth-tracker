@@ -8,12 +8,13 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
 import { z } from "zod";
-import { ApiEnv, RescheduleRequest, type HealthResponse } from "@pgt/contracts";
+import { ApiEnv, CoachAgent, RescheduleRequest, type HealthResponse } from "@pgt/contracts";
 import { getDb } from "./db/client.js";
 import * as schema from "./db/schema.js";
 import { createTracksService } from "./modules/tracks/index.js";
 import { createTasksService, DayFullError, istToday } from "./modules/tasks/index.js";
 import { createPlanningService } from "./modules/planning/index.js";
+import { createGuitarService } from "./modules/guitar/index.js";
 import { createRevisionService } from "./modules/revision/index.js";
 import {
   AgentsCapError,
@@ -69,8 +70,10 @@ const buildServices = (basePath: string, options: AppOptions) => {
       ? createHttpAgentsClient({ url: env.AGENTS_URL, token: env.INTERNAL_TOKEN, fetch: globalThis.fetch })
       : undefined);
   const revision = createRevisionService(db, clock);
-  const interview = createInterviewService(db, clock, { agents, limits: options.aiLimits ?? limitsFromEnv(process.env), revision });
-  return { auth, clock, tracks: createTracksService(db), tasks: createTasksService(db, clock), planning: createPlanningService(db), revision, interview };
+  const tracks = createTracksService(db);
+  const tasks = createTasksService(db, clock);
+  const interview = createInterviewService(db, clock, { agents, limits: options.aiLimits ?? limitsFromEnv(process.env), revision, tasks, tracks });
+  return { auth, clock, tracks, tasks, planning: createPlanningService(db), revision, interview, guitar: createGuitarService(db, clock) };
 };
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
@@ -249,6 +252,54 @@ export const createApp = (options: AppOptions = {}) => {
   );
   api.post("/proposals/:id/reject", async (c) =>
     orNotFound(c, await getServices().interview.rejectProposal(c.get("userId"), c.req.param("id"))),
+  );
+
+  api.use("/coach/*", requireUser);
+
+  api.get("/coach/:agent", async (c) => {
+    const agent = CoachAgent.safeParse(c.req.param("agent"));
+    return agent.success ? c.json(await getServices().interview.getCoachThread(c.get("userId"), agent.data)) : problem(404, "Not Found");
+  });
+  api.post("/coach/:agent/turn", async (c) => {
+    const agent = CoachAgent.safeParse(c.req.param("agent"));
+    return agent.success
+      ? c.json(await getServices().interview.sendCoachTurn(c.get("userId"), agent.data, await readJson(c.req.raw)))
+      : problem(404, "Not Found");
+  });
+
+  api.use("/guitar/*", requireUser);
+
+  api.get("/guitar/exercises", async (c) => c.json(await getServices().guitar.listExercises(c.get("userId"))));
+  api.post("/guitar/exercises", async (c) =>
+    c.json(await getServices().guitar.createExercise(c.get("userId"), await readJson(c.req.raw)), 201),
+  );
+  api.delete("/guitar/exercises/:id", async (c) =>
+    (await getServices().guitar.deleteExercise(c.get("userId"), c.req.param("id"))) ? c.body(null, 204) : problem(404, "Not Found"),
+  );
+  api.get("/guitar/exercises/:id/tempo", async (c) =>
+    orNotFound(c, await getServices().guitar.getTempo(c.get("userId"), c.req.param("id"))),
+  );
+  api.post("/guitar/exercises/:id/tempo", async (c) => {
+    const log = await getServices().guitar.logTempo(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
+    return log ? c.json(log, 201) : problem(404, "Not Found");
+  });
+
+  api.get("/guitar/repertoire", async (c) => c.json(await getServices().guitar.listSongs(c.get("userId"))));
+  api.post("/guitar/repertoire", async (c) =>
+    c.json(await getServices().guitar.createSong(c.get("userId"), await readJson(c.req.raw)), 201),
+  );
+  api.patch("/guitar/repertoire/:id", async (c) =>
+    orNotFound(c, await getServices().guitar.updateSong(c.get("userId"), c.req.param("id"), await readJson(c.req.raw))),
+  );
+  api.delete("/guitar/repertoire/:id", async (c) =>
+    (await getServices().guitar.deleteSong(c.get("userId"), c.req.param("id"))) ? c.body(null, 204) : problem(404, "Not Found"),
+  );
+
+  api.get("/guitar/sessions", async (c) =>
+    c.json(await getServices().guitar.listSessions(c.get("userId"), { from: c.req.query("from"), to: c.req.query("to") })),
+  );
+  api.post("/guitar/sessions", async (c) =>
+    c.json(await getServices().guitar.logSession(c.get("userId"), await readJson(c.req.raw)), 201),
   );
 
   api.notFound(() => problem(404, "Not Found"));

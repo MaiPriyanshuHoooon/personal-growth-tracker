@@ -63,6 +63,46 @@ TOOLS: dict[str, Tool] = {
             },
         ),
     ),
+    "propose_plan": Tool(
+        ToolSpec(
+            "propose_plan",
+            "Propose a guitar practice plan of up to 4 weeks for the user to approve.",
+            {
+                "type": "object",
+                "properties": {
+                    "weeks": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "week": {"type": "integer"},
+                                "days": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "offset": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 27,
+                                            },
+                                            "title": {"type": "string"},
+                                            "minutes": {"type": "integer"},
+                                        },
+                                        "required": ["offset", "title", "minutes"],
+                                    },
+                                },
+                            },
+                            "required": ["week", "days"],
+                        },
+                    }
+                },
+                "required": ["weeks"],
+            },
+        ),
+    ),
     "propose_scorecard": Tool(
         ToolSpec(
             "propose_scorecard",
