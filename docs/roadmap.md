@@ -5,11 +5,11 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 | M | Goal | Status |
 |---|---|---|
 | M0 | Foundation: repo, workflow, tokens, app shell, learn files | ✅ |
-| M1 | Sign-in, tracks, Today view, tick + undo, early deploy | 🟨 |
-| M2 | Plans seeded from roadmap, reschedule, heatmap, rings, iCal | ⬜ |
-| M2.5 | Scenes: scene engine, Seasons, Cosmos, Aurora, Ocean, signature animations | ⬜ |
-| M3 | Revision + interview practice + Interviewer agent | ⬜ |
-| M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | ⬜ |
+| M1 | Sign-in, tracks, Today view, tick + undo, early deploy | 🟨 (passkeys, metrics UI left) |
+| M2 | Plans seeded from roadmap, reschedule, heatmap, rings, iCal | ✅ (iCal subscribe URL left) |
+| M2.5 | Scenes: scene engine, Seasons, Cosmos, Aurora, Ocean, signature animations | 🟨 (title collapse, scroll pause left) |
+| M3 | Revision + interview practice + Interviewer agent | 🟨 (agents service only) |
+| M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | 🟨 (tuner, metronome, timer done) |
 | M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ⬜ |
 | M6 | Chatbot + remaining agents + career board + usage dashboard | ⬜ |
 | M7 | Hardening: offline sync, reminders, backups, security, performance | ⬜ |
@@ -33,34 +33,34 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - 🟨 Tracks CRUD + templates + metric definitions: ✅ API; ✅ UI list, create, edit, delete; ⬜ metric definitions UI
 - ✅ Today view: time blocks, tick boxes, optimistic tick + undo, quick add (API + UI)
 - ✅ Deploy: Vercel (web + Hono function, mypersonalgrowth.vercel.app) + Neon Postgres + security headers in vercel.json
-- Acceptance: sign in on phone, create a track, tick a task; cross-user requests 404
+- Acceptance: sign in on phone ✅ (30 Nov, Priyanshu), create a track, tick a task; cross-user requests 404 ✅
 
 ## M2 — Plans and heatmap
-- 🟨 Plan/phase/week/task model, seed from Appendix A (34 weeks): ✅ API (`POST /plan/seed`, `GET /plan`); ⬜ UI
+- ✅ Plan/phase/week/task model, seed from Appendix A (34 weeks): API + Plan page (seed button, phases, checkpoints, week view)
 - ✅ Reschedule algorithm (never doubles up) + tests (`POST /plan/reschedule`)
-- ⬜ Drag tasks between days
-- ⬜ Contribution heatmap + drill-down; activity rings
-- ⬜ iCal export
+- ✅ Drag tasks between days + keyboard Move menu (`PATCH /tasks/:id/move`, 409 Day is full); Catch up missed days
+- ✅ Contribution heatmap + drill-down (`GET /activity`); activity rings on Today
+- 🟨 iCal export (`GET /plan/calendar.ics`); ⬜ signed subscribe URL
 - Acceptance: Today shows Week 1; a missed day moves forward without overload
 
 ## M2.5 — Scenes and delight
-- ⬜ Scene engine: lazy canvas layer, pause when hidden, capability and motion gating, static fallback
-- ⬜ Seasons (IST date → Winter / Spring / Summer / Monsoon / Autumn), Cosmos, Aurora, Ocean
-- ⬜ Tick burst / shooting star, streak flame, milestone confetti / supernova
-- ⬜ View Transitions between routes; large title collapse on scroll
-- ⬜ Settings: Mode, Accent, Scene, Motion
+- ✅ Scene engine: lazy canvas layer, pause when hidden, capability and motion gating, static fallback; ⬜ pause when scrolled away
+- ✅ Seasons (IST date → Winter / Spring / Summer / Monsoon / Autumn), Cosmos, Aurora, Ocean (canvas 2D; WebGL not used)
+- ✅ Tick burst / shooting star, streak flame, milestone confetti / supernova
+- 🟨 View Transitions between tabs ✅; ⬜ large title collapse on scroll
+- ✅ Settings: Mode, Accent, Scene, Motion
 - Acceptance: 60 fps on a mid-range Android in the Chrome performance panel; LCP unchanged; reduced motion shows static scenes
 
 ## M3 — Revision and interviews
 - ⬜ Cards, gap list, scheduler 1/3/7/21/45, monthly cumulative
-- 🟨 apps/agents: FastAPI + ADK + gateway (caps, usage log): ✅ FastAPI internal service (`POST /internal/agents/{id}/turn` behind `INTERNAL_TOKEN`, `GET /healthz`); ✅ gateway (`ModelAdapter`, `FakeAdapter`, `GeminiAdapter`, per-user daily request + token caps → `CapExceeded`/429, usage record per call via injected sink); ✅ own minimal tool loop with per-agent allowlist, write tools → proposals, user/tool content wrapped as `<data>`, prompt-injection golden cases; ⬜ ADK `LlmAgent`/`Runner` wiring; ⬜ Postgres usage sink (`agent_runs`) and sessions; ⬜ CI job
+- 🟨 apps/agents: FastAPI + ADK + gateway (caps, usage log): ✅ FastAPI internal service (`POST /internal/agents/{id}/turn` behind `INTERNAL_TOKEN`, `GET /healthz`); ✅ gateway (`ModelAdapter`, `FakeAdapter`, `GeminiAdapter`, per-user daily request + token caps → `CapExceeded`/429, usage record per call via injected sink); ✅ own minimal tool loop with per-agent allowlist, write tools → proposals, user/tool content wrapped as `<data>`, prompt-injection golden cases; ⬜ ADK `LlmAgent`/`Runner` wiring; ⬜ Postgres usage sink (`agent_runs`) and sessions; ✅ CI job; ⬜ hosting + TS API ↔ agents wiring
 - 🟨 Interviewer agent (Appendix B) + evals: ✅ registry entry + prompt; ✅ pure session state machine (setup → question(n) → probe → hint(0..3) → wrapup); ✅ 2/3 current week + 1/3 weeks −3/−6 topic picker over weeks 1–34; ✅ scorecard pydantic schema, retry once then error; ⬜ state machine wired into turns; ⬜ `evals/` YAML golden cases + nightly live run
 - ⬜ Mock sessions, rounds, scores; gaps → cards via proposals
 - Acceptance: a DSA mock end-to-end creates cards with the right dates
 
 ## M4 — Guitar
 - ⬜ Rhythm/Lead sub-tracks, exercises, tempo logs, repertoire
-- ⬜ Metronome, practice timer, tuner, tab viewer (alphaTab)
+- 🟨 ✅ Metronome, practice timer, tuner (YIN, ±5 cents tested); ⬜ tab viewer (alphaTab); ⬜ practice timer → session log
 - ⬜ Guitar coach: asks level/goals, proposes a 4-week plan
 - Acceptance: tuner within ±5 cents; approving the proposal creates tasks
 

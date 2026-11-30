@@ -1,6 +1,6 @@
 # Personal Growth Tracker — project rules
 
-Full plan: `docs/plan.md`. Phase tracker: `docs/roadmap.md` (update it with every commit that finishes a box).
+Start here: `docs/HANDOFF.md` (current state + next steps). Full plan: `docs/plan.md`. Phase tracker: `docs/roadmap.md` (update it with every commit that finishes a box).
 
 ## Layout
 - `apps/web` React + Vite + TS PWA (view only, no business logic)
