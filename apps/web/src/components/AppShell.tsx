@@ -9,6 +9,7 @@ import { Heatmap } from "./Heatmap";
 import { PlanPage } from "./PlanPage";
 import { TracksPage } from "./TracksPage";
 import { GuitarPage } from "../guitar/GuitarPage";
+import { PracticePage } from "../interview/PracticePage";
 import { RevisePage } from "../revision/RevisePage";
 import { Button } from "./Button";
 import type { Motion } from "../lib/theme";
@@ -150,7 +151,10 @@ export const AppShell = () => {
           ) : current === "Plan" ? (
             <PlanPage today={isoToday} />
           ) : current === "Revise" ? (
-            <RevisePage today={isoToday} />
+            <>
+              <RevisePage today={isoToday} />
+              <PracticePage />
+            </>
           ) : current === "Insights" ? (
             <Heatmap today={isoToday} />
           ) : current === "More" ? (

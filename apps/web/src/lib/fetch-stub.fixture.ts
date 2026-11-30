@@ -112,3 +112,84 @@ export const activityDayJson = (date: string, doneMinutes = 0, extra: Record<str
   plannedMinutes: doneMinutes,
   ...extra,
 });
+
+export const SESSION_ID = "12121212-1212-4212-8212-121212121212";
+export const PROPOSAL_ID = "34343434-3434-4434-8434-343434343434";
+
+export const mockSessionJson = (overrides: Record<string, unknown> = {}) => ({
+  id: SESSION_ID,
+  roundType: "dsa",
+  week: 3,
+  status: "active",
+  scorecard: null,
+  createdAt: "2026-11-30T04:00:00.000Z",
+  completedAt: null,
+  ...overrides,
+});
+
+let messageCount = 0;
+
+export const mockMessageJson = (role: "user" | "model", text: string) => {
+  messageCount += 1;
+  return {
+    id: `56565656-5656-4656-8656-${String(messageCount).padStart(12, "0")}`,
+    sessionId: SESSION_ID,
+    role,
+    text,
+    createdAt: "2026-11-30T04:00:00.000Z",
+  };
+};
+
+const criterion = (score: number, evidence: string) => ({ score, evidence });
+
+export const scorecardJson = () => ({
+  criteria: {
+    correctness: criterion(4, "Correct BFS"),
+    problem_solving: criterion(3, "Needed a nudge"),
+    communication: criterion(5, "Clear narration"),
+    depth: criterion(2, "Skipped complexity"),
+    hint_handling: criterion(3, "Used one hint well"),
+  },
+  signal: "borderline",
+  gaps: [
+    { topic: "Union find", relearn: "Week 4 notes" },
+    { topic: "Topological sort", relearn: "Week 5 notes" },
+    { topic: "Heaps", relearn: "Week 2 notes" },
+  ],
+  model_answers: [],
+  flashcards: [
+    { front: "When is BFS optimal?", back: "Unweighted shortest paths" },
+    { front: "Dijkstra fails with?", back: "Negative edges" },
+    { front: "Heapify cost?", back: "O(n)" },
+  ],
+});
+
+export const cardsProposalJson = (cards: { front: string; back: string }[], overrides: Record<string, unknown> = {}) => ({
+  id: PROPOSAL_ID,
+  sourceSessionId: SESSION_ID,
+  kind: "cards",
+  payload: { cards },
+  status: "pending",
+  createdAt: "2026-11-30T04:00:00.000Z",
+  decidedAt: null,
+  ...overrides,
+});
+
+export const scorecardProposalJson = (overrides: Record<string, unknown> = {}) => ({
+  ...cardsProposalJson([]),
+  kind: "scorecard",
+  payload: { scorecard: scorecardJson() },
+  ...overrides,
+});
+
+export const interviewDetailJson = (messages: unknown[], proposals: unknown[] = [], session: Record<string, unknown> = {}) => ({
+  session: mockSessionJson(session),
+  messages,
+  proposals,
+});
+
+export const turnResponseJson = (replyText: string, proposals: unknown[] = [], dropped = 0) => ({
+  reply: mockMessageJson("model", replyText),
+  proposals,
+  dropped,
+});

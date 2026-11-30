@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { STATUS_CODES } from "node:http";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
@@ -15,6 +15,17 @@ import { createTracksService } from "./modules/tracks/index.js";
 import { createTasksService, DayFullError, istToday } from "./modules/tasks/index.js";
 import { createPlanningService } from "./modules/planning/index.js";
 import { createRevisionService } from "./modules/revision/index.js";
+import {
+  AgentsCapError,
+  AgentsNotConfiguredError,
+  AgentsUnavailableError,
+  InterviewConflictError,
+  createHttpAgentsClient,
+  createInterviewService,
+  limitsFromEnv,
+  type AgentsClient,
+  type CapLimits,
+} from "./modules/interview/index.js";
 import type { Db } from "./modules/tracks/repo.js";
 
 const problem = (status: number, title: string) =>
@@ -23,7 +34,7 @@ const problem = (status: number, title: string) =>
     headers: { "content-type": "application/problem+json" },
   });
 
-type AppOptions = { basePath?: string; db?: Db; now?: () => Date; authSecret?: string; baseURL?: string };
+type AppOptions = { basePath?: string; db?: Db; now?: () => Date; authSecret?: string; baseURL?: string; agents?: AgentsClient; aiLimits?: CapLimits };
 
 const buildServices = (basePath: string, options: AppOptions) => {
   const env = ApiEnv.parse(process.env);
@@ -52,7 +63,14 @@ const buildServices = (basePath: string, options: AppOptions) => {
     plugins: [twoFactor()],
   });
   const clock = { now: options.now ?? (() => new Date()) };
-  return { auth, clock, tracks: createTracksService(db), tasks: createTasksService(db, clock), planning: createPlanningService(db), revision: createRevisionService(db, clock) };
+  const agents =
+    options.agents ??
+    (env.AGENTS_URL && env.INTERNAL_TOKEN
+      ? createHttpAgentsClient({ url: env.AGENTS_URL, token: env.INTERNAL_TOKEN, fetch: globalThis.fetch })
+      : undefined);
+  const revision = createRevisionService(db, clock);
+  const interview = createInterviewService(db, clock, { agents, limits: options.aiLimits ?? limitsFromEnv(process.env), revision });
+  return { auth, clock, tracks: createTracksService(db), tasks: createTasksService(db, clock), planning: createPlanningService(db), revision, interview };
 };
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
@@ -205,12 +223,44 @@ export const createApp = (options: AppOptions = {}) => {
     (await getServices().revision.deleteGap(c.get("userId"), c.req.param("id"))) ? c.body(null, 204) : problem(404, "Not Found"),
   );
 
+  api.use("/interviews", requireUser);
+  api.use("/interviews/*", requireUser);
+  api.use("/proposals", requireUser);
+  api.use("/proposals/*", requireUser);
+
+  const orNotFound = <T>(c: Context, value: T | null) =>
+    value ? c.json(value) : problem(404, "Not Found");
+
+  api.post("/interviews", async (c) =>
+    c.json(await getServices().interview.startInterview(c.get("userId"), await readJson(c.req.raw)), 201),
+  );
+  api.get("/interviews", async (c) => c.json(await getServices().interview.listInterviews(c.get("userId"))));
+  api.get("/interviews/:id", async (c) => orNotFound(c, await getServices().interview.getInterview(c.get("userId"), c.req.param("id"))));
+  api.post("/interviews/:id/turn", async (c) =>
+    orNotFound(c, await getServices().interview.sendTurn(c.get("userId"), c.req.param("id"), await readJson(c.req.raw))),
+  );
+  api.post("/interviews/:id/hint", async (c) => orNotFound(c, await getServices().interview.askHint(c.get("userId"), c.req.param("id"))));
+  api.post("/interviews/:id/finish", async (c) =>
+    orNotFound(c, await getServices().interview.finishInterview(c.get("userId"), c.req.param("id"))),
+  );
+  api.get("/proposals", async (c) => c.json(await getServices().interview.listProposals(c.get("userId"), c.req.query("status"))));
+  api.post("/proposals/:id/approve", async (c) =>
+    orNotFound(c, await getServices().interview.approveProposal(c.get("userId"), c.req.param("id"))),
+  );
+  api.post("/proposals/:id/reject", async (c) =>
+    orNotFound(c, await getServices().interview.rejectProposal(c.get("userId"), c.req.param("id"))),
+  );
+
   api.notFound(() => problem(404, "Not Found"));
 
   api.onError((err) => {
     if (err instanceof HTTPException) return problem(err.status, STATUS_CODES[err.status] ?? "Error");
     if (err instanceof z.ZodError) return problem(400, "Bad Request");
     if (err instanceof DayFullError) return problem(409, "Day is full");
+    if (err instanceof AgentsCapError) return problem(429, "Daily AI limit reached");
+    if (err instanceof AgentsUnavailableError) return problem(502, "Bad Gateway");
+    if (err instanceof AgentsNotConfiguredError) return problem(503, "AI is not configured");
+    if (err instanceof InterviewConflictError) return problem(409, "Conflict");
     if (err.message === "Parent track not found") return problem(404, "Not Found");
     console.error(err);
     return problem(500, "Internal Server Error");

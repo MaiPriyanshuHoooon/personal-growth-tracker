@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 import { createApp } from "./app.js";
 import { createTestDb } from "./db/test-db.js";
+import type { AgentsClient } from "./modules/interview/index.js";
 
 export const AUTH_SECRET = "test-only-auth-secret-0123456789abcdef";
 export const PASSWORD = "correct horse battery staple";
@@ -16,9 +17,25 @@ export const createTestApp = async ({
   baseURL = "http://localhost:3000",
   basePath = "",
   now,
-}: { baseURL?: string; basePath?: string; now?: () => Date } = {}) => {
+  agents,
+  aiLimits,
+}: {
+  baseURL?: string;
+  basePath?: string;
+  now?: () => Date;
+  agents?: AgentsClient;
+  aiLimits?: { requests: number; tokens: number };
+} = {}) => {
   const db = await createTestDb();
-  const app = createApp({ basePath, db, authSecret: AUTH_SECRET, baseURL, ...(now ? { now } : {}) });
+  const app = createApp({
+    basePath,
+    db,
+    authSecret: AUTH_SECRET,
+    baseURL,
+    ...(now ? { now } : {}),
+    ...(agents ? { agents } : {}),
+    ...(aiLimits ? { aiLimits } : {}),
+  });
 
   const client = () => {
     const ip = nextIp();

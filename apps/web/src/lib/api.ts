@@ -3,6 +3,10 @@ import {
   Card,
   DueResponse,
   GapItem,
+  InterviewDetail,
+  MockSession,
+  Proposal,
+  TurnResponse,
   ActivityResponse,
   PlanResponse,
   RescheduleResponse,
@@ -12,6 +16,7 @@ import {
   type CardCreate,
   type GapCreate,
   type GapToCard,
+  type InterviewCreate,
   type TaskCreate,
   type TaskMove,
   type TrackCreate,
@@ -121,3 +126,20 @@ export const listGaps = async () => GapItem.array().parse(await payloadOf(await 
 export const createGap = async (input: GapCreate) => GapItem.parse(await payloadOf(await request("/gaps", "POST", input)));
 
 export const gapToCard = async (id: string, input: GapToCard) => Card.parse(await payloadOf(await request(`/gaps/${id}/card`, "POST", input)));
+
+export const startInterview = async (input: InterviewCreate) => InterviewDetail.parse(await payloadOf(await request("/interviews", "POST", input)));
+
+export const listInterviews = async () => MockSession.array().parse(await payloadOf(await request("/interviews")));
+
+export const getInterview = async (id: string) => InterviewDetail.parse(await payloadOf(await request(`/interviews/${id}`)));
+
+export const sendTurn = async (id: string, message: string) =>
+  TurnResponse.parse(await payloadOf(await request(`/interviews/${id}/turn`, "POST", { message })));
+
+export const askHint = async (id: string) => TurnResponse.parse(await payloadOf(await request(`/interviews/${id}/hint`, "POST")));
+
+export const finishInterview = async (id: string) => TurnResponse.parse(await payloadOf(await request(`/interviews/${id}/finish`, "POST")));
+
+export const approveProposal = async (id: string) => Proposal.parse(await payloadOf(await request(`/proposals/${id}/approve`, "POST")));
+
+export const rejectProposal = async (id: string) => Proposal.parse(await payloadOf(await request(`/proposals/${id}/reject`, "POST")));

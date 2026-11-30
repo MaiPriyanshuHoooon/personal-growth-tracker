@@ -23,3 +23,6 @@
 - CI has no `apps/agents` job yet (needs `astral-sh/setup-uv` pinned by SHA), and there is no production entrypoint/host for the agents service beyond `app_from_env()`.
 - Gateway caps are per user per IST day only, not per agent.
 - `/plan/calendar.ics` needs a session cookie, so calendar apps cannot subscribe to it; use a signed token URL later.
+- Approving a proposal claims it (`status = 'pending'` conditional update) and then applies cards or the scorecard outside a transaction; a failed apply leaves it approved. Wrap in one transaction when the Pool driver lands.
+- The agents service has no production host yet. Options at ₹0: a Vercel Python function in a second Vercel project (`apps/agents`), or Render/Fly free tier. Until then `AGENTS_URL` is unset and Practice shows "AI is not configured".
+- Interview mock topic for approved cards is `"<round> mock, week N"`; the agent's own topic per card is not used.

@@ -53,9 +53,9 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 
 ## M3 — Revision and interviews
 - ✅ Cards, gap list, scheduler 1/3/7/21/45 (Sunday snapping, re-solve flag), monthly cumulative (seeded pick of 5), Revise tab review flow (`/cards`, `/gaps`, `/revision/due`)
-- 🟨 apps/agents: FastAPI + ADK + gateway (caps, usage log): ✅ FastAPI internal service (`POST /internal/agents/{id}/turn` behind `INTERNAL_TOKEN`, `GET /healthz`); ✅ gateway (`ModelAdapter`, `FakeAdapter`, `GeminiAdapter`, per-user daily request + token caps → `CapExceeded`/429, usage record per call via injected sink); ✅ own minimal tool loop with per-agent allowlist, write tools → proposals, user/tool content wrapped as `<data>`, prompt-injection golden cases; ⬜ ADK `LlmAgent`/`Runner` wiring; ✅ stateless turns (history per request, usage per turn); ⬜ Postgres usage sink (`agent_runs`) and sessions; ✅ CI job; ⬜ hosting + TS API ↔ agents wiring
+- 🟨 apps/agents: FastAPI + ADK + gateway (caps, usage log): ✅ FastAPI internal service (`POST /internal/agents/{id}/turn` behind `INTERNAL_TOKEN`, `GET /healthz`); ✅ gateway (`ModelAdapter`, `FakeAdapter`, `GeminiAdapter`, per-user daily request + token caps → `CapExceeded`/429, usage record per call via injected sink); ✅ own minimal tool loop with per-agent allowlist, write tools → proposals, user/tool content wrapped as `<data>`, prompt-injection golden cases; ⬜ ADK `LlmAgent`/`Runner` wiring; ✅ stateless turns (history per request, usage per turn); ⬜ Postgres usage sink (`agent_runs`) and sessions; ✅ CI job; ✅ TS API ↔ agents wiring; ⬜ hosting
 - 🟨 Interviewer agent (Appendix B) + evals: ✅ registry entry + prompt; ✅ pure session state machine (setup → question(n) → probe → hint(0..3) → wrapup); ✅ 2/3 current week + 1/3 weeks −3/−6 topic picker over weeks 1–34; ✅ scorecard pydantic schema, retry once then error; ⬜ state machine wired into turns; ⬜ `evals/` YAML golden cases + nightly live run
-- ⬜ Mock sessions, rounds, scores; gaps → cards via proposals
+- ✅ Mock sessions (Practice under Revise: start, turn, hint, finish), scorecard, cards via proposals the user approves; daily AI caps in `agent_runs`; TS ↔ agents HTTP client (`x-internal-token`, 10 s timeout); ⬜ agents hosting
 - Acceptance: a DSA mock end-to-end creates cards with the right dates
 
 ## M4 — Guitar

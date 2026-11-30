@@ -1,4 +1,5 @@
-import { bigint, boolean, date, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { RoundType, Scorecard } from "@pgt/contracts";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -224,3 +225,68 @@ export const gapItems = pgTable("gap_items", {
   cardId: uuid("card_id").references(() => cards.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const mockSessionStatus = pgEnum("mock_session_status", ["active", "completed"]);
+export const mockMessageRole = pgEnum("mock_message_role", ["user", "model"]);
+export const agentRunStatus = pgEnum("agent_run_status", ["ok", "error"]);
+export const proposalKind = pgEnum("proposal_kind", ["cards", "scorecard", "plan"]);
+export const proposalStatus = pgEnum("proposal_status", ["pending", "approved", "rejected"]);
+
+export const mockSessions = pgTable(
+  "mock_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    roundType: text("round_type").$type<RoundType>().notNull(),
+    week: integer("week").notNull(),
+    status: mockSessionStatus("status").notNull().default("active"),
+    scorecard: jsonb("scorecard").$type<Scorecard>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (table) => [index("mock_sessions_user_id_created_at_idx").on(table.userId, table.createdAt)],
+);
+
+export const mockMessages = pgTable(
+  "mock_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").notNull().references(() => mockSessions.id, { onDelete: "cascade" }),
+    role: mockMessageRole("role").notNull(),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("mock_messages_session_id_seq_idx").on(table.sessionId, table.seq)],
+);
+
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    agent: text("agent").notNull(),
+    tokensIn: integer("tokens_in").notNull(),
+    tokensOut: integer("tokens_out").notNull(),
+    model: text("model"),
+    status: agentRunStatus("status").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("agent_runs_user_id_created_at_idx").on(table.userId, table.createdAt)],
+);
+
+export const proposals = pgTable(
+  "proposals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    sourceSessionId: uuid("source_session_id").references(() => mockSessions.id, { onDelete: "set null" }),
+    kind: proposalKind("kind").notNull(),
+    payload: jsonb("payload").$type<unknown>().notNull(),
+    status: proposalStatus("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (table) => [index("proposals_user_id_status_idx").on(table.userId, table.status)],
+);

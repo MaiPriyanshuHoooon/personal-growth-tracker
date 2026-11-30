@@ -75,6 +75,15 @@ export const createRevisionRepo = (db: Db, clock: Clock) => {
       return rows.map(toCard);
     },
 
+    async createCards(userId: string, inputs: Omit<CardCreate, "source">[], source: CardCreate["source"]) {
+      const parsed = CardCreate.array().parse(inputs.map((input) => ({ ...input, source })));
+      const rows = await db
+        .insert(cards)
+        .values(parsed.map((input) => ({ ...input, userId, ...scheduleNew(istToday(clock)) })))
+        .returning();
+      return rows.map(toCard);
+    },
+
     createCard: (userId: string, input: unknown) => insertCard(userId, CardCreate.parse(input)),
 
     async updateCard(userId: string, id: string, input: unknown) {

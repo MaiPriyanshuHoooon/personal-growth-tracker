@@ -8,6 +8,8 @@ export const ApiEnv = z.object({
   HOST: z.string().min(1).default("127.0.0.1"),
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
   BETTER_AUTH_URL: z.url().optional(),
+  AGENTS_URL: z.url().optional(),
+  INTERNAL_TOKEN: z.string().min(1).optional(),
 });
 export type ApiEnv = z.infer<typeof ApiEnv>;
 
@@ -186,3 +188,78 @@ export type GapCreate = z.infer<typeof GapCreate>;
 
 export const GapToCard = z.object({ front: CardFront, back: CardBack });
 export type GapToCard = z.infer<typeof GapToCard>;
+
+export const ROUND_TYPES = ["concept", "dsa", "system_design", "ai", "behavioural", "full_loop"] as const;
+export const RoundType = z.enum(ROUND_TYPES);
+export type RoundType = z.infer<typeof RoundType>;
+
+export const InterviewCreate = z.object({ roundType: RoundType, week: z.number().int().min(1).max(34) });
+export type InterviewCreate = z.infer<typeof InterviewCreate>;
+
+export const TurnRequest = z.object({ message: z.string().trim().min(1).max(4000) });
+export type TurnRequest = z.infer<typeof TurnRequest>;
+
+const Criterion = z.object({ score: z.number().int().min(1).max(5), evidence: z.string().min(1).max(500) });
+
+const Flashcard = z.object({ front: z.string().min(1).max(500), back: z.string().min(1).max(1000) });
+
+export const Scorecard = z.strictObject({
+  criteria: z.strictObject({
+    correctness: Criterion,
+    problem_solving: Criterion,
+    communication: Criterion,
+    depth: Criterion,
+    hint_handling: Criterion,
+  }),
+  signal: z.enum(["pass", "borderline", "fail"]),
+  gaps: z.array(z.object({ topic: z.string().min(1).max(200), relearn: z.string().min(1).max(200) })).length(3),
+  model_answers: z.array(z.object({ question: z.string().min(1).max(500), outline: z.string().min(1).max(2000) })).max(20).default([]),
+  flashcards: z.array(Flashcard).min(3).max(5),
+});
+export type Scorecard = z.infer<typeof Scorecard>;
+
+export const MockSession = z.object({
+  id: z.uuid(),
+  roundType: RoundType,
+  week: z.number().int().min(1).max(34),
+  status: z.enum(["active", "completed"]),
+  scorecard: Scorecard.nullable(),
+  createdAt: z.coerce.date(),
+  completedAt: z.coerce.date().nullable(),
+});
+export type MockSession = z.infer<typeof MockSession>;
+
+export const MockMessage = z.object({
+  id: z.uuid(),
+  sessionId: z.uuid(),
+  role: z.enum(["user", "model"]),
+  text: z.string(),
+  createdAt: z.coerce.date(),
+});
+export type MockMessage = z.infer<typeof MockMessage>;
+
+export const CardsProposalPayload = z.object({ cards: z.array(Flashcard).min(1).max(5) });
+export const ScorecardProposalPayload = z.object({ scorecard: Scorecard });
+
+export const PROPOSAL_STATUSES = ["pending", "approved", "rejected"] as const;
+
+const proposalBase = {
+  id: z.uuid(),
+  sourceSessionId: z.uuid().nullable(),
+  status: z.enum(PROPOSAL_STATUSES),
+  createdAt: z.coerce.date(),
+  decidedAt: z.coerce.date().nullable(),
+};
+
+export const Proposal = z.discriminatedUnion("kind", [
+  z.object({ ...proposalBase, kind: z.literal("cards"), payload: CardsProposalPayload }),
+  z.object({ ...proposalBase, kind: z.literal("scorecard"), payload: ScorecardProposalPayload }),
+  z.object({ ...proposalBase, kind: z.literal("plan"), payload: z.record(z.string(), z.unknown()) }),
+]);
+export type Proposal = z.infer<typeof Proposal>;
+
+export const InterviewDetail = z.object({ session: MockSession, messages: z.array(MockMessage), proposals: z.array(Proposal) });
+export type InterviewDetail = z.infer<typeof InterviewDetail>;
+
+export const TurnResponse = z.object({ reply: MockMessage, proposals: z.array(Proposal), dropped: z.number().int().min(0) });
+export type TurnResponse = z.infer<typeof TurnResponse>;

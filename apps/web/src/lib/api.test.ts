@@ -27,8 +27,34 @@ import {
   uncompleteTask,
   updateTrack,
   verifyTotp,
+  startInterview,
+  getInterview,
+  listInterviews,
+  sendTurn,
+  askHint,
+  finishInterview,
+  approveProposal,
+  rejectProposal,
 } from "./api";
-import { activityDayJson, json, planJson, problem, requestOf, sessionBody, taskJson, todayJson, trackJson } from "./fetch-stub.fixture";
+import {
+  PROPOSAL_ID,
+  SESSION_ID,
+  activityDayJson,
+  cardsProposalJson,
+  interviewDetailJson,
+  json,
+  mockMessageJson,
+  mockSessionJson,
+  planJson,
+  problem,
+  requestOf,
+  scorecardProposalJson,
+  sessionBody,
+  taskJson,
+  todayJson,
+  trackJson,
+  turnResponseJson,
+} from "./fetch-stub.fixture";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
 const TRACK_ID = "11111111-1111-4111-8111-111111111111";
@@ -82,6 +108,14 @@ describe("api client requests", () => {
     ["listGaps", () => listGaps(), "GET", "/api/gaps", undefined],
     ["createGap", () => createGap(gapInput), "POST", "/api/gaps", gapInput],
     ["gapToCard", () => gapToCard(GAP_ID, { front: "Q", back: "A" }), "POST", `/api/gaps/${GAP_ID}/card`, { front: "Q", back: "A" }],
+    ["startInterview", () => startInterview({ roundType: "dsa", week: 3 }), "POST", "/api/interviews", { roundType: "dsa", week: 3 }],
+    ["listInterviews", () => listInterviews(), "GET", "/api/interviews", undefined],
+    ["getInterview", () => getInterview(SESSION_ID), "GET", `/api/interviews/${SESSION_ID}`, undefined],
+    ["sendTurn", () => sendTurn(SESSION_ID, "Use BFS"), "POST", `/api/interviews/${SESSION_ID}/turn`, { message: "Use BFS" }],
+    ["askHint", () => askHint(SESSION_ID), "POST", `/api/interviews/${SESSION_ID}/hint`, undefined],
+    ["finishInterview", () => finishInterview(SESSION_ID), "POST", `/api/interviews/${SESSION_ID}/finish`, undefined],
+    ["approveProposal", () => approveProposal(PROPOSAL_ID), "POST", `/api/proposals/${PROPOSAL_ID}/approve`, undefined],
+    ["rejectProposal", () => rejectProposal(PROPOSAL_ID), "POST", `/api/proposals/${PROPOSAL_ID}/reject`, undefined],
   ] as const)("%s sends %s %s with cookies and JSON", async (_name, call, method, url, body) => {
     const fetchMock = respondWith(json(null));
     await Promise.resolve(call()).catch(() => undefined);
@@ -195,6 +229,14 @@ describe("tracks and tasks mapping", () => {
     ["moveTask of another user's task", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), problem(404, "Not Found"), 404, "Not Found"],
     ["getActivity range too long", () => getActivity("2020-01-01", "2026-11-30"), problem(400, "Bad Request"), 400, "Bad Request"],
     ["getActivityDay bad date", () => getActivityDay("2026-02-30"), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["startInterview over the daily AI limit", () => startInterview({ roundType: "dsa", week: 3 }), problem(429, "Daily AI limit reached"), 429, "Daily AI limit reached"],
+    ["startInterview without AI configured", () => startInterview({ roundType: "dsa", week: 3 }), problem(503, "AI is not configured"), 503, "AI is not configured"],
+    ["sendTurn on a completed session", () => sendTurn(SESSION_ID, "Hi"), problem(409, "Conflict"), 409, "Conflict"],
+    ["sendTurn agents down", () => sendTurn(SESSION_ID, "Hi"), problem(502, "Bad Gateway"), 502, "Bad Gateway"],
+    ["askHint over the daily AI limit", () => askHint(SESSION_ID), problem(429, "Daily AI limit reached"), 429, "Daily AI limit reached"],
+    ["getInterview of another user's session", () => getInterview(SESSION_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["approveProposal decided twice", () => approveProposal(PROPOSAL_ID), problem(409, "Conflict"), 409, "Conflict"],
+    ["rejectProposal of another user's proposal", () => rejectProposal(PROPOSAL_ID), problem(404, "Not Found"), 404, "Not Found"],
   ])("%s rejects with a typed ApiError", async (_label, call, response, status, title) => {
     respondWith(response);
     const error = await call().catch((e: unknown) => e);
@@ -292,6 +334,63 @@ describe("plan and activity mapping", () => {
     ["moveTask", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), json({ id: TASK_ID })],
     ["getActivity", () => getActivity("2026-11-29", "2026-11-30"), json([{ date: "2026-11-30" }])],
     ["getActivityDay", () => getActivityDay("2026-11-30"), json({ tasks: [] })],
+  ])("%s rejects a malformed payload", async (_label, call, response) => {
+    respondWith(response);
+    await expect(call()).rejects.toBeDefined();
+  });
+});
+
+describe("interview mapping", () => {
+  const opening = mockMessageJson("model", "Explain BFS.");
+  const cards = [{ front: "When is BFS optimal?", back: "Unweighted shortest paths" }];
+
+  it.each([
+    ["startInterview", () => startInterview({ roundType: "dsa", week: 3 }), json(interviewDetailJson([opening]), 201)],
+    ["getInterview", () => getInterview(SESSION_ID), json(interviewDetailJson([opening], [cardsProposalJson(cards)]))],
+  ])("%s parses an InterviewDetail", async (_label, call, response) => {
+    respondWith(response);
+    const detail = await call();
+    expect(detail.session).toMatchObject({ id: SESSION_ID, roundType: "dsa", week: 3, status: "active" });
+    expect(detail.session.createdAt).toBeInstanceOf(Date);
+    expect(detail.messages.map((m) => [m.role, m.text])).toEqual([["model", "Explain BFS."]]);
+  });
+
+  it("listInterviews parses sessions", async () => {
+    respondWith(json([mockSessionJson(), mockSessionJson({ status: "completed", completedAt: "2026-11-30T05:00:00.000Z" })]));
+    const sessions = await listInterviews();
+    expect(sessions.map((s) => s.status)).toEqual(["active", "completed"]);
+    expect(sessions[1]!.completedAt).toBeInstanceOf(Date);
+  });
+
+  it.each([
+    ["sendTurn", () => sendTurn(SESSION_ID, "Use BFS")],
+    ["askHint", () => askHint(SESSION_ID)],
+    ["finishInterview", () => finishInterview(SESSION_ID)],
+  ])("%s parses a TurnResponse", async (_label, call) => {
+    respondWith(json(turnResponseJson("Next question", [cardsProposalJson(cards)], 1)));
+    const res = await call();
+    expect(res.reply).toMatchObject({ role: "model", text: "Next question" });
+    expect(res.proposals.map((p) => p.kind)).toEqual(["cards"]);
+    expect(res.dropped).toBe(1);
+  });
+
+  it.each([
+    ["approveProposal cards", () => approveProposal(PROPOSAL_ID), cardsProposalJson(cards, { status: "approved", decidedAt: "2026-11-30T05:00:00.000Z" }), "approved"],
+    ["approveProposal scorecard", () => approveProposal(PROPOSAL_ID), scorecardProposalJson({ status: "approved", decidedAt: "2026-11-30T05:00:00.000Z" }), "approved"],
+    ["rejectProposal", () => rejectProposal(PROPOSAL_ID), cardsProposalJson(cards, { status: "rejected", decidedAt: "2026-11-30T05:00:00.000Z" }), "rejected"],
+  ])("%s returns the decided Proposal", async (_label, call, body, status) => {
+    respondWith(json(body));
+    const proposal = await call();
+    expect(proposal).toMatchObject({ id: PROPOSAL_ID, status });
+    expect(proposal.decidedAt).toBeInstanceOf(Date);
+  });
+
+  it.each([
+    ["startInterview", () => startInterview({ roundType: "dsa", week: 3 }), json({ session: { id: "nope" } }, 201)],
+    ["getInterview", () => getInterview(SESSION_ID), json({ session: mockSessionJson(), messages: [{ role: "system" }], proposals: [] })],
+    ["listInterviews", () => listInterviews(), json([{ id: "nope" }])],
+    ["sendTurn", () => sendTurn(SESSION_ID, "Hi"), json({ reply: "hi", proposals: [], dropped: 0 })],
+    ["approveProposal", () => approveProposal(PROPOSAL_ID), json({ id: PROPOSAL_ID, status: "approved" })],
   ])("%s rejects a malformed payload", async (_label, call, response) => {
     respondWith(response);
     await expect(call()).rejects.toBeDefined();

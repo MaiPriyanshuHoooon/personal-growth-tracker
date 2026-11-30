@@ -162,12 +162,17 @@ describe("AppShell", () => {
       expect(await main.findByText("All caught up")).toBeDefined();
       expect(main.getByRole("form", { name: "Add card" })).toBeDefined();
     }],
+    ["Revise", "the practice section", async (main: ReturnType<typeof within>) => {
+      expect(await main.findByRole("heading", { level: 2, name: "Practice" })).toBeDefined();
+      expect(await main.findByRole("form", { name: "Start mock" })).toBeDefined();
+    }],
   ])("%s opens %s", async (tab, _label, expectPage) => {
     stubFetch({
       "GET /api/tracks": () => json([]),
       "GET /api/plan": () => problem(404, "Not Found"),
       [`GET /api/revision/due?date=${isoToday()}`]: () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
       "GET /api/gaps": () => json([]),
+      "GET /api/interviews": () => json([]),
     });
     render(<AppShell />);
     fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: tab }));

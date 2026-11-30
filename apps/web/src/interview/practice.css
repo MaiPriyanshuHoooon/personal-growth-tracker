@@ -1,0 +1,16 @@
+.practice-thread { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.practice-message { display: grid; gap: var(--s1); max-width: 85%; padding: var(--s3) var(--s4); border-radius: var(--r-row); white-space: pre-wrap; overflow-wrap: anywhere; }
+.practice-message[data-role="model"] { justify-self: start; background: var(--fill-3); }
+.practice-message[data-role="user"] { justify-self: end; background: var(--tint-fill); color: var(--tint); }
+.practice-composer { min-height: 96px; padding: var(--s3); resize: vertical; }
+.practice-proposal { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-row); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--hairline); }
+.practice-proposal-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.practice-criteria { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.practice-criterion { display: grid; gap: var(--s1); }
+.practice-criterion-head { display: flex; justify-content: space-between; gap: var(--s3); }
+.practice-bar { height: var(--s2); border-radius: var(--r-pill); background: var(--fill-3); overflow: hidden; }
+.practice-bar-fill { height: 100%; border-radius: var(--r-pill); background: var(--tint); transform-origin: left center; }
+.practice-signal { justify-self: start; padding: var(--s1) var(--s3); border-radius: var(--r-pill); background: var(--tint-fill); color: var(--tint); }
+.practice-signal[data-signal="fail"] { color: var(--bad); }
+.practice-signal[data-signal="pass"] { color: var(--good); }
+.practice-signal[data-signal="borderline"] { color: var(--warn); }

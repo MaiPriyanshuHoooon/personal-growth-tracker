@@ -36,6 +36,13 @@
       "when": 1796037229543,
       "tag": "0004_absent_squadron_sinister",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796038820887,
+      "tag": "0005_early_sinister_six",
+      "breakpoints": true
     }
   ]
 }
