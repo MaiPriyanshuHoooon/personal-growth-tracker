@@ -414,3 +414,81 @@ export type CoachThread = z.infer<typeof CoachThread>;
 
 export const CoachTurnResponse = z.object({ reply: CoachMessage, proposals: z.array(Proposal), dropped: z.number().int().min(0) });
 export type CoachTurnResponse = z.infer<typeof CoachTurnResponse>;
+
+export const AUTO_INSIGHT_TYPES = ["behind_goal", "streak_at_risk", "low_recall_topic", "best_window", "bpm_flat", "cards_overdue"] as const;
+export const STREAK_DAY_STATES = ["active", "rest", "frozen", "missed"] as const;
+export const SCORECARD_CRITERIA = ["correctness", "problem_solving", "communication", "depth", "hint_handling"] as const;
+
+const Ratio = z.number().min(0).max(1);
+const OptionalDate = IsoDate.nullable();
+
+export const AutoInsight = z.object({
+  type: z.enum(AUTO_INSIGHT_TYPES),
+  severity: z.enum(["info", "warn"]),
+  data: z.record(z.string(), z.unknown()),
+});
+export type AutoInsight = z.infer<typeof AutoInsight>;
+
+export const InsightsSummary = z.object({
+  forecast: z.object({
+    pace: z.number().min(0),
+    finish: OptionalDate,
+    early: OptionalDate,
+    late: OptionalDate,
+    goal: IsoDate,
+    daysAhead: z.number().int().nullable(),
+  }),
+  streak: z.object({
+    current: Count,
+    longest: Count,
+    freezes: z.number().int().min(0).max(2),
+    atRisk: z.boolean(),
+    states: z.array(z.object({ date: IsoDate, state: z.enum(STREAK_DAY_STATES) })),
+  }),
+  revision: z.object({
+    due: Count,
+    overdue: Count,
+    recall30d: Ratio.nullable(),
+    byTopic: z.array(z.object({ topic: z.string(), recall: Ratio, reviews: Count })),
+  }),
+  insights: z.array(AutoInsight),
+});
+export type InsightsSummary = z.infer<typeof InsightsSummary>;
+
+const BucketHour = z
+  .number()
+  .int()
+  .min(0)
+  .max(22)
+  .refine((hour) => hour % 2 === 0);
+
+export const InsightsCharts = z.object({
+  planVsActual: z.array(z.object({ weekNo: z.number().int(), plannedMin: Count, doneMin: Count })),
+  mockTrend: z.array(z.object({ date: IsoDate, score: z.number().min(1).max(5) })),
+  skillRadar: z.array(z.object({ criterion: z.enum(SCORECARD_CRITERIA), score: z.number().min(1).max(5) })),
+  timePatterns: z.object({
+    buckets: z.array(z.object({ startHour: BucketHour, minutes: Count })),
+    bestWindow: z.object({ startHour: BucketHour, endHour: z.number().int().min(2).max(24) }).nullable(),
+  }),
+  constellation: z.array(z.object({ topic: z.string(), mastered: z.boolean(), brightness: Ratio })),
+});
+export type InsightsCharts = z.infer<typeof InsightsCharts>;
+
+export const SundayReport = z.object({
+  week: z.object({ start: IsoDate, end: IsoDate }),
+  doneMin: Count,
+  plannedMin: Count,
+  streak: Count,
+  cardsReviewed: Count,
+  recall: Ratio.nullable(),
+  mocks: Count,
+  bestBpm: Bpm.nullable(),
+  insights: z.array(AutoInsight),
+});
+export type SundayReport = z.infer<typeof SundayReport>;
+
+export const RestDayCreate = z.object({ date: IsoDate });
+export type RestDayCreate = z.infer<typeof RestDayCreate>;
+
+export const RestDay = z.object({ date: IsoDate });
+export type RestDay = z.infer<typeof RestDay>;

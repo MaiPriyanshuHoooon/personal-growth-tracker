@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { GlassCard } from "./GlassCard";
 import { LiquidDefs, LiquidGlass } from "./LiquidGlass";
 import { TodayPage } from "./TodayPage";
-import { Heatmap } from "./Heatmap";
+import { InsightsPage } from "../insights/InsightsPage";
 import { PlanPage } from "./PlanPage";
 import { PasskeysCard } from "./PasskeysCard";
 import { TracksPage } from "./TracksPage";
@@ -157,7 +157,7 @@ export const AppShell = () => {
               <PracticePage />
             </>
           ) : current === "Insights" ? (
-            <Heatmap today={isoToday} />
+            <InsightsPage today={isoToday} />
           ) : current === "More" ? (
             <>
               <TracksPage />

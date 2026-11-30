@@ -7,8 +7,12 @@ import {
   CoachTurnResponse,
   DueResponse,
   GuitarExercise,
+  InsightsCharts,
+  InsightsSummary,
   PracticeSession,
   RepertoireItem,
+  RestDay,
+  SundayReport,
   TempoDetail,
   TempoLog,
   GapItem,
@@ -202,3 +206,22 @@ export const getCoach = async (agent: CoachAgent) => CoachThread.parse(await pay
 
 export const sendCoachTurn = async (agent: CoachAgent, message: string) =>
   CoachTurnResponse.parse(await payloadOf(await request(`/coach/${agent}/turn`, "POST", { message })));
+
+const withQuery = (path: string, name: string, value?: string) => (value ? `${path}?${name}=${value}` : path);
+
+export const getInsightsSummary = async (date?: string) =>
+  InsightsSummary.parse(await payloadOf(await request(withQuery("/insights/summary", "date", date))));
+
+export const getInsightsCharts = async (date?: string) =>
+  InsightsCharts.parse(await payloadOf(await request(withQuery("/insights/charts", "date", date))));
+
+export const getSundayReport = async (week?: string) =>
+  SundayReport.parse(await payloadOf(await request(withQuery("/insights/report", "week", week))));
+
+export const listRestDays = async () => RestDay.array().parse(await payloadOf(await request("/rest-days")));
+
+export const addRestDay = async (date: string) => RestDay.parse(await payloadOf(await request("/rest-days", "POST", { date })));
+
+export const removeRestDay = async (date: string) => {
+  await payloadOf(await request(`/rest-days/${date}`, "DELETE"));
+};

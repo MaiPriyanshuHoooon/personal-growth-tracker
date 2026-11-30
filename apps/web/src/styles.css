@@ -774,3 +774,26 @@
   @keyframes vt-out { to { opacity: 0; } }
   @keyframes vt-in { from { opacity: 0; transform: translateY(8px); } }
 }
+
+@layer components {
+  .forecast-behind, .streak-risk { color: var(--warn); }
+  .freezes { display: flex; gap: var(--s2); min-height: 24px; color: var(--tint-strong); }
+  .freeze-icon { width: 20px; height: 20px; }
+  .insight { padding: var(--s3) var(--s4); border-radius: var(--r-row); background: var(--fill-1); border-inline-start: 4px solid var(--tint); }
+  .insight[data-severity="warn"] { border-inline-start-color: var(--warn); }
+  .report-facts { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+  .report-actions { display: flex; justify-content: flex-end; }
+  .chart-section { padding-top: var(--s4); }
+  .chart-frame { width: 100%; min-width: 0; }
+  .chart-data summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--tint-strong); }
+  .data-table { width: 100%; border-collapse: collapse; }
+  .data-table th, .data-table td { padding: var(--s2) var(--s3); text-align: start; border-bottom: 1px solid var(--hairline); }
+  .constellation { width: 100%; height: auto; max-height: 280px; background: var(--fill-1); border-radius: var(--r-row); }
+  .constellation .star { fill: var(--label-3); }
+  .constellation .star[data-mastered="true"] { fill: var(--tint-strong); }
+  .twinkle { animation: twinkle 2.4s ease-in-out infinite alternate; will-change: opacity; }
+  @keyframes twinkle {
+    from { opacity: 0.6; }
+    to { opacity: 1; }
+  }
+}

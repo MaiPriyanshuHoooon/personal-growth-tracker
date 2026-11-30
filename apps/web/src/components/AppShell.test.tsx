@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
-import { json, problem, stubFetch } from "../lib/fetch-stub.fixture";
+import { insightsChartsJson, insightsSummaryJson, json, problem, stubFetch, sundayReportJson } from "../lib/fetch-stub.fixture";
 import { storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
 import type { Motion } from "../lib/theme";
 
@@ -155,8 +155,10 @@ describe("AppShell", () => {
     ["Plan", "the roadmap empty state", async (main: ReturnType<typeof within>) => {
       expect(await main.findByRole("button", { name: "Load my 34-week roadmap" })).toBeDefined();
     }],
-    ["Insights", "the activity heatmap", async (main: ReturnType<typeof within>) => {
+    ["Insights", "the insights page with the activity heatmap", async (main: ReturnType<typeof within>) => {
       expect(await main.findByRole("heading", { name: "Activity" })).toBeDefined();
+      expect(await main.findByRole("region", { name: "Forecast" })).toBeDefined();
+      expect(await main.findByRole("region", { name: "Streak" })).toBeDefined();
     }],
     ["Revise", "the revision session", async (main: ReturnType<typeof within>) => {
       expect(await main.findByText("All caught up")).toBeDefined();
@@ -173,7 +175,18 @@ describe("AppShell", () => {
       [`GET /api/revision/due?date=${isoToday()}`]: () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
       "GET /api/gaps": () => json([]),
       "GET /api/interviews": () => json([]),
+      [`GET /api/insights/summary?date=${isoToday()}`]: () => json(insightsSummaryJson()),
+      [`GET /api/insights/charts?date=${isoToday()}`]: () => json(insightsChartsJson()),
+      [`GET /api/insights/report?week=${isoToday()}`]: () => json(sundayReportJson()),
     });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     render(<AppShell />);
     fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: tab }));
     await expectPage(within(screen.getByRole("main")));

@@ -17,6 +17,7 @@ import { createTasksService, DayFullError, istToday } from "./modules/tasks/inde
 import { createPlanningService } from "./modules/planning/index.js";
 import { createGuitarService } from "./modules/guitar/index.js";
 import { createRevisionService } from "./modules/revision/index.js";
+import { createInsightsService } from "./modules/insights/index.js";
 import {
   AgentsCapError,
   AgentsNotConfiguredError,
@@ -75,7 +76,10 @@ const buildServices = (basePath: string, options: AppOptions) => {
   const tracks = createTracksService(db);
   const tasks = createTasksService(db, clock);
   const interview = createInterviewService(db, clock, { agents, limits: options.aiLimits ?? limitsFromEnv(process.env), revision, tasks, tracks });
-  return { auth, clock, tracks, tasks, planning: createPlanningService(db), revision, interview, guitar: createGuitarService(db, clock) };
+  const planning = createPlanningService(db);
+  const guitar = createGuitarService(db, clock);
+  const insights = createInsightsService(db, clock, { tasks, planning, revision, guitar, interview });
+  return { auth, clock, tracks, tasks, planning, revision, interview, guitar, insights };
 };
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
@@ -315,6 +319,23 @@ export const createApp = (options: AppOptions = {}) => {
   );
   api.post("/guitar/sessions", async (c) =>
     c.json(await getServices().guitar.logSession(c.get("userId"), await readJson(c.req.raw)), 201),
+  );
+
+  api.use("/insights/*", requireUser);
+  api.use("/rest-days", requireUser);
+  api.use("/rest-days/*", requireUser);
+
+  api.get("/insights/summary", async (c) => c.json(await getServices().insights.getSummary(c.get("userId"), c.req.query("date"))));
+  api.get("/insights/charts", async (c) => c.json(await getServices().insights.getCharts(c.get("userId"), c.req.query("date"))));
+  api.get("/insights/report", async (c) => c.json(await getServices().insights.getReport(c.get("userId"), c.req.query("week"))));
+
+  api.get("/rest-days", async (c) => c.json(await getServices().insights.listRestDays(c.get("userId"))));
+  api.post("/rest-days", async (c) => {
+    const { rest, created } = await getServices().insights.addRestDay(c.get("userId"), await readJson(c.req.raw));
+    return c.json(rest, created ? 201 : 200);
+  });
+  api.delete("/rest-days/:date", async (c) =>
+    (await getServices().insights.removeRestDay(c.get("userId"), c.req.param("date"))) ? c.body(null, 204) : problem(404, "Not Found"),
   );
 
   api.notFound(() => problem(404, "Not Found"));

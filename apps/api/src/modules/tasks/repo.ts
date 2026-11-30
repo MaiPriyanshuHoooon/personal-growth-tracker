@@ -109,6 +109,19 @@ export const createTasksRepo = (db: Db, clock: Clock) => {
       return Task.parse(row);
     },
 
+    async listTasks(userId: string) {
+      return db
+        .select({
+          plannedDate: tasks.plannedDate,
+          startLocal: tasks.startLocal,
+          minutes: tasks.minutes,
+          status: tasks.status,
+          completedAt: tasks.completedAt,
+        })
+        .from(tasks)
+        .where(eq(tasks.userId, userId));
+    },
+
     async getActivity(userId: string, range: unknown) {
       const { from, to } = ActivityRange.parse(range);
       const rows = await rowsTouching(userId, from, to);

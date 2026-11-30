@@ -130,6 +130,14 @@ export const createGuitarRepo = (db: Db, clock: Clock) => {
       return PracticeSession.parse(row);
     },
 
+    async listTempoLogs(userId: string) {
+      return db
+        .select({ exerciseId: tempoLogs.exerciseId, bpm: tempoLogs.bpm, clean: tempoLogs.clean, loggedOn: tempoLogs.loggedOn })
+        .from(tempoLogs)
+        .where(eq(tempoLogs.userId, userId))
+        .orderBy(asc(tempoLogs.seq));
+    },
+
     async listSessions(userId: string, range: unknown) {
       const { from, to } = SessionRange.parse(range);
       const rows = await db

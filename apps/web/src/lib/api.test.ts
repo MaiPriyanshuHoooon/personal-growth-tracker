@@ -50,6 +50,12 @@ import {
   listMetrics,
   createMetric,
   deleteMetric,
+  getInsightsSummary,
+  getInsightsCharts,
+  getSundayReport,
+  listRestDays,
+  addRestDay,
+  removeRestDay,
 } from "./api";
 import {
   PROPOSAL_ID,
@@ -83,6 +89,10 @@ import {
   tempoLogJson,
   METRIC_ID,
   metricJson,
+  insightJson,
+  insightsChartsJson,
+  insightsSummaryJson,
+  sundayReportJson,
 } from "./fetch-stub.fixture";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
@@ -165,6 +175,15 @@ describe("api client requests", () => {
     ["logSession", () => logSession({ minutes: 25 }), "POST", "/api/guitar/sessions", { minutes: 25 }],
     ["getCoach", () => getCoach("guitar_coach"), "GET", "/api/coach/guitar_coach", undefined],
     ["sendCoachTurn", () => sendCoachTurn("guitar_coach", "I am a beginner"), "POST", "/api/coach/guitar_coach/turn", { message: "I am a beginner" }],
+    ["getInsightsSummary", () => getInsightsSummary(), "GET", "/api/insights/summary", undefined],
+    ["getInsightsSummary with a date", () => getInsightsSummary("2026-11-30"), "GET", "/api/insights/summary?date=2026-11-30", undefined],
+    ["getInsightsCharts", () => getInsightsCharts(), "GET", "/api/insights/charts", undefined],
+    ["getInsightsCharts with a date", () => getInsightsCharts("2026-11-30"), "GET", "/api/insights/charts?date=2026-11-30", undefined],
+    ["getSundayReport", () => getSundayReport(), "GET", "/api/insights/report", undefined],
+    ["getSundayReport with a week", () => getSundayReport("2026-11-29"), "GET", "/api/insights/report?week=2026-11-29", undefined],
+    ["listRestDays", () => listRestDays(), "GET", "/api/rest-days", undefined],
+    ["addRestDay", () => addRestDay("2026-12-05"), "POST", "/api/rest-days", { date: "2026-12-05" }],
+    ["removeRestDay", () => removeRestDay("2026-12-05"), "DELETE", "/api/rest-days/2026-12-05", undefined],
   ] as const)("%s sends %s %s with cookies and JSON", async (_name, call, method, url, body) => {
     const fetchMock = respondWith(json(null));
     await Promise.resolve(call()).catch(() => undefined);
@@ -542,6 +561,54 @@ describe("guitar mapping", () => {
     ["getCoach", () => getCoach("guitar_coach"), json({ messages: [{ role: "system" }], proposals: [] })],
     ["sendCoachTurn", () => sendCoachTurn("guitar_coach", "Hi"), json({ reply: "hi", proposals: [], dropped: 0 })],
   ])("%s rejects a malformed payload", async (_label, call, response) => {
+    respondWith(response);
+    await expect(call()).rejects.toBeDefined();
+  });
+});
+
+describe("insights mapping", () => {
+  it("getInsightsSummary parses forecast, streak, revision and insights", async () => {
+    respondWith(json(insightsSummaryJson({ insights: [insightJson("cards_overdue", { overdue: 14 })] })));
+    const summary = await getInsightsSummary("2026-11-30");
+    expect(summary.forecast).toMatchObject({ finish: "2026-12-10", goal: "2027-07-25", daysAhead: 227 });
+    expect(summary.streak).toMatchObject({ current: 4, longest: 9, freezes: 2, atRisk: false });
+    expect(summary.revision.byTopic.map((t) => t.topic)).toEqual(["Graphs", "Heaps"]);
+    expect(summary.insights).toEqual([{ type: "cards_overdue", severity: "warn", data: { overdue: 14 } }]);
+  });
+
+  it("getInsightsCharts parses every chart", async () => {
+    respondWith(json(insightsChartsJson()));
+    const charts = await getInsightsCharts("2026-11-30");
+    expect(charts.planVsActual).toHaveLength(2);
+    expect(charts.skillRadar.map((s) => s.criterion)).toEqual(["correctness", "problem_solving", "communication", "depth", "hint_handling"]);
+    expect(charts.timePatterns.bestWindow).toEqual({ startHour: 6, endHour: 8 });
+    expect(charts.constellation.filter((s) => s.mastered).map((s) => s.topic)).toEqual(["Graphs"]);
+  });
+
+  it.each([
+    ["getSundayReport", () => getSundayReport("2026-11-29"), json(sundayReportJson()), { week: { start: "2026-11-23", end: "2026-11-29" }, doneMin: 105, bestBpm: 90 }],
+    ["listRestDays", () => listRestDays(), json([{ date: "2026-12-05" }, { date: "2026-12-06" }]), [{ date: "2026-12-05" }, { date: "2026-12-06" }]],
+    ["addRestDay on 201", () => addRestDay("2026-12-05"), json({ date: "2026-12-05" }, 201), { date: "2026-12-05" }],
+    ["addRestDay on 200", () => addRestDay("2026-12-05"), json({ date: "2026-12-05" }), { date: "2026-12-05" }],
+  ])("%s returns the parsed payload", async (_label, call, response, expected) => {
+    respondWith(response);
+    await expect(call()).resolves.toMatchObject(expected);
+  });
+
+  it("removeRestDay resolves on 204", async () => {
+    respondWith(new Response(null, { status: 204 }));
+    await expect(removeRestDay("2026-12-05")).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["getInsightsSummary", () => getInsightsSummary(), json(insightsSummaryJson({ insights: [insightJson("on_fire", {})] }))],
+    ["getInsightsCharts", () => getInsightsCharts(), json({ planVsActual: [] })],
+    ["getSundayReport", () => getSundayReport(), json(sundayReportJson({ doneMin: -5 }))],
+    ["listRestDays", () => listRestDays(), json([{ date: "nope" }])],
+    ["addRestDay", () => addRestDay("2026-12-05"), json({ date: 5 }, 201)],
+    ["getInsightsSummary on 401", () => getInsightsSummary(), problem(401, "Unauthorized")],
+    ["removeRestDay on 404", () => removeRestDay("2026-12-05"), problem(404, "Not Found")],
+  ])("%s rejects", async (_label, call, response) => {
     respondWith(response);
     await expect(call()).rejects.toBeDefined();
   });

@@ -298,3 +298,86 @@ export const coachTurnJson = (replyText: string, proposals: unknown[] = [], drop
   proposals,
   dropped,
 });
+
+export const forecastJson = (overrides: Record<string, unknown> = {}) => ({
+  pace: 60,
+  finish: "2026-12-10",
+  early: "2026-12-08",
+  late: "2026-12-14",
+  goal: "2027-07-25",
+  daysAhead: 227,
+  ...overrides,
+});
+
+export const streakJson = (overrides: Record<string, unknown> = {}) => ({
+  current: 4,
+  longest: 9,
+  freezes: 2,
+  atRisk: false,
+  states: [{ date: "2026-11-29", state: "active" }],
+  ...overrides,
+});
+
+export const revisionHealthJson = (overrides: Record<string, unknown> = {}) => ({
+  due: 2,
+  overdue: 1,
+  recall30d: 0.75,
+  byTopic: [
+    { topic: "Graphs", recall: 0.5, reviews: 6 },
+    { topic: "Heaps", recall: 1, reviews: 3 },
+  ],
+  ...overrides,
+});
+
+export const insightJson = (type: string, data: Record<string, unknown>, severity: "info" | "warn" = "warn") => ({ type, severity, data });
+
+export const insightsSummaryJson = (overrides: Record<string, unknown> = {}) => ({
+  forecast: forecastJson(),
+  streak: streakJson(),
+  revision: revisionHealthJson(),
+  insights: [],
+  ...overrides,
+});
+
+const BUCKET_HOURS = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22];
+
+export const insightsChartsJson = (overrides: Record<string, unknown> = {}) => ({
+  planVsActual: [
+    { weekNo: 1, plannedMin: 600, doneMin: 450 },
+    { weekNo: 2, plannedMin: 540, doneMin: 0 },
+  ],
+  mockTrend: [
+    { date: "2026-11-27", score: 3.4 },
+    { date: "2026-11-30", score: 4.2 },
+  ],
+  skillRadar: [
+    { criterion: "correctness", score: 4 },
+    { criterion: "problem_solving", score: 3 },
+    { criterion: "communication", score: 5 },
+    { criterion: "depth", score: 2 },
+    { criterion: "hint_handling", score: 3.5 },
+  ],
+  timePatterns: {
+    buckets: BUCKET_HOURS.map((startHour) => ({ startHour, minutes: startHour === 6 ? 75 : startHour === 20 ? 20 : 0 })),
+    bestWindow: { startHour: 6, endHour: 8 },
+  },
+  constellation: [
+    { topic: "Graphs", mastered: true, brightness: 1 },
+    { topic: "Heaps", mastered: false, brightness: 0.5 },
+    { topic: "Tries", mastered: false, brightness: 0 },
+  ],
+  ...overrides,
+});
+
+export const sundayReportJson = (overrides: Record<string, unknown> = {}) => ({
+  week: { start: "2026-11-23", end: "2026-11-29" },
+  doneMin: 105,
+  plannedMin: 120,
+  streak: 4,
+  cardsReviewed: 6,
+  recall: 0.83,
+  mocks: 1,
+  bestBpm: 90,
+  insights: [],
+  ...overrides,
+});

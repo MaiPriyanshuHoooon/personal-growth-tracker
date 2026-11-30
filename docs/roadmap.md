@@ -10,7 +10,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 | M2.5 | Scenes: scene engine, Seasons, Cosmos, Aurora, Ocean, signature animations | 🟨 (title collapse, scroll pause left) |
 | M3 | Revision + interview practice + Interviewer agent | 🟨 (agents service only) |
 | M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | ✅ (agents hosting pending) |
-| M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ⬜ |
+| M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ✅ |
 | M6 | Chatbot + remaining agents + career board + usage dashboard | ⬜ |
 | M7 | Hardening: offline sync, reminders, backups, security, performance | ⬜ |
 
@@ -65,11 +65,11 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - Acceptance: tuner within ±5 cents; approving the proposal creates tasks
 
 ## M5 — Insights
-- ⬜ Forecast vs 25 Jul 2027, plan vs actual
-- ⬜ Streaks with rest days and freezes
-- ⬜ Constellation view (mastered topics as stars)
-- ⬜ DSA grid, skill radar, revision health, mock trend, guitar charts, time patterns
-- ⬜ Rule-based auto-insights; Sunday weekly report
+- ✅ Forecast vs 25 Jul 2027 (EWMA pace, p25/p75 band), plan vs actual
+- ✅ Streaks with rest days and freezes (`/rest-days`)
+- ✅ Constellation view (mastered topics as stars)
+- ✅ Skill radar, revision health, mock trend, time patterns, plan vs actual (Recharts, lazy chunk, Show data tables); ⬜ DSA grid, guitar BPM chart
+- ✅ Rule-based auto-insights; Sunday weekly report (`/insights/*`)
 - Acceptance: each chart answers its question and drills down
 
 ## M6 — Chat and agents

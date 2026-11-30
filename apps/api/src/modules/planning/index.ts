@@ -125,6 +125,23 @@ export const createPlanningService = (db: Db) => {
   return {
     getPlan,
 
+    async listWeekTasks(userId: string) {
+      const plan = await findPlan(userId);
+      if (!plan) return [];
+      const weeks = await db
+        .select({ id: planWeeks.id, weekNo: planWeeks.weekNo })
+        .from(planWeeks)
+        .where(and(eq(planWeeks.userId, userId), eq(planWeeks.planId, plan.id)));
+      const weekTasks = await db
+        .select({ planWeekId: tasks.planWeekId, minutes: tasks.minutes, status: tasks.status })
+        .from(tasks)
+        .where(and(eq(tasks.userId, userId), inArray(tasks.planWeekId, weeks.map((week) => week.id))));
+      return weeks.map((week) => ({
+        weekNo: week.weekNo,
+        tasks: weekTasks.filter((task) => task.planWeekId === week.id),
+      }));
+    },
+
     async calendarIcs(userId: string, today: string, now: Date) {
       const rows = await db
         .select({ id: tasks.id, title: tasks.title, plannedDate: tasks.plannedDate, startLocal: tasks.startLocal, minutes: tasks.minutes })
@@ -199,4 +216,4 @@ export const createPlanningService = (db: Db) => {
   };
 };
 
-export { addDays } from "./domain/dates.js";
+export { addDays, weekdayOf } from "./domain/dates.js";

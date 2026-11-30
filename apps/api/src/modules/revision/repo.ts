@@ -75,6 +75,13 @@ export const createRevisionRepo = (db: Db, clock: Clock) => {
       return rows.map(toCard);
     },
 
+    async listReviewLogs(userId: string) {
+      return db
+        .select({ cardId: reviewLogs.cardId, grade: reviewLogs.grade, reviewedOn: reviewLogs.reviewedOn })
+        .from(reviewLogs)
+        .where(eq(reviewLogs.userId, userId));
+    },
+
     async createCards(userId: string, inputs: Omit<CardCreate, "source">[], source: CardCreate["source"]) {
       const parsed = CardCreate.array().parse(inputs.map((input) => ({ ...input, source })));
       const rows = await db
