@@ -18,6 +18,7 @@ import { useTheme } from "../lib/useTheme";
 import { SceneLayer } from "../scenes/SceneLayer";
 import { sceneMode } from "../scenes/gating";
 
+const TopicsPath = lazy(() => import("./TopicsPath").then((m) => ({ default: m.TopicsPath })));
 const PlanPage = lazy(() => import("./PlanPage").then((m) => ({ default: m.PlanPage })));
 const TracksPage = lazy(() => import("./TracksPage").then((m) => ({ default: m.TracksPage })));
 const PasskeysCard = lazy(() => import("./PasskeysCard").then((m) => ({ default: m.PasskeysCard })));
@@ -157,7 +158,7 @@ const LearnDestination = ({ active, path, today, date, onSection }: { active: bo
       </Kept>
       <Kept active={section === "topics"} className="stack">
         <Lazy>
-          <PlanPage today={today} />
+          <TopicsPath today={today} />
         </Lazy>
       </Kept>
     </Kept>

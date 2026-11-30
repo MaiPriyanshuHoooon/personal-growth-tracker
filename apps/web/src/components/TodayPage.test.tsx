@@ -89,13 +89,16 @@ describe("TodayPage: loading", () => {
   });
 
   it.each([
-    ["nothing done", [RECALL, LESSON, NOTES], "Study 0 of 100 min", "Tasks 0 of 3 done"],
-    ["one done", [RECALL, LESSON, DONE_NOTES], "Study 15 of 100 min", "Tasks 1 of 3 done"],
-    ["single task", [LESSON], "Study 0 of 75 min", "Tasks 0 of 1 done"],
-  ])("rings show totals from the response: %s", async (_label, tasks, study, count) => {
+    ["nothing done", [RECALL, LESSON, NOTES], "Study 0 of 100 min", "Tasks 0 of 3 done", 0],
+    ["one done", [RECALL, LESSON, DONE_NOTES], "Study 15 of 100 min", "Tasks 1 of 3 done", 2],
+    ["single task", [LESSON], "Study 0 of 75 min", "Tasks 0 of 1 done", 0],
+  ])("rings show totals from the response and draw no arc at zero: %s", async (_label, tasks, study, count, arcs) => {
     await renderDay(tasks);
     expect(progress()).toContain(study);
     expect(progress()).toContain(count);
+    const rings = screen.getByRole("img", { name: /study/i });
+    expect(rings.querySelectorAll("circle.ring-track")).toHaveLength(2);
+    expect(rings.querySelectorAll("circle:not(.ring-track)")).toHaveLength(arcs);
   });
 
   it("shows a done task as checked", async () => {
@@ -526,5 +529,127 @@ describe("TodayPage: due for revision", () => {
     await renderDay([RECALL], { [`GET ${DUE_URL}`]: () => json(dueJson([cardJson("Heaps", TODAY)])) });
     await revisionCard().findByText("Heaps", { exact: false });
     ["Binary search", "Normalization", "TCP handshake"].forEach((topic) => expect(screen.queryByText(topic, { exact: false })).toBeNull());
+  });
+});
+
+const COURSE = taskJson({ id: "77777777-7777-4777-8777-777777777777", title: "AI course", minutes: 75, detail: "RAG foundations", position: 1 });
+const MOCK = taskJson({ id: "88888888-8888-4888-8888-888888888888", title: "Mock interview", minutes: 45, plannedDate: "2026-12-01", detail: "Graphs and heaps" });
+const dayUrl = (date: string) => `/api/tasks?from=${date}&to=${date}`;
+const rangeJson = (date: string, tasks: TaskJson[]) => ({ days: [{ date, tasks }] });
+const weekStrip = () => within(screen.getByRole("list", { name: "Week" }));
+const dayButton = (name: string) => weekStrip().getByRole("button", { name });
+const nextUp = () => within(screen.getByRole("region", { name: "Next up" }));
+const row = (title: string) => within(box(title).closest("li") as HTMLElement);
+
+const WEEK_LABELS = [
+  ["Monday 30 November", "Mon", "30"],
+  ["Tuesday 1 December", "Tue", "1"],
+  ["Wednesday 2 December", "Wed", "2"],
+  ["Thursday 3 December", "Thu", "3"],
+  ["Friday 4 December", "Fri", "4"],
+  ["Saturday 5 December", "Sat", "5"],
+  ["Sunday 6 December", "Sun", "6"],
+];
+
+const renderOn = async (today: string, tasks: TaskJson[], routes: Parameters<typeof stubFetch>[0] = {}) => {
+  const fetchMock = stubFetch({
+    "GET /api/today": () => json(todayJson(tasks, today)),
+    "GET /api/tracks": () => json([trackJson()]),
+    [`GET /api/activity?from=${addDays(today, -59)}&to=${today}`]: () => json([]),
+    [`GET /api/revision/due?date=${today}`]: () => json({ date: today, due: [], cumulative: [], upcoming: [] }),
+    ...routes,
+  });
+  render(<TodayPage today={today} />);
+  await screen.findByRole("checkbox", { name: tasks[0]!.title });
+  return fetchMock;
+};
+
+describe("TodayPage: week strip", () => {
+  it.each([
+    ["a Monday", "2026-11-30", 0],
+    ["a Wednesday", "2026-12-02", 2],
+    ["a Sunday", "2026-12-06", 6],
+  ])("on %s lists Monday to Sunday of that week with today current and selected", async (_label, today, index) => {
+    await renderOn(today, [{ ...RECALL, plannedDate: today }]);
+    const buttons = weekStrip().getAllByRole("button");
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(WEEK_LABELS.map(([full]) => full));
+    buttons.forEach((b, i) => {
+      const [, weekday, date] = WEEK_LABELS[i]!;
+      expect(b.textContent).toMatch(new RegExp(`${weekday}\\s*${date}\\b`));
+      expect(b.getAttribute("aria-current")).toBe(i === index ? "date" : null);
+      expect(b.getAttribute("aria-pressed")).toBe(String(i === index));
+    });
+  });
+
+  it("tapping another day loads it with one /tasks call, shows its tasks read-only, and Back to today returns", async () => {
+    const fetchMock = await renderDay([RECALL, LESSON], { [`GET ${dayUrl("2026-12-01")}`]: () => json(rangeJson("2026-12-01", [MOCK])) });
+    expect(screen.queryByRole("button", { name: "Back to today" })).toBeNull();
+    fireEvent.click(dayButton("Tuesday 1 December"));
+    expect(await screen.findByText("Mock interview")).toBeDefined();
+    expect(screen.getByText("Graphs and heaps")).toBeDefined();
+    expect(screen.getByText("Tue 1 Dec")).toBeDefined();
+    expect(callsTo(fetchMock, "GET", dayUrl("2026-12-01"))).toHaveLength(1);
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(dayButton("Tuesday 1 December").getAttribute("aria-pressed")).toBe("true");
+    expect(dayButton("Monday 30 November").getAttribute("aria-pressed")).toBe("false");
+    expect(dayButton("Monday 30 November").getAttribute("aria-current")).toBe("date");
+    fireEvent.click(screen.getByRole("button", { name: "Back to today" }));
+    expect(await screen.findByRole("checkbox", { name: RECALL.title })).toBeDefined();
+    expect(screen.queryByText("Mock interview")).toBeNull();
+    expect(dayButton("Monday 30 November").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Back to today" })).toBeNull();
+  });
+
+  it("arrow keys move focus between days", async () => {
+    await renderDay([RECALL], { [`GET ${dayUrl("2026-12-01")}`]: () => json(rangeJson("2026-12-01", [MOCK])) });
+    dayButton("Monday 30 November").focus();
+    fireEvent.keyDown(dayButton("Monday 30 November"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(dayButton("Tuesday 1 December"));
+    fireEvent.keyDown(dayButton("Tuesday 1 December"), { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(dayButton("Monday 30 November"));
+  });
+});
+
+describe("TodayPage: next up", () => {
+  it.each([
+    ["the first task when none are done", [RECALL, LESSON], "Active recall", "10 min"],
+    ["the first open task after done ones", [DONE_NOTES, COURSE, RECALL], "AI course", "75 min"],
+  ])("shows %s", async (_label, tasks, title, minutes) => {
+    await renderDay(tasks);
+    expect(nextUp().getByText(title)).toBeDefined();
+    expect(nextUp().getByText(minutes)).toBeDefined();
+    expect(nextUp().getByRole("button", { name: "Done" })).toBeDefined();
+  });
+
+  it("shows the task's detail and resource", async () => {
+    await renderDay([DONE_NOTES, COURSE, RECALL]);
+    expect(nextUp().getByText("RAG foundations")).toBeDefined();
+    expect(nextUp().getByText("Padho with Pratyush · AI Engineer")).toBeDefined();
+  });
+
+  it("Done completes the task like the tick and moves on to the next open one", async () => {
+    const fetchMock = await renderDay([COURSE, RECALL], { [`POST ${completeUrl(COURSE.id)}`]: () => json(doneJson(COURSE)) });
+    fireEvent.click(nextUp().getByRole("button", { name: "Done" }));
+    expect(checked(COURSE.title)).toBe("true");
+    await waitFor(() => expect(callsTo(fetchMock, "POST", completeUrl(COURSE.id))).toHaveLength(1));
+    expect(nextUp().getByText("Active recall")).toBeDefined();
+    expect(nextUp().queryByText("AI course")).toBeNull();
+  });
+
+  it("when every task is done says so without a Done button", async () => {
+    await renderDay([DONE_NOTES]);
+    expect(nextUp().getByText("Nothing left for today")).toBeDefined();
+    expect(nextUp().queryByRole("button", { name: "Done" })).toBeNull();
+  });
+});
+
+describe("TodayPage: timeline rows", () => {
+  it("each row shows its detail and resource when present and done rows stay dimmed", async () => {
+    await renderDay([COURSE, LESSON, DONE_NOTES]);
+    expect(row(COURSE.title).getByText("RAG foundations")).toBeDefined();
+    expect(row(COURSE.title).getByText("Padho with Pratyush · AI Engineer")).toBeDefined();
+    expect(row(LESSON.title).queryByText("Padho with Pratyush · AI Engineer")).toBeNull();
+    expect((box(NOTES.title).closest("li") as HTMLElement).querySelector(".is-done")).not.toBeNull();
+    expect((box(COURSE.title).closest("li") as HTMLElement).querySelector(".is-done")).toBeNull();
   });
 });

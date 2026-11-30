@@ -133,6 +133,15 @@ describe("PlanPage: week view", () => {
     WEEKDAYS.forEach((weekday, i) => expect(timeIn(weekView().getByRole("region", { name: weekday }))).toBe(addDays(MON, i)));
   });
 
+  it.each([
+    ["Monday", "Mon 30 Nov"],
+    ["Tuesday", "Tue 1 Dec"],
+    ["Sunday", "Sun 6 Dec"],
+  ])("labels the %s column %s", async (weekday, label) => {
+    await renderPlan();
+    expect(weekView().getByRole("region", { name: weekday }).querySelector("time")?.textContent).toBe(label);
+  });
+
   it("loads the selected week with one /tasks call and puts tasks in their day column", async () => {
     const fetchMock = await renderPlan();
     expect(await column("Monday").findByText("Active recall")).toBeDefined();
@@ -180,14 +189,54 @@ describe("PlanPage: week view", () => {
 });
 
 describe("PlanPage: moving tasks", () => {
-  it("each task has a Move menu listing the other days of the week", async () => {
+  it("each task has a Move menu with Tomorrow, Next week, Pick a day and the other days of the week", async () => {
     await renderPlan();
     await column("Monday").findByText("Active recall");
     const button = screen.getByRole("button", { name: "Move Active recall" });
     expect(button.getAttribute("aria-haspopup")).toBe("menu");
     fireEvent.click(button);
     const menu = within(screen.getByRole("menu"));
-    expect(menu.getAllByRole("menuitem").map((m) => m.textContent?.trim())).toEqual(WEEKDAYS.slice(1).map((d) => `Move to ${d}`));
+    const names = menu.getAllByRole("menuitem").map((m) => m.textContent?.trim());
+    expect([...names].sort()).toEqual(["Tomorrow", "Next week", "Pick a day…", ...WEEKDAYS.slice(1).map((d) => `Move to ${d}`)].sort());
+  });
+
+  it.each([
+    ["Move to Wednesday", "2026-12-02", "Wednesday", "Moved to Wed 2 Dec"],
+    ["Tomorrow", "2026-12-01", "Tuesday", "Moved to Tue 1 Dec"],
+    ["Next week", "2026-12-07", null, "Moved to Mon 7 Dec"],
+  ])("%s moves the task to %s and shows a polite toast whose Undo moves it back", async (item, date, weekday, message) => {
+    const fetchMock = await renderPlan({ routes: { [`PATCH ${moveUrl(RECALL.id)}`]: (body) => json({ ...RECALL, ...(body as object) }) } });
+    await column("Monday").findByText("Active recall");
+    openMenu("Active recall");
+    fireEvent.click(screen.getByRole("menuitem", { name: item }));
+    if (weekday) expect(column(weekday).getByText("Active recall")).toBeDefined();
+    expect(column("Monday").queryByText("Active recall")).toBeNull();
+    const toast = await screen.findByText(message);
+    const region = toast.closest('[aria-live="polite"], [role="status"]') as HTMLElement | null;
+    expect(region).not.toBeNull();
+    expect(callsTo(fetchMock, "PATCH", moveUrl(RECALL.id))[0]!.body).toEqual({ plannedDate: date });
+    fireEvent.click(within(region!).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(callsTo(fetchMock, "PATCH", moveUrl(RECALL.id))).toHaveLength(2));
+    expect(callsTo(fetchMock, "PATCH", moveUrl(RECALL.id))[1]!.body).toEqual({ plannedDate: MON });
+    await waitFor(() => expect(column("Monday").getByText("Active recall")).toBeDefined());
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  });
+
+  it("Pick a day reveals a date input bounded to the plan and choosing a date moves the task", async () => {
+    const fetchMock = await renderPlan({ routes: { [`PATCH ${moveUrl(RECALL.id)}`]: (body) => json({ ...RECALL, ...(body as object) }) } });
+    await column("Monday").findByText("Active recall");
+    expect(screen.queryByLabelText("Pick a day")).toBeNull();
+    openMenu("Active recall");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pick a day…" }));
+    const input = screen.getByLabelText("Pick a day") as HTMLInputElement;
+    expect(input.type).toBe("date");
+    expect(input.min).toBe(MON);
+    expect(input.max).toBe("2027-07-25");
+    fireEvent.change(input, { target: { value: "2026-12-15" } });
+    await waitFor(() => expect(callsTo(fetchMock, "PATCH", moveUrl(RECALL.id))).toHaveLength(1));
+    expect(callsTo(fetchMock, "PATCH", moveUrl(RECALL.id))[0]!.body).toEqual({ plannedDate: "2026-12-15" });
+    expect(column("Monday").queryByText("Active recall")).toBeNull();
+    expect(await screen.findByText("Moved to Tue 15 Dec")).toBeDefined();
   });
 
   it("Escape closes the menu and returns focus to the Move button", async () => {
@@ -311,6 +360,7 @@ describe("PlanPage: roadmap weeks", () => {
     await renderPlan();
     expect(roadmapWeeks()).toHaveLength(34);
     expect(datetimesIn(roadmapWeek(3))).toContain("2026-12-14");
+    expect(roadmapWeek(3).querySelector('time[datetime="2026-12-14"]')?.textContent).toBe("Mon 14 Dec");
     expect(within(roadmapWeek(3)).getByText("Topics for week 3", { exact: false })).toBeDefined();
   });
 

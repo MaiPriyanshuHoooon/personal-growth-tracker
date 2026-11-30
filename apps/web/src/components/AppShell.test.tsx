@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
-import { callsTo, insightsChartsJson, insightsSummaryJson, json, problem, stubFetch, sundayReportJson, todayJson } from "../lib/fetch-stub.fixture";
+import { callsTo, insightsChartsJson, insightsSummaryJson, json, planJson, problem, stubFetch, sundayReportJson, todayJson } from "../lib/fetch-stub.fixture";
 import { storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
 import type { Motion } from "../lib/theme";
 
@@ -168,17 +168,19 @@ describe("AppShell: destinations", () => {
   });
 
   it.each([
-    ["Review", "/learn/review", async () => {
+    ["Review", "/learn/review", {}, async () => {
       expect(await main().findByText("All caught up")).toBeDefined();
       expect(main().getByRole("form", { name: "Add card" })).toBeDefined();
     }],
-    ["Practice", "/learn/practice", async () => {
+    ["Practice", "/learn/practice", {}, async () => {
       expect(await main().findByRole("form", { name: "Start mock" })).toBeDefined();
     }],
-    ["Topics", "/learn/topics", async () => {
-      expect(await main().findByRole("region", { name: "Roadmap" })).toBeDefined();
+    ["Topics", "/learn/topics", { "GET /api/plan": () => json(planJson()) }, async () => {
+      expect(await main().findByRole("list", { name: "Topics path" })).toBeDefined();
+      expect(main().queryByRole("region", { name: "Week view" })).toBeNull();
     }],
-  ])("Learn section %s pushes %s and shows its content", async (name, path, expectContent) => {
+  ])("Learn section %s pushes %s and shows its content", async (name, path, extraRoutes, expectContent) => {
+    fetchMock = stubFetch({ ...routes(), ...extraRoutes });
     renderAt(name === "Review" ? "/learn/practice" : "/learn");
     const push = vi.spyOn(window.history, "pushState");
     fireEvent.click(option(segmented("Learn section"), name));

@@ -1,19 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { TaskCreate, type ActivityDay, type Card, type Task, type TodayResponse, type Track } from "@pgt/contracts";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { TaskCreate, resourceForTask, type ActivityDay, type Card, type Task, type TodayResponse, type Track } from "@pgt/contracts";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "./Button";
 import { CountUp } from "./CountUp";
 import { GlassCard } from "./GlassCard";
 import { TextField } from "./TextField";
+import { UndoToast } from "./UndoToast";
 import { Celebration, TickBurst } from "../delight/Celebrations";
 import { StreakFlame } from "../delight/StreakFlame";
 import { currentStreak } from "../delight/streak";
-import { completeTask, createTask, getActivity, getDue, getToday, listTracks, uncompleteTask } from "../lib/api";
-import { addDays, diffDays } from "../lib/dates";
+import { completeTask, createTask, getActivity, getDue, getTasks, getToday, listTracks, uncompleteTask } from "../lib/api";
+import { addDays, dayLabel, diffDays, mondayIndex } from "../lib/dates";
 import { useMotionAllowed } from "../lib/useMotionAllowed";
 import { useTheme } from "../lib/useTheme";
-import { pop, ring, settle } from "../lib/motion";
+import { pop, ring } from "../lib/motion";
 
 type Totals = TodayResponse["totals"];
 
@@ -55,16 +56,18 @@ const HeroCard = ({ totals, streak, animated }: { totals: Totals; streak: number
             {rings.map((r) => (
               <g key={r.key}>
                 <circle cx="70" cy="70" r={r.radius} className="ring-track" />
-                <motion.circle
-                  cx="70"
-                  cy="70"
-                  r={r.radius}
-                  stroke="url(#ring-gradient)"
-                  strokeOpacity={r.opacity}
-                  initial={reduced ? false : { pathLength: 0, opacity: 0 }}
-                  animate={{ pathLength: fraction(r.value, r.goal), opacity: 1 }}
-                  transition={ring}
-                />
+                {r.value > 0 && (
+                  <motion.circle
+                    cx="70"
+                    cy="70"
+                    r={r.radius}
+                    stroke="url(#ring-gradient)"
+                    strokeOpacity={r.opacity}
+                    initial={reduced ? false : { pathLength: 0, opacity: 0 }}
+                    animate={{ pathLength: fraction(r.value, r.goal), opacity: 1 }}
+                    transition={ring}
+                  />
+                )}
               </g>
             ))}
           </g>
@@ -85,6 +88,104 @@ const HeroCard = ({ totals, streak, animated }: { totals: Totals; streak: number
     </GlassCard>
   );
 };
+
+const ResourceLine = ({ title }: { title: string }) => {
+  const resource = resourceForTask(title);
+  return resource && <span className="t-footnote c-3">{resource.name}</span>;
+};
+
+const weekOfDays = (today: string) => Array.from({ length: 7 }, (_, index) => addDays(today, index - mondayIndex(today)));
+
+const WeekStrip = ({ today, selected, onSelect }: { today: string; selected: string; onSelect: (date: string) => void }) => {
+  const days = weekOfDays(today);
+  const focusSibling = (event: KeyboardEvent<HTMLButtonElement>, offset: number) => {
+    const buttons = [...(event.currentTarget.closest("ul")?.querySelectorAll("button") ?? [])];
+    buttons[buttons.indexOf(event.currentTarget) + offset]?.focus();
+  };
+  return (
+    <ul aria-label="Week" className="week-strip">
+      {days.map((date) => {
+        const [weekday = ""] = dayLabel(date).split(" ");
+        return (
+          <li key={date}>
+            <button
+              type="button"
+              aria-label={new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`)).replace(",", "")}
+              aria-current={date === today ? "date" : undefined}
+              aria-pressed={date === selected}
+              className="week-pill"
+              onClick={() => onSelect(date)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight") focusSibling(event, 1);
+                if (event.key === "ArrowLeft") focusSibling(event, -1);
+              }}
+            >
+              <span className="t-footnote">{weekday}</span>
+              <span className="t-headline num">{Number(date.slice(8))}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
+
+const OtherDay = ({ date, onBack }: { date: string; onBack: () => void }) => {
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    setTasks(null);
+    getTasks(date, date).then(
+      (range) => live && setTasks(range.days[0]?.tasks ?? []),
+      () => live && setTasks([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [date]);
+  return (
+    <GlassCard className="stack-lg" label="Day view">
+      <div className="card-head">
+        <h2 className="t-headline">
+          <time dateTime={date}>{dayLabel(date)}</time>
+        </h2>
+        <Button onClick={onBack}>Back to today</Button>
+      </div>
+      {tasks?.length === 0 && <p className="t-subhead c-2">Nothing planned</p>}
+      <ul className="rows" aria-busy={tasks === null}>
+        {(tasks ?? []).map((task) => (
+          <li key={task.id} className="row">
+            <span className="row-text">
+              <span className={`t-callout row-title${task.status === "done" ? " is-done" : ""}`}>{task.title}</span>
+              {task.detail && <span className="t-footnote c-3">{task.detail}</span>}
+              <ResourceLine title={task.title} />
+            </span>
+            <span className="t-subhead c-3 num">{task.minutes} min</span>
+          </li>
+        ))}
+      </ul>
+    </GlassCard>
+  );
+};
+
+const NextUp = ({ task, onDone }: { task: Task | undefined; onDone: (task: Task) => void }) => (
+  <GlassCard className="next-up" label="Next up">
+    <h2 className="t-footnote c-2">Next up</h2>
+    {task ? (
+      <div className="card-head">
+        <div className="row-text">
+          <span className="t-title3">{task.title}</span>
+          {task.detail && <span className="t-subhead c-2">{task.detail}</span>}
+          <ResourceLine title={task.title} />
+          <span className="t-subhead c-3 num">{task.minutes} min</span>
+        </div>
+        <Button onClick={() => onDone(task)}>Done</Button>
+      </div>
+    ) : (
+      <p className="t-subhead c-2">Nothing left for today</p>
+    )}
+  </GlassCard>
+);
 
 const QuickAdd = ({ date, tracks, onCreated, onFailed }: { date: string; tracks: Track[]; onCreated: (task: Task) => void; onFailed: () => void }) => {
   const [title, setTitle] = useState("");
@@ -168,7 +269,12 @@ const BlocksCard = ({ day, tracks, burst, cosmos, onToggle, onCreated, onFailed 
                     <Check strokeWidth={3} />
                   </motion.span>
                 </span>
-                <span className={`t-callout row-title${checked ? " is-done" : ""}`}>{task.title}</span>
+                <span aria-hidden="true" className="track-capsule" style={{ background: `var(--swatch-${tracks.find((track) => track.id === task.trackId)?.color ?? "azure"})` }} />
+                <span className="row-text">
+                  <span className={`t-callout row-title${checked ? " is-done" : ""}`}>{task.title}</span>
+                  {task.detail && <span className="t-footnote c-3">{task.detail}</span>}
+                  <ResourceLine title={task.title} />
+                </span>
                 <span className="t-subhead c-3 num">{task.minutes} min</span>
               </button>
               {burst?.taskId === task.id && <TickBurst seed={burst.seed} cosmos={cosmos} />}
@@ -179,25 +285,6 @@ const BlocksCard = ({ day, tracks, burst, cosmos, onToggle, onCreated, onFailed 
     )}
   </GlassCard>
 );
-
-const UndoToast = ({ visible, onUndo }: { visible: boolean; onUndo: () => void }) => {
-  const reduced = useReducedMotion();
-  return (
-    <div aria-live="polite" className="toast-region">
-      {visible && (
-        <motion.div
-          className="toast"
-          initial={reduced ? { opacity: 0 } : { opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={settle}
-        >
-          <span className="t-subhead">Marked done</span>
-          <Button onClick={onUndo}>Undo</Button>
-        </motion.div>
-      )}
-    </div>
-  );
-};
 
 const RevisionCard = ({ cards, today }: { cards: Card[]; today: string }) => (
   <GlassCard className="stack-lg" label="Due for revision">
@@ -229,6 +316,7 @@ export const TodayPage = ({ today }: { today: string }) => {
   const [toastTaskId, setToastTaskId] = useState<string | null>(null);
   const [activity, setActivity] = useState<ActivityDay[] | null>(null);
   const [burst, setBurst] = useState<{ taskId: string; seed: number } | null>(null);
+  const [selected, setSelected] = useState(today);
   const [celebration, setCelebration] = useState<number | null>(null);
   const [announced, setAnnounced] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -336,18 +424,21 @@ export const TodayPage = ({ today }: { today: string }) => {
           {error}
         </p>
       )}
-      {day && (
+      <WeekStrip today={today} selected={selected} onSelect={setSelected} />
+      {selected !== today && <OtherDay date={selected} onBack={() => setSelected(today)} />}
+      {day && selected === today && (
         <>
+          <NextUp task={day.tasks.find((task) => task.status !== "done")} onDone={(task) => void toggle(task)} />
           <HeroCard totals={day.totals} streak={activity ? streak : 0} animated={motionAllowed()} />
           <BlocksCard day={day} tracks={tracks} burst={burst} cosmos={cosmos} onToggle={(task) => void toggle(task)} onCreated={created} onFailed={() => setError("Couldn't add that task. Try again.")} />
         </>
       )}
-      <RevisionCard cards={dueCards} today={today} />
+      {selected === today && <RevisionCard cards={dueCards} today={today} />}
       <div aria-live="polite" className="all-done-region">
         {allDone && <p className="t-subhead c-2">All done for today</p>}
       </div>
       {celebration !== null && <Celebration seed={celebration} cosmos={cosmos} />}
-      <UndoToast visible={toastTaskId !== null} onUndo={() => void undo()} />
+      <UndoToast message={toastTaskId !== null ? "Marked done" : null} onUndo={() => void undo()} />
     </>
   );
 };

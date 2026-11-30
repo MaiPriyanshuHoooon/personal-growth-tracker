@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { resourceForTask, resourcesForPhase, type PlanResponse, type Resource, type Task } from "@pgt/contracts";
+import { resourceForTask, resourcesForPhase, type PlanResponse, type Task } from "@pgt/contracts";
 import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
+import { UndoToast } from "./UndoToast";
+import { ResourceName, topicChips } from "./planParts";
 import { ApiError, getPlan, getTasks, moveTask, reschedule, seedPlan } from "../lib/api";
-import { WEEKDAYS, addDays, diffDays } from "../lib/dates";
+import { WEEKDAYS, addDays, dayLabel, diffDays } from "../lib/dates";
 import { snappy } from "../lib/motion";
 
 type Days = Record<string, Task[]>;
@@ -25,8 +27,14 @@ const withTaskOn = (days: Days, task: Task, date: string): Days => ({
   [date]: [...(withoutTask(days, task.id)[date] ?? []), { ...task, plannedDate: date }],
 });
 
-const MoveMenu = ({ task, weekStart, onMove }: { task: Task; weekStart: string; onMove: (date: string) => void }) => {
+const quickTargets = (task: Task, today: string): [string, string][] => [
+  ["Tomorrow", addDays(today, 1)],
+  ["Next week", addDays(task.plannedDate, 7)],
+];
+
+const MoveMenu = ({ task, weekStart, today, bounds, onMove }: { task: Task; weekStart: string; today: string; bounds: { min: string; max: string }; onMove: (date: string) => void }) => {
   const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLUListElement>(null);
   const reduced = useReducedMotion();
@@ -37,6 +45,7 @@ const MoveMenu = ({ task, weekStart, onMove }: { task: Task; weekStart: string; 
 
   const close = () => {
     setOpen(false);
+    setPicking(false);
     trigger.current?.focus();
   };
 
@@ -47,7 +56,7 @@ const MoveMenu = ({ task, weekStart, onMove }: { task: Task; weekStart: string; 
   };
 
   return (
-    <div className="move" onBlur={(event) => open && !event.currentTarget.contains(event.relatedTarget) && setOpen(false)}>
+    <div className="move" onBlur={(event) => open && !event.currentTarget.contains(event.relatedTarget) && close()}>
       <button
         ref={trigger}
         type="button"
@@ -75,6 +84,33 @@ const MoveMenu = ({ task, weekStart, onMove }: { task: Task; weekStart: string; 
             step(event.key === "ArrowDown" ? 1 : -1);
           }}
         >
+          {quickTargets(task, today).map(([label, date]) => (
+            <li key={label} role="none">
+              <button type="button" role="menuitem" className="menu-item" onClick={() => (close(), onMove(date))}>
+                {label}
+              </button>
+            </li>
+          ))}
+          <li role="none">
+            <button type="button" role="menuitem" className="menu-item" onClick={() => setPicking(true)}>
+              Pick a day…
+            </button>
+          </li>
+          {picking && (
+            <li role="none">
+              <label className="t-footnote c-2">
+                Pick a day
+                <input
+                  type="date"
+                  className="field-control"
+                  min={bounds.min}
+                  max={bounds.max}
+                  defaultValue={task.plannedDate}
+                  onChange={(event) => event.target.value && (close(), onMove(event.target.value))}
+                />
+              </label>
+            </li>
+          )}
           {WEEKDAYS.map((weekday, index) => {
             const date = addDays(weekStart, index);
             return date === task.plannedDate ? null : (
@@ -84,7 +120,7 @@ const MoveMenu = ({ task, weekStart, onMove }: { task: Task; weekStart: string; 
                   role="menuitem"
                   className="menu-item"
                   onClick={() => {
-                    setOpen(false);
+                    close();
                     onMove(date);
                   }}
                 >
@@ -99,7 +135,7 @@ const MoveMenu = ({ task, weekStart, onMove }: { task: Task; weekStart: string; 
   );
 };
 
-const DayColumn = ({ date, weekday, tasks, weekStart, onMove }: { date: string; weekday: string; tasks: Task[]; weekStart: string; onMove: (id: string, date: string) => void }) => {
+const DayColumn = ({ date, weekday, tasks, weekStart, today, bounds, onMove }: { date: string; weekday: string; tasks: Task[]; weekStart: string; today: string; bounds: { min: string; max: string }; onMove: (id: string, date: string) => void }) => {
   const [over, setOver] = useState(false);
 
   const drop = (event: DragEvent) => {
@@ -119,8 +155,7 @@ const DayColumn = ({ date, weekday, tasks, weekStart, onMove }: { date: string; 
       onDrop={drop}
     >
       <h4 className="t-footnote c-2 day-head">
-        <span aria-hidden="true">{weekday.slice(0, 3)} </span>
-        <time dateTime={date}>{date.slice(5)}</time>
+        <time dateTime={date}>{dayLabel(date)}</time>
       </h4>
       <ul className="day-list">
         {tasks.map((task) => (
@@ -129,7 +164,7 @@ const DayColumn = ({ date, weekday, tasks, weekStart, onMove }: { date: string; 
             <span className="t-footnote c-3 num">{task.minutes} min</span>
             {task.detail && <span className="t-footnote c-3 plan-task-detail">{task.detail}</span>}
             <ResourceLabel title={task.title} />
-            <MoveMenu task={task} weekStart={weekStart} onMove={(target) => onMove(task.id, target)} />
+            <MoveMenu task={task} weekStart={weekStart} today={today} bounds={bounds} onMove={(target) => onMove(task.id, target)} />
           </li>
         ))}
       </ul>
@@ -137,21 +172,10 @@ const DayColumn = ({ date, weekday, tasks, weekStart, onMove }: { date: string; 
   );
 };
 
-const ResourceName = ({ resource }: { resource: Resource }) =>
-  resource.url ? (
-    <a href={resource.url} target="_blank" rel="noreferrer" className="resource-link">
-      {resource.name}
-    </a>
-  ) : (
-    <span>{resource.name}</span>
-  );
-
 const ResourceLabel = ({ title }: { title: string }) => {
   const resource = resourceForTask(title);
   return resource && <span className="t-footnote c-3 plan-task-resource"><ResourceName resource={resource} /></span>;
 };
-
-const topicChips = (topics: string) => topics.split(/[;,](?![^(]*\))/).map((topic) => topic.trim()).filter(Boolean);
 
 const WeekDays = ({ start }: { start: string }) => {
   const [days, setDays] = useState<{ date: string; tasks: Task[] }[] | null>(null);
@@ -172,7 +196,7 @@ const WeekDays = ({ start }: { start: string }) => {
       {(days ?? []).map((day) => (
         <li key={day.date} className="phase">
           <time dateTime={day.date} className="t-footnote c-2">
-            {day.date.slice(5)}
+            {dayLabel(day.date)}
           </time>
           <ul className="rows">
             {day.tasks.map((task) => (
@@ -196,7 +220,7 @@ const RoadmapWeek = ({ week, today }: { week: PlanResponse["weeks"][number]; tod
     <li aria-label={`Week ${week.weekNo}`} aria-current={current ? "date" : undefined} data-past={past ? "true" : undefined} className="week-item">
       <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="week-btn t-footnote">
         <span>Week {week.weekNo}</span>
-        <time dateTime={week.startDate}>{week.startDate}</time>
+        <time dateTime={week.startDate}>{dayLabel(week.startDate)}</time>
       </button>
       <ul className="chips">
         {topicChips(week.topics).map((topic) => (
@@ -260,6 +284,8 @@ export const PlanPage = ({ today }: { today: string }) => {
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [toast, setToast] = useState<{ message: string; undo: () => void } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const daysRef = useRef<Days>({});
   daysRef.current = days;
 
@@ -294,14 +320,20 @@ export const PlanPage = ({ today }: { today: string }) => {
     seedPlan().then(setPlan, () => setError("Couldn't load the roadmap. Try again in a moment."));
   }, []);
 
-  const move = (id: string, date: string) => {
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  const move = (id: string, date: string, quiet = false) => {
     const before = daysRef.current;
     const task = Object.values(before).flat().find((candidate) => candidate.id === id);
     if (!task || task.plannedDate === date) return;
     setError("");
     setDays(withTaskOn(before, task, date));
+    clearTimeout(toastTimer.current);
+    setToast(quiet ? null : { message: `Moved to ${dayLabel(date)}`, undo: () => (setToast(null), move(id, task.plannedDate, true)) });
+    if (!quiet) toastTimer.current = setTimeout(() => setToast(null), 5000);
     moveTask(id, { plannedDate: date }).catch((failure: unknown) => {
       setDays((current) => withTaskOn(current, task, task.plannedDate));
+      setToast(null);
       setError(failure instanceof ApiError && failure.status === 409 ? failure.title : GENERIC_FAILURE);
     });
   };
@@ -360,7 +392,7 @@ export const PlanPage = ({ today }: { today: string }) => {
         <div className="week-grid">
           {WEEKDAYS.map((weekday, index) => {
             const date = addDays(weekStart!, index);
-            return <DayColumn key={weekday} date={date} weekday={weekday} tasks={days[date] ?? []} weekStart={weekStart!} onMove={move} />;
+            return <DayColumn key={weekday} date={date} weekday={weekday} tasks={days[date] ?? []} weekStart={weekStart!} today={today} bounds={{ min: plan.plan.startDate, max: plan.plan.endDate }} onMove={move} />;
           })}
         </div>
         <div className="card-head">
@@ -371,6 +403,7 @@ export const PlanPage = ({ today }: { today: string }) => {
         </div>
       </GlassCard>
       <Overview plan={plan} today={today} />
+      <UndoToast message={toast?.message ?? null} onUndo={() => toast?.undo()} />
     </>
   );
 };

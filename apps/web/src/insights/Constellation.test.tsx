@@ -23,6 +23,7 @@ describe("Constellation", () => {
     render(<Constellation stars={stars} />);
     expect(sky().tagName.toLowerCase()).toBe("svg");
     expect([...sky().querySelectorAll("[data-topic]")].map((star) => star.getAttribute("data-topic"))).toEqual(["Graphs", "Heaps", "Tries"]);
+    expect(sky().querySelectorAll(".star")).toHaveLength(0);
   });
 
   it.each([

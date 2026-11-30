@@ -42,7 +42,7 @@ export const Constellation = ({ stars }: { stars: Star[] }) => {
               cy={y}
               r={star.mastered ? 6 : 4}
               opacity={star.mastered ? 1 : 0.3 + 0.5 * star.brightness}
-              className={twinkles && star.mastered ? "star twinkle" : "star"}
+              className={twinkles && star.mastered ? "sky-dot twinkle" : "sky-dot"}
             />
           </Fragment>
         );
