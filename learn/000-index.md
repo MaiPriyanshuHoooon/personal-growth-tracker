@@ -64,6 +64,13 @@ flowchart LR
   FC & STK --> RBI[057 Rule-based insights]
   PO -.bpmFlat.-> RBI
   LZ --> AC[056 Accessible charts]
+  SL --> NDJ[058 NDJSON streaming]
+  CAP -.429 before first byte.-> NDJ
+  SEQ --> POS[059 Contiguous positions]
+  PAR --> AON[060 All-or-nothing approvals]
+  TI -.ownsAll.-> AON
+  MM --> LAZY[061 Lazy fn breaks a cycle]
+  COR --> LAZY
 ```
 
 | # | Concept | One-line why | Link |
@@ -125,3 +132,7 @@ flowchart LR
 | 055 | Compute-on-read vs projections | Insights read via module `index.ts` and run pure functions; add projection tables only after a measured slow read | [055](055-compute-on-read-vs-projections.md) |
 | 056 | Accessible charts | Title = the question; SVG `aria-hidden` + `<details>` "Show data" table; Recharts lazy-loaded as its own chunk | [056](056-accessible-charts.md) |
 | 057 | Rule-based insights | Rules return `{type, severity, data}`; web owns the English templates; AI may phrase later, never decides | [057](057-rule-based-insights.md) |
+| 058 | NDJSON streaming from FastAPI | Caps and auth checked before the first byte (429 not a broken 200); `\S+\s*\|\s+` chunks keep every space | [058](058-ndjson-streaming-fastapi.md) |
+| 059 | Contiguous positions (Kanban) | 0..n-1 per column; splice at clamped target, renumber new and old column | [059](059-ordered-lists-contiguous-positions.md) |
+| 060 | All-or-nothing approvals | `ownsAll` before claiming; one foreign/missing task → 404, nothing moves, still pending | [060](060-all-or-nothing-approvals.md) |
+| 061 | Lazy function breaks a module cycle | `lateInsights` arrow reads `insights` at call time, so interview can be built first | [061](061-lazy-function-breaks-circular-dependency.md) |

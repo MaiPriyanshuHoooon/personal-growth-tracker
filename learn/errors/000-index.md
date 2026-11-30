@@ -34,3 +34,5 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E028 | `Tests 64 failed` in pre-commit, `HEAD` unchanged | RED tests written while the hook ran; piping `git commit` into `tail` hid the exit code | [E028](E028-red-tests-written-during-precommit-hook.md) |
 | E029 | `column "label" … contains null values` | drizzle-kit wrote `ADD COLUMN … NOT NULL` on a table with rows; hand-edit to nullable → backfill → `SET NOT NULL` | [E029](E029-drizzle-not-null-column-on-existing-rows.md) |
 | E030 | Streak freeze fixtures wrong twice | A 7th active day after a miss still earns a freeze; check hand-computed fixtures with a throwaway reference implementation (family of E025) | [E030](E030-streak-freeze-fixture-miscount.md) |
+| E031 | Default param swallowed `undefined` | `(x = LIMITS)` makes `f(undefined)` use LIMITS; type `x?:` and pass the default at the call site | [E031](E031-default-param-swallows-explicit-undefined.md) |
+| E032 | Flaky order from one proposal | `ORDER BY due_on, id` tie-broke on random UUIDs (~50% red); order by `created_at, id`, insert one at a time | [E032](E032-flaky-order-random-uuid-tiebreak.md) |

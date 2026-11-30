@@ -36,3 +36,5 @@
 - A metric label that slugs to an empty key ("!!!") returns 409 instead of 400.
 - No global `.sr-only` rule exists, though `Tuner`, `TracksPage` and `AppearanceCard` use the class; add one to styles.css (agents.css has a scoped version).
 - More shows the guitar coach twice (Guitar section and Agents page); drop the Guitar one once its tests move to AgentsPage.
+- Career position moves run one UPDATE per card without a transaction; concurrent moves can interleave.
+- Agents `/stream` chunks the finished reply, so first-token latency equals a full turn; switch to the adapter's real streaming (Gemini `generate_content_stream`) when ADK lands.
