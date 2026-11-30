@@ -1,10 +1,14 @@
-import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
+import { Pool } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-serverless";
 import * as schema from "./schema.js";
 
 let cached: ReturnType<typeof createDb> | undefined;
 
-const createDb = (url: string) => drizzle(neon(url), { schema });
+const createDb = (url: string) => {
+  const pool = new Pool({ connectionString: url });
+  pool.on("error", (error: Error) => console.error("db pool error", error.name));
+  return drizzle({ client: pool, schema });
+};
 
 export const getDb = () => {
   const url = process.env.DATABASE_URL;

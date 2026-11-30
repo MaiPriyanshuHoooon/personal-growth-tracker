@@ -37,3 +37,4 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E031 | Default param swallowed `undefined` | `(x = LIMITS)` makes `f(undefined)` use LIMITS; type `x?:` and pass the default at the call site | [E031](E031-default-param-swallows-explicit-undefined.md) |
 | E032 | Flaky order from one proposal | `ORDER BY due_on, id` tie-broke on random UUIDs (~50% red); order by `created_at, id`, insert one at a time | [E032](E032-flaky-order-random-uuid-tiebreak.md) |
 | E033 | Body is unusable: already been read | `expectProblem` ran `res.json()`, then `res.text()` read it again; guard `if (!res.bodyUsed)` or `res.clone()` | [E033](E033-response-body-already-read.md) |
+| E034 | No transactions support in neon-http driver | Tests used PGlite (has transactions), prod used neon-http (none); switch `getDb` to neon-serverless `Pool` | [E034](E034-neon-http-no-transactions.md) |
