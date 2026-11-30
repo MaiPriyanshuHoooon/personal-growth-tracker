@@ -10,6 +10,7 @@ export const ApiEnv = z.object({
   BETTER_AUTH_URL: z.url().optional(),
   AGENTS_URL: z.url().optional(),
   INTERNAL_TOKEN: z.string().min(32).optional(),
+  ALLOWED_EMAILS: z.string().optional(),
 });
 export type ApiEnv = z.infer<typeof ApiEnv>;
 

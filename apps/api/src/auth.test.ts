@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as OTPAuth from "otpauth";
+import { parseAllowedEmails } from "./app";
 import { PASSWORD, createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 
 const sessionCookieOf = (res: Response) => res.headers.getSetCookie().find((cookie) => cookie.includes("session_token="));
@@ -20,6 +21,33 @@ describe("auth: sign-up sets a hardened session cookie", () => {
     expect(cookie).toMatch(/;\s*SameSite=Lax/i);
     expect(/;\s*Secure/i.test(cookie!)).toBe(secure);
     expect((await alice.send("GET", "/tracks")).status).toBe(200);
+  });
+});
+
+describe("auth: sign-up allowlist", () => {
+  const ownerOnly = parseAllowedEmails("owner@example.com, friend@example.com");
+
+  it.each([
+    ["listed email", "owner@example.com", 200],
+    ["second listed email", "friend@example.com", 200],
+    ["listed email in other case", "OWNER@example.com", 200],
+    ["unlisted email", "stranger@example.com", 403],
+  ])("%s", async (_label, email, status) => {
+    const { client } = await createTestApp({ canSignUp: ownerOnly });
+    const res = await client().signUp(email);
+    expect(res.status).toBe(status);
+    expect(sessionCookieOf(res) !== undefined).toBe(status === 200);
+    if (status === 403) expect(await res.text()).not.toMatch(/exist/i);
+  });
+
+  it.each([
+    [undefined, "owner@example.com", false],
+    ["", "owner@example.com", false],
+    [" owner@example.com ,friend@example.com", "friend@example.com", true],
+    ["owner@example.com", "Owner@Example.com", true],
+    ["owner@example.com", "other@example.com", false],
+  ])("ALLOWED_EMAILS %j allows %s: %s", (raw, email, allowed) => {
+    expect(parseAllowedEmails(raw)(email)).toBe(allowed);
   });
 });
 

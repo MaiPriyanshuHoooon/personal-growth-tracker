@@ -6,6 +6,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
@@ -40,7 +41,12 @@ const problem = (status: number, title: string) =>
     headers: { "content-type": "application/problem+json" },
   });
 
-type AppOptions = { basePath?: string; db?: Db; now?: () => Date; authSecret?: string; baseURL?: string; agents?: AgentsClient; aiLimits?: CapLimits };
+type AppOptions = { basePath?: string; db?: Db; now?: () => Date; authSecret?: string; baseURL?: string; agents?: AgentsClient; aiLimits?: CapLimits; canSignUp?: (email: string) => boolean };
+
+export const parseAllowedEmails = (raw = "") => {
+  const allowed = new Set(raw.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
+  return (email: string) => allowed.has(email.trim().toLowerCase());
+};
 
 const buildServices = (basePath: string, options: AppOptions) => {
   const env = ApiEnv.parse(process.env);
@@ -48,6 +54,7 @@ const buildServices = (basePath: string, options: AppOptions) => {
   const baseURL = options.baseURL ?? env.BETTER_AUTH_URL;
   if (!secret || !baseURL) throw new Error("BETTER_AUTH_SECRET and BETTER_AUTH_URL are required");
   const db = options.db ?? getDb();
+  const canSignUp = options.canSignUp ?? parseAllowedEmails(env.ALLOWED_EMAILS);
   const auth = betterAuth({
     database: drizzleAdapter(db, {
       provider: "pg",
@@ -67,6 +74,13 @@ const buildServices = (basePath: string, options: AppOptions) => {
     trustedOrigins: [baseURL],
     emailAndPassword: { enabled: true },
     rateLimit: { enabled: true, storage: "database" },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-up/email" && !canSignUp(String(ctx.body?.email ?? ""))) {
+          throw new APIError("FORBIDDEN", { message: "Sign-up is not allowed" });
+        }
+      }),
+    },
     plugins: [twoFactor(), passkey({ rpID: new URL(baseURL).hostname, rpName: "Growth", origin: baseURL })],
   });
   const clock = { now: options.now ?? (() => new Date()) };

@@ -19,12 +19,14 @@ export const createTestApp = async ({
   now,
   agents,
   aiLimits,
+  canSignUp = () => true,
 }: {
   baseURL?: string;
   basePath?: string;
   now?: () => Date;
   agents?: AgentsClient;
   aiLimits?: { requests: number; tokens: number };
+  canSignUp?: (email: string) => boolean;
 } = {}) => {
   const db = await createTestDb();
   const app = createApp({
@@ -32,6 +34,7 @@ export const createTestApp = async ({
     db,
     authSecret: AUTH_SECRET,
     baseURL,
+    canSignUp,
     ...(now ? { now } : {}),
     ...(agents ? { agents } : {}),
     ...(aiLimits ? { aiLimits } : {}),
