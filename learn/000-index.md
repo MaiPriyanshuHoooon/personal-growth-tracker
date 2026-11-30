@@ -68,3 +68,4 @@ flowchart LR
 | 031 | Optimistic UI + undo | Tick flips instantly, reverts with an alert on failure; idempotent complete/uncomplete; "today" in IST from an injected clock | [031](031-optimistic-ui-and-undo.md) |
 | 032 | Progressive enhancement + capability gating | Static CSS scene first; canvas only after idle and only if motion, Save-Data, cores and memory allow | [032](032-progressive-enhancement-capability-gating.md) |
 | 033 | Time zones: IST date from UTC | Add +5:30 then read UTC fields; IST midnight is 18:30Z; drives `seasonFor` | [033](033-time-zones-ist-date-from-utc.md) |
+| 034 | Tool allowlist + proposals | Runner refuses tools not on the agent allowlist; write tools return proposals; user text escaped inside `<data>` | [034](034-tool-allowlist-and-proposals.md) |
