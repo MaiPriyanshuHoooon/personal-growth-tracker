@@ -1,13 +1,16 @@
-import { and, asc, count, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import { IsoDate, PlanResponse, type TrackCreate } from "@pgt/contracts";
 import { phases, planWeeks, plans, restDays, tasks } from "../../db/schema.js";
 import { createTracksService, type Db } from "../tracks/index.js";
 import { buildRoadmapPlan, type TrackKey } from "./domain/roadmap.js";
+import { addDays } from "./domain/dates.js";
+import { toIcs } from "./domain/ical.js";
 import { reschedule } from "./domain/reschedule.js";
 
 const ROADMAP_START = "2026-11-30";
 const DEFAULT_CAPACITY_MIN = 120;
 const UPDATE_CHUNK = 1000;
+const CALENDAR_DAYS = 60;
 
 const ROADMAP_TRACKS: Record<TrackKey, Omit<TrackCreate, "parentId">> = {
   ai: { name: "AI engineering", template: "course", color: "azure" },
@@ -121,6 +124,22 @@ export const createPlanningService = (db: Db) => {
 
   return {
     getPlan,
+
+    async calendarIcs(userId: string, today: string, now: Date) {
+      const rows = await db
+        .select({ id: tasks.id, title: tasks.title, plannedDate: tasks.plannedDate, startLocal: tasks.startLocal, minutes: tasks.minutes })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.userId, userId),
+            eq(tasks.status, "open"),
+            gte(tasks.plannedDate, today),
+            lt(tasks.plannedDate, addDays(today, CALENDAR_DAYS)),
+          ),
+        )
+        .orderBy(asc(tasks.plannedDate), asc(tasks.startLocal), asc(tasks.position));
+      return toIcs(rows, now);
+    },
 
     async seedRoadmap(userId: string) {
       if (await findPlan(userId)) return { created: false };

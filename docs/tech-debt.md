@@ -21,3 +21,4 @@
 - Interviewer session state machine and topic picker are not yet driven by `/turn`; the model follows the prompt alone.
 - CI has no `apps/agents` job yet (needs `astral-sh/setup-uv` pinned by SHA), and there is no production entrypoint/host for the agents service beyond `app_from_env()`.
 - Gateway caps are per user per IST day only, not per agent.
+- `/plan/calendar.ics` needs a session cookie, so calendar apps cannot subscribe to it; use a signed token URL later.

@@ -12,7 +12,7 @@ import { ApiEnv, RescheduleRequest, type HealthResponse } from "@pgt/contracts";
 import { getDb } from "./db/client.js";
 import * as schema from "./db/schema.js";
 import { createTracksService } from "./modules/tracks/index.js";
-import { createTasksService, istToday } from "./modules/tasks/index.js";
+import { createTasksService, DayFullError, istToday } from "./modules/tasks/index.js";
 import { createPlanningService } from "./modules/planning/index.js";
 import type { Db } from "./modules/tracks/repo.js";
 
@@ -136,6 +136,19 @@ export const createApp = (options: AppOptions = {}) => {
       : problem(404, "Not Found"),
   );
 
+  api.patch("/tasks/:id/move", async (c) => {
+    const task = await getServices().tasks.moveTask(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
+    return task ? c.json(task) : problem(404, "Not Found");
+  });
+
+  api.use("/activity", requireUser);
+  api.use("/activity/*", requireUser);
+
+  api.get("/activity", async (c) =>
+    c.json(await getServices().tasks.getActivity(c.get("userId"), { from: c.req.query("from"), to: c.req.query("to") })),
+  );
+  api.get("/activity/:date", async (c) => c.json(await getServices().tasks.getActivityDay(c.get("userId"), c.req.param("date"))));
+
   api.use("/plan", requireUser);
   api.use("/plan/*", requireUser);
 
@@ -154,11 +167,18 @@ export const createApp = (options: AppOptions = {}) => {
     return c.json(await planning.rescheduleOverdue(c.get("userId"), body?.date ?? istToday(clock)));
   });
 
+  api.get("/plan/calendar.ics", async (c) => {
+    const { planning, clock } = getServices();
+    const ics = await planning.calendarIcs(c.get("userId"), istToday(clock), clock.now());
+    return c.body(ics, 200, { "content-type": "text/calendar; charset=utf-8" });
+  });
+
   api.notFound(() => problem(404, "Not Found"));
 
   api.onError((err) => {
     if (err instanceof HTTPException) return problem(err.status, STATUS_CODES[err.status] ?? "Error");
     if (err instanceof z.ZodError) return problem(400, "Bad Request");
+    if (err instanceof DayFullError) return problem(409, "Day is full");
     if (err.message === "Parent track not found") return problem(404, "Not Found");
     console.error(err);
     return problem(500, "Internal Server Error");

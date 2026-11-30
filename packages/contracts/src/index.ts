@@ -102,3 +102,26 @@ export const PlanResponse = z.object({
   progress: z.object({ totalTasks: Count, doneTasks: Count }),
 });
 export type PlanResponse = z.infer<typeof PlanResponse>;
+
+export const TaskMove = z.object({ plannedDate: IsoDate, position: z.number().int().min(0).optional() });
+export type TaskMove = z.infer<typeof TaskMove>;
+
+const MAX_ACTIVITY_DAYS = 400;
+const DAY_MS = 86_400_000;
+
+export const ActivityRange = z
+  .object({ from: IsoDate, to: IsoDate })
+  .refine(({ from, to }) => from <= to, { message: "from must not be after to" })
+  .refine(({ from, to }) => (Date.parse(to) - Date.parse(from)) / DAY_MS + 1 <= MAX_ACTIVITY_DAYS, {
+    message: "range must be at most 400 days",
+  });
+export type ActivityRange = z.infer<typeof ActivityRange>;
+
+export const ActivityDay = z.object({ date: IsoDate, doneMinutes: Count, doneCount: Count, plannedMinutes: Count });
+export type ActivityDay = z.infer<typeof ActivityDay>;
+
+export const ActivityResponse = z.array(ActivityDay);
+export type ActivityResponse = z.infer<typeof ActivityResponse>;
+
+export const ActivityDayResponse = z.object({ day: ActivityDay, tasks: z.array(Task) });
+export type ActivityDayResponse = z.infer<typeof ActivityDayResponse>;

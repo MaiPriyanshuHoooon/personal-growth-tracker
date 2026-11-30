@@ -1,7 +1,7 @@
-import { and, asc, eq, max } from "drizzle-orm";
+import { and, asc, eq, gte, lt, ne, or, sql, max, between } from "drizzle-orm";
 import { z } from "zod";
-import { Task, TaskCreate, IsoDate, TodayResponse } from "@pgt/contracts";
-import { tasks, tracks } from "../../db/schema.js";
+import { ActivityRange, ActivityDayResponse, ActivityResponse, Task, TaskCreate, TaskMove, IsoDate, TodayResponse } from "@pgt/contracts";
+import { plans, tasks, tracks } from "../../db/schema.js";
 import type { Db } from "../tracks/repo.js";
 
 export type Clock = { now: () => Date };
@@ -9,6 +9,18 @@ export type Clock = { now: () => Date };
 const IST_OFFSET_MS = 330 * 60 * 1000;
 
 export const istToday = (clock: Clock) => new Date(clock.now().getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+
+const DEFAULT_CAPACITY_MIN = 120;
+const DAY_MS = 86_400_000;
+
+export class DayFullError extends Error {
+  constructor() {
+    super("Day is full");
+  }
+}
+
+const istDayStart = (isoDate: string) => new Date(Date.parse(`${isoDate}T00:00:00Z`) - IST_OFFSET_MS);
+const istDayOf = (instant: Date) => new Date(instant.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 
 const isUuid = (id: string) => z.uuid().safeParse(id).success;
 
@@ -30,7 +42,88 @@ export const createTasksRepo = (db: Db, clock: Clock) => {
     return Task.parse(row);
   };
 
+  const rowsTouching = (userId: string, from: string, to: string) =>
+    db
+      .select()
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.userId, userId),
+          or(
+            between(tasks.plannedDate, from, to),
+            and(gte(tasks.completedAt, istDayStart(from)), lt(tasks.completedAt, new Date(istDayStart(to).getTime() + DAY_MS))),
+          ),
+        ),
+      );
+
+  const summarise = (rows: (typeof tasks.$inferSelect)[], date: string) => {
+    const done = rows.filter((row) => row.completedAt && istDayOf(row.completedAt) === date);
+    return {
+      date,
+      doneMinutes: done.reduce((sum, row) => sum + row.minutes, 0),
+      doneCount: done.length,
+      plannedMinutes: rows.filter((row) => row.plannedDate === date).reduce((sum, row) => sum + row.minutes, 0),
+    };
+  };
+
   return {
+    async moveTask(userId: string, id: string, input: unknown) {
+      if (!isUuid(id)) return null;
+      const [current] = await db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.id, id), eq(tasks.userId, userId)));
+      if (!current) return null;
+      const { plannedDate, position } = TaskMove.parse(input);
+      const sameDay = plannedDate === current.plannedDate;
+      const others = and(eq(tasks.userId, userId), eq(tasks.plannedDate, plannedDate), ne(tasks.id, id), ne(tasks.status, "skipped"));
+      if (!sameDay) {
+        const [plan] = await db.select({ capacity: plans.dailyCapacityMin }).from(plans).where(eq(plans.userId, userId)).orderBy(asc(plans.createdAt)).limit(1);
+        const [usage] = await db
+          .select({ minutes: sql<number>`coalesce(sum(${tasks.minutes}), 0)`.mapWith(Number) })
+          .from(tasks)
+          .where(others);
+        const used = usage!.minutes;
+        if (used > 0 && used + current.minutes > (plan?.capacity ?? DEFAULT_CAPACITY_MIN)) throw new DayFullError();
+      }
+      const [last] = await db
+        .select({ value: max(tasks.position) })
+        .from(tasks)
+        .where(and(eq(tasks.userId, userId), eq(tasks.plannedDate, plannedDate), ne(tasks.id, id)));
+      const append = (last?.value ?? -1) + 1;
+      const target = position === undefined || position > append ? append : position;
+      await db
+        .update(tasks)
+        .set({ position: sql`${tasks.position} + 1` })
+        .where(and(eq(tasks.userId, userId), eq(tasks.plannedDate, plannedDate), ne(tasks.id, id), gte(tasks.position, target)));
+      const [row] = await db
+        .update(tasks)
+        .set({
+          plannedDate,
+          position: target,
+          originalDate: sameDay ? current.originalDate : (current.originalDate ?? current.plannedDate),
+          updatedAt: clock.now(),
+        })
+        .where(and(eq(tasks.id, id), eq(tasks.userId, userId)))
+        .returning();
+      return Task.parse(row);
+    },
+
+    async getActivity(userId: string, range: unknown) {
+      const { from, to } = ActivityRange.parse(range);
+      const rows = await rowsTouching(userId, from, to);
+      const dayCount = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1;
+      return ActivityResponse.parse(
+        Array.from({ length: dayCount }, (_, i) => summarise(rows, new Date(Date.parse(from) + i * DAY_MS).toISOString().slice(0, 10))),
+      );
+    },
+
+    async getActivityDay(userId: string, date: string) {
+      const day = IsoDate.parse(date);
+      const rows = await rowsTouching(userId, day, day);
+      return ActivityDayResponse.parse({ day: summarise(rows, day), tasks: rows });
+    },
+
     async createTask(userId: string, input: TaskCreate) {
       const { trackId, plannedDate, startLocal, minutes, title } = TaskCreate.parse(input);
       const [track] = await db

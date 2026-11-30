@@ -62,7 +62,7 @@ describe("toIcs: events", () => {
     ["UID is the task id at mypersonalgrowth", task(), [`UID:${ID}@mypersonalgrowth`]],
     ["DTSTAMP is the given instant in UTC", task(), ["DTSTAMP:20261130T040000Z"]],
     ["SUMMARY is the title", task({ title: "Mock interview" }), ["SUMMARY:Mock interview"]],
-    ["commas and semicolons are escaped", task({ title: "DSA, backend; design" }), ["SUMMARY:DSA\\, backend\; design"]],
+    ["commas and semicolons are escaped", task({ title: "DSA, backend; design" }), ["SUMMARY:DSA\\, backend\\; design"]],
     ["backslashes are escaped first", task({ title: "C:\\path\\n" }), ["SUMMARY:C:\\\\path\\\\n"]],
     ["LF becomes \\n", task({ title: "line one\nline two" }), ["SUMMARY:line one\\nline two"]],
     ["CRLF becomes a single \\n", task({ title: "line one\r\nline two" }), ["SUMMARY:line one\\nline two"]],
@@ -111,7 +111,7 @@ describe("toIcs: line folding", () => {
       expect(octets(line), line).toBeLessThanOrEqual(75);
       expect(isWholeUtf8(line), line).toBe(true);
     }
-    const escaped = title.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,");
+    const escaped = title.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,");
     expect(linesOf(unfold(ics))).toContain(`SUMMARY:${escaped}`);
   });
 
