@@ -4,9 +4,9 @@ import os
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from agents_svc.gateway import CapExceeded, Caps, Gateway, InMemoryUsageSink, Message
+from agents_svc.gateway import CapExceeded, Caps, Gateway, InMemoryUsageSink
 from agents_svc.registry import REGISTRY
-from agents_svc.runner import run_turn
+from agents_svc.runner import HistoryItem, run_turn
 
 
 class TurnRequest(BaseModel):
@@ -14,11 +14,11 @@ class TurnRequest(BaseModel):
     user_id: str = Field(min_length=1, max_length=64)
     session_id: str = Field(min_length=1, max_length=64)
     message: str = Field(min_length=1, max_length=8000)
+    history: list[HistoryItem] = Field(default=[], max_length=60)
 
 
 def create_app(gateway: Gateway, token: str | None = None) -> FastAPI:
     expected = (token if token is not None else os.environ.get("INTERNAL_TOKEN", "")).encode()
-    sessions: dict[tuple[str, str, str], list[Message]] = {}
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     def require_service_token(x_internal_token: str = Header(default="")) -> None:
@@ -34,16 +34,19 @@ def create_app(gateway: Gateway, token: str | None = None) -> FastAPI:
         agent = REGISTRY.get(agent_id)
         if agent is None:
             raise HTTPException(status_code=404, detail="unknown agent")
-        key = (body.user_id, agent_id, body.session_id)
         try:
-            result = run_turn(agent, gateway, body.user_id, sessions.get(key, []), body.message)
+            result = run_turn(agent, gateway, body.user_id, body.history, body.message)
         except CapExceeded as cap:
             raise HTTPException(status_code=429, detail="daily AI cap reached") from cap
-        sessions[key] = result.history
         return {
             "text": result.text,
             "proposals": result.proposals,
             "refused_tools": result.refused_tools,
+            "usage": {
+                "tokens_in": result.tokens_in,
+                "tokens_out": result.tokens_out,
+                "model": agent.model,
+            },
         }
 
     return app

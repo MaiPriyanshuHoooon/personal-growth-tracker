@@ -2,7 +2,9 @@ import html
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from agents_svc.gateway import Gateway, Message
 from agents_svc.registry import AgentDefinition
@@ -11,12 +13,19 @@ from agents_svc.tools import TOOLS
 MAX_MODEL_CALLS = 5
 
 
+class HistoryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["user", "model"]
+    text: str = Field(max_length=8000)
+
+
 @dataclass
 class TurnResult:
     text: str
     proposals: list[dict[str, Any]] = field(default_factory=list)
     refused_tools: list[str] = field(default_factory=list)
-    history: list[Message] = field(default_factory=list)
+    tokens_in: int = 0
+    tokens_out: int = 0
 
 
 def wrap_as_data(text: str) -> str:
@@ -27,12 +36,15 @@ def run_turn(
     agent: AgentDefinition,
     gateway: Gateway,
     user_id: str,
-    history: Sequence[Message],
+    history: Sequence[HistoryItem],
     message: str,
 ) -> TurnResult:
     messages = [
         Message("system", agent.system_prompt),
-        *history,
+        *(
+            Message(item.role, wrap_as_data(item.text) if item.role == "user" else item.text)
+            for item in history
+        ),
         Message("user", wrap_as_data(message)),
     ]
     allowed = [TOOLS[name] for name in agent.tools if name in TOOLS]
@@ -40,6 +52,8 @@ def run_turn(
     for _ in range(MAX_MODEL_CALLS):
         response = gateway.generate(agent.id, user_id, messages, [t.spec for t in allowed])
         result.text = response.text
+        result.tokens_in += response.tokens_in
+        result.tokens_out += response.tokens_out
         if not response.tool_calls:
             break
         messages.append(
@@ -55,5 +69,4 @@ def run_turn(
                 output = {"error": f"tool {call.name} is not allowed"}
             payload = json.dumps({"tool": call.name, "result": output})
             messages.append(Message("tool", wrap_as_data(payload)))
-    result.history = [*messages[1:], Message("model", result.text)]
     return result

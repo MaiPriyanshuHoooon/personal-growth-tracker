@@ -16,7 +16,7 @@
 - Roadmap seed start date is fixed at 2026-11-30 and Sunday block minutes (20/30/30/10) are an assumption; Appendix A gives no Sunday durations.
 - Tests in `apps/api` resolve `@pgt/contracts` from `dist`, so new contract exports read as `undefined` until `npm -w packages/contracts run build`.
 - `apps/agents` runs its own minimal tool loop (`runner.py`), not Google ADK `LlmAgent` + `Runner`; ADK wiring is pending. Swap it in behind `run_turn` once it can run offline against `FakeAdapter` in tests.
-- `apps/agents` keeps usage records and session history in memory (`InMemoryUsageSink`, a dict in `create_app`); they reset on cold start, so caps reset too. Move both to Postgres (`agent_runs`, ADK sessions) before real use.
+- `apps/agents` is stateless per request (history comes from the TS API), but its own gateway caps still use `InMemoryUsageSink` and reset on cold start; the TS API's `agent_runs` caps are the real limit.
 - `GeminiAdapter` sends tool results back as plain user text, not `function_response` parts; switch when the ADK wiring lands.
 - Interviewer session state machine and topic picker are not yet driven by `/turn`; the model follows the prompt alone.
 - CI has no `apps/agents` job yet (needs `astral-sh/setup-uv` pinned by SHA), and there is no production entrypoint/host for the agents service beyond `app_from_env()`.
