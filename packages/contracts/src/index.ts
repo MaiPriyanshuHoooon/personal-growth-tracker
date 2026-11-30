@@ -42,6 +42,25 @@ export const TrackUpdate = z
   .partial();
 export type TrackUpdate = z.infer<typeof TrackUpdate>;
 
+export const METRIC_TYPES = ["number", "duration", "count", "boolean", "text", "rating"] as const;
+
+export const MetricDefinition = z.object({
+  id: z.uuid(),
+  trackId: z.uuid(),
+  key: z.string(),
+  label: z.string(),
+  type: z.enum(METRIC_TYPES),
+  unit: z.string().nullable(),
+});
+export type MetricDefinition = z.infer<typeof MetricDefinition>;
+
+export const MetricCreate = z.object({
+  label: z.string().trim().min(1).max(40),
+  type: z.enum(METRIC_TYPES),
+  unit: z.string().max(16).optional(),
+});
+export type MetricCreate = z.infer<typeof MetricCreate>;
+
 export const TASK_STATUSES = ["open", "done", "skipped"] as const;
 
 export const IsoDate = z.iso.date();

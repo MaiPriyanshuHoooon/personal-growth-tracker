@@ -7,11 +7,12 @@ import { HTTPException } from "hono/http-exception";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
+import { passkey } from "@better-auth/passkey";
 import { z } from "zod";
 import { ApiEnv, CoachAgent, RescheduleRequest, type HealthResponse } from "@pgt/contracts";
 import { getDb } from "./db/client.js";
 import * as schema from "./db/schema.js";
-import { createTracksService } from "./modules/tracks/index.js";
+import { createTracksService, DuplicateMetricError } from "./modules/tracks/index.js";
 import { createTasksService, DayFullError, istToday } from "./modules/tasks/index.js";
 import { createPlanningService } from "./modules/planning/index.js";
 import { createGuitarService } from "./modules/guitar/index.js";
@@ -52,6 +53,7 @@ const buildServices = (basePath: string, options: AppOptions) => {
         account: schema.account,
         verification: schema.verification,
         twoFactor: schema.twoFactor,
+        passkey: schema.passkey,
         rateLimit: schema.rateLimit,
       },
     }),
@@ -61,7 +63,7 @@ const buildServices = (basePath: string, options: AppOptions) => {
     trustedOrigins: [baseURL],
     emailAndPassword: { enabled: true },
     rateLimit: { enabled: true, storage: "database" },
-    plugins: [twoFactor()],
+    plugins: [twoFactor(), passkey({ rpID: new URL(baseURL).hostname, rpName: "Growth", origin: baseURL })],
   });
   const clock = { now: options.now ?? (() => new Date()) };
   const agents =
@@ -127,6 +129,19 @@ export const createApp = (options: AppOptions = {}) => {
     const track = await getServices().tracks.updateTrack(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
     return track ? c.json(track) : problem(404, "Not Found");
   });
+  api.get("/tracks/:id/metrics", async (c) => {
+    const metrics = await getServices().tracks.listMetrics(c.get("userId"), c.req.param("id"));
+    return metrics ? c.json(metrics) : problem(404, "Not Found");
+  });
+  api.post("/tracks/:id/metrics", async (c) => {
+    const metric = await getServices().tracks.createMetric(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
+    return metric ? c.json(metric, 201) : problem(404, "Not Found");
+  });
+  api.delete("/tracks/:id/metrics/:metricId", async (c) =>
+    (await getServices().tracks.deleteMetric(c.get("userId"), c.req.param("id"), c.req.param("metricId")))
+      ? c.body(null, 204)
+      : problem(404, "Not Found"),
+  );
   api.delete("/tracks/:id", async (c) =>
     (await getServices().tracks.deleteTrack(c.get("userId"), c.req.param("id")))
       ? c.body(null, 204)
@@ -307,6 +322,7 @@ export const createApp = (options: AppOptions = {}) => {
   api.onError((err) => {
     if (err instanceof HTTPException) return problem(err.status, STATUS_CODES[err.status] ?? "Error");
     if (err instanceof z.ZodError) return problem(400, "Bad Request");
+    if (err instanceof DuplicateMetricError) return problem(409, "Metric already exists");
     if (err instanceof DayFullError) return problem(409, "Day is full");
     if (err instanceof AgentsCapError) return problem(429, "Daily AI limit reached");
     if (err instanceof AgentsUnavailableError) return problem(502, "Bad Gateway");

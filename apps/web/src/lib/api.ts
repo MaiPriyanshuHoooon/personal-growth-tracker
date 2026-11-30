@@ -1,5 +1,7 @@
 import {
   ActivityDayResponse,
+  MetricCreate,
+  MetricDefinition,
   Card,
   CoachThread,
   CoachTurnResponse,
@@ -102,6 +104,16 @@ export const updateTrack = async (id: string, input: TrackUpdate) =>
 
 export const deleteTrack = async (id: string) => {
   await payloadOf(await request(`/tracks/${id}`, "DELETE"));
+};
+
+export const listMetrics = async (trackId: string) =>
+  MetricDefinition.array().parse(await payloadOf(await request(`/tracks/${trackId}/metrics`)));
+
+export const createMetric = async (trackId: string, input: MetricCreate) =>
+  MetricDefinition.parse(await payloadOf(await request(`/tracks/${trackId}/metrics`, "POST", input)));
+
+export const deleteMetric = async (trackId: string, metricId: string) => {
+  await payloadOf(await request(`/tracks/${trackId}/metrics/${metricId}`, "DELETE"));
 };
 
 export const getToday = async (date?: string) =>

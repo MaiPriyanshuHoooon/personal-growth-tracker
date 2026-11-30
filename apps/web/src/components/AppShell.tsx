@@ -7,6 +7,7 @@ import { LiquidDefs, LiquidGlass } from "./LiquidGlass";
 import { TodayPage } from "./TodayPage";
 import { Heatmap } from "./Heatmap";
 import { PlanPage } from "./PlanPage";
+import { PasskeysCard } from "./PasskeysCard";
 import { TracksPage } from "./TracksPage";
 import { GuitarPage } from "../guitar/GuitarPage";
 import { PracticePage } from "../interview/PracticePage";
@@ -169,6 +170,7 @@ export const AppShell = () => {
                   </Button>
                 </div>
               </GlassCard>
+              <PasskeysCard />
             </>
           ) : (
             <GlassCard className="span-2" label={`${current} placeholder`}>

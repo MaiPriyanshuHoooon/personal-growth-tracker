@@ -51,6 +51,18 @@ export const trackJson = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+export const METRIC_ID = "55555555-5555-4555-8555-555555555555";
+
+export const metricJson = (overrides: Record<string, unknown> = {}) => ({
+  id: METRIC_ID,
+  trackId: "11111111-1111-4111-8111-111111111111",
+  key: "time",
+  label: "Time",
+  type: "duration",
+  unit: "minutes",
+  ...overrides,
+});
+
 export type TaskJson = { id: string; title: string; minutes: number; status: string; [field: string]: unknown };
 
 export const taskJson = (overrides: Record<string, unknown> = {}): TaskJson => ({

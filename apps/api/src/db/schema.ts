@@ -112,11 +112,15 @@ export const metricDefinitions = pgTable(
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     trackId: uuid("track_id").notNull().references(() => tracks.id, { onDelete: "cascade" }),
     key: text("key").notNull(),
+    label: text("label").notNull(),
     type: text("type").notNull(),
     unit: text("unit"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("metric_definitions_track_id_idx").on(table.trackId)],
+  (table) => [
+    index("metric_definitions_track_id_idx").on(table.trackId),
+    uniqueIndex("metric_definitions_track_id_key_idx").on(table.trackId, table.key),
+  ],
 );
 
 export const session = pgTable(
@@ -175,6 +179,24 @@ export const twoFactor = pgTable(
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
   },
   (table) => [index("two_factor_user_id_idx").on(table.userId)],
+);
+
+export const passkey = pgTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+    aaguid: text("aaguid"),
+  },
+  (table) => [index("passkey_user_id_idx").on(table.userId), index("passkey_credential_id_idx").on(table.credentialID)],
 );
 
 export const rateLimit = pgTable("rate_limit", {

@@ -38,6 +38,24 @@ flowchart LR
   SR --> FIS[040 Fixed-interval scheduler] --> SDS[041 Seeded shuffle]
   SF --> SL[042 Stateless services]
   ST -.replaced by.-> SL
+  PR37[037 Tool allowlist + proposals] --> PAR[043 Proposals approve/reject]
+  SL --> CAP[044 Daily caps in DB]
+  TZ --> CAP
+  SL --> ISS[045 Internal service calls]
+  ISS -.429.-> CAP
+  SL --> SEQ[046 Ordering ties: seq]
+  TDD --> PO[047 Progressive overload]
+  TZ --> PO
+  PE --> LZ[048 Lazy-load alphaTab]
+  SEC -.CSP unchanged.-> LZ
+  PR37 --> REG[049 Agent registry + plan → tasks]
+  PAR --> REG
+  TI -.scopes.-> REG
+  PK --> PKB[050 Passkeys + Better Auth]
+  SC --> PKB
+  DZ --> BF[051 Safe backfill migration]
+  BF --> SLUG[052 Slugs as keys]
+  PAR -.0 rows → 409.-> SLUG
 ```
 
 | # | Concept | One-line why | Link |
@@ -84,3 +102,13 @@ flowchart LR
 | 040 | Fixed-interval scheduler | `Scheduler.next`: 1/3/7/21/45, 3 and 7 snap to Sunday, 45 → monthly pool on first Sunday, miss → +1; FSRS swaps in later | [040](040-fixed-interval-scheduler.md) |
 | 041 | Seeded deterministic shuffle | FNV-1a hash of `userId\|date` seeds mulberry32 → same 5 cumulative cards all day, new set tomorrow | [041](041-seeded-deterministic-shuffle.md) |
 | 042 | Stateless services | Agents keep nothing; TS API sends history per turn and owns caps, so cold starts lose nothing | [042](042-stateless-services.md) |
+| 043 | Proposals: agent proposes, user approves | `pending → approved/rejected`; claim with `UPDATE … WHERE status='pending' RETURNING`, 0 rows → 409, so double approve is safe | [043](043-proposals-approve-reject.md) |
+| 044 | Daily usage caps in the DB | Count today's IST `agent_runs` before calling; 40 req / 200k tokens → 429; error runs count; memory caps reset on cold start | [044](044-daily-usage-caps-in-db.md) |
+| 045 | Calling an internal service safely | `x-internal-token`, 10 s `AbortSignal.timeout`, Zod reply; typed errors → 429 / 502 / 503 with fixed messages | [045](045-calling-internal-service-safely.md) |
+| 046 | Ordering ties: identity `seq` | Same-`now` rows tie on `created_at`; `GENERATED ALWAYS AS IDENTITY` keeps insert order | [046](046-ordering-ties-identity-seq.md) |
+| 047 | Progressive overload as a pure function | 3 clean at same BPM → +5 (≤ target); sloppy → last clean − 5 (≥ 20); `bpmFlat` over 14 days; no I/O, table tests | [047](047-progressive-overload-pure-function.md) |
+| 048 | Lazy-loading a heavy library | alphaTab via `import()` only after click; fonts copied to `/alphatab/font/` at build; `useWorkers: false` keeps the CSP unchanged | [048](048-lazy-loading-heavy-library.md) |
+| 049 | Agent registry + plan → tasks | One `AgentDefinition` per agent with its own tool allowlist; approved plan → find-or-create Guitar track, tasks from tomorrow IST + offset | [049](049-agent-registry-plan-to-tasks.md) |
+| 050 | Passkeys with Better Auth | `rpID` = hostname of `BETTER_AUTH_URL`; register needs a session, authenticate doesn't; origin + challenge make it phishing-proof | [050](050-passkeys-webauthn-better-auth.md) |
+| 051 | Safe backfill migration | Add nullable → `UPDATE` backfill → `SET NOT NULL`; unique `(track_id, key)` keeps 409 true under races | [051](051-safe-backfill-migration.md) |
+| 052 | Slugs as keys | Label "Deep work" → key `deep-work`; same slug on a track → 409; empty slug → 409 | [052](052-slugs-as-keys.md) |

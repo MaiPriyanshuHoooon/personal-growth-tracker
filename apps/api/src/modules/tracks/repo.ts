@@ -1,26 +1,34 @@
 import { and, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { Track, TrackCreate, TrackUpdate } from "@pgt/contracts";
+import { MetricCreate, MetricDefinition, Track, TrackCreate, TrackUpdate } from "@pgt/contracts";
 import type * as schema from "../../db/schema.js";
 import { metricDefinitions, tracks } from "../../db/schema.js";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-const TEMPLATE_METRICS: Record<TrackCreate["template"], { key: string; type: string; unit: string | null }[]> = {
+const TEMPLATE_METRICS: Record<TrackCreate["template"], { key: string; label: string; type: string; unit: string | null }[]> = {
   course: [
-    { key: "time", type: "duration", unit: "minutes" },
-    { key: "lessons", type: "count", unit: "lessons" },
+    { key: "time", label: "Time", type: "duration", unit: "minutes" },
+    { key: "lessons", label: "Lessons", type: "count", unit: "lessons" },
   ],
   skill: [
-    { key: "time", type: "duration", unit: "minutes" },
-    { key: "rating", type: "rating", unit: null },
+    { key: "time", label: "Time", type: "duration", unit: "minutes" },
+    { key: "rating", label: "Rating", type: "rating", unit: null },
   ],
-  habit: [{ key: "done", type: "boolean", unit: null }],
-  reading: [{ key: "pages", type: "count", unit: "pages" }],
-  project: [{ key: "time", type: "duration", unit: "minutes" }],
+  habit: [{ key: "done", label: "Done", type: "boolean", unit: null }],
+  reading: [{ key: "pages", label: "Pages", type: "count", unit: "pages" }],
+  project: [{ key: "time", label: "Time", type: "duration", unit: "minutes" }],
   blank: [],
 };
+
+const slugOf = (label: string) =>
+  label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+export class DuplicateMetricError extends Error {}
 
 const isUuid = (id: string) => z.uuid().safeParse(id).success;
 
@@ -79,6 +87,45 @@ export const createTracksRepo = (db: Db) => {
         .where(and(eq(tracks.id, id), eq(tracks.userId, userId)))
         .returning();
       return row ? Track.parse(row) : null;
+    },
+
+    async listMetrics(userId: string, trackId: string) {
+      if (!(await getTrack(userId, trackId))) return null;
+      const rows = await db
+        .select()
+        .from(metricDefinitions)
+        .where(and(eq(metricDefinitions.trackId, trackId), eq(metricDefinitions.userId, userId)))
+        .orderBy(metricDefinitions.createdAt, metricDefinitions.key);
+      return rows.map((row) => MetricDefinition.parse(row));
+    },
+
+    async createMetric(userId: string, trackId: string, input: MetricCreate) {
+      const { label, type, unit } = MetricCreate.parse(input);
+      if (!(await getTrack(userId, trackId))) return null;
+      const key = slugOf(label);
+      if (!key) throw new DuplicateMetricError();
+      const [row] = await db
+        .insert(metricDefinitions)
+        .values({ userId, trackId, key, label, type, unit: unit || null })
+        .onConflictDoNothing()
+        .returning();
+      if (!row) throw new DuplicateMetricError();
+      return MetricDefinition.parse(row);
+    },
+
+    async deleteMetric(userId: string, trackId: string, metricId: string) {
+      if (!isUuid(trackId) || !isUuid(metricId)) return false;
+      const deleted = await db
+        .delete(metricDefinitions)
+        .where(
+          and(
+            eq(metricDefinitions.id, metricId),
+            eq(metricDefinitions.trackId, trackId),
+            eq(metricDefinitions.userId, userId),
+          ),
+        )
+        .returning({ id: metricDefinitions.id });
+      return deleted.length > 0;
     },
 
     async deleteTrack(userId: string, id: string) {

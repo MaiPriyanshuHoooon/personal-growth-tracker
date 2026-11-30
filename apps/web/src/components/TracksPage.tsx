@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { TRACK_COLORS, TRACK_TEMPLATES, TrackCreate, TrackUpdate, type Track } from "@pgt/contracts";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
+import { MetricsPanel } from "./MetricsPanel";
 import { TextField } from "./TextField";
 import { createTrack, deleteTrack, listTracks, updateTrack } from "../lib/api";
 
@@ -25,14 +26,14 @@ const ColorPicker = ({ name, value, onChange }: ColorPickerProps) => (
 type TrackRowProps = { track: Track; onUpdated: (track: Track) => void; onDeleted: (id: string) => void };
 
 const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
-  const [panel, setPanel] = useState<"edit" | "delete" | null>(null);
+  const [panel, setPanel] = useState<"edit" | "delete" | "metrics" | null>(null);
   const [name, setName] = useState(track.name);
   const [color, setColor] = useState(track.color);
   const [nameError, setNameError] = useState("");
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const open = (next: "edit" | "delete") => {
+  const open = (next: "edit" | "delete" | "metrics") => {
     setName(track.name);
     setColor(track.color);
     setNameError("");
@@ -71,6 +72,9 @@ const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
       <span aria-hidden="true" className="track-dot" style={{ background: `var(--swatch-${track.color})` }} />
       <span className="t-body track-name">{track.name}</span>
       <span className="t-subhead c-2">{capitalised(track.template)}</span>
+      <Button aria-expanded={panel === "metrics"} onClick={() => (panel === "metrics" ? setPanel(null) : open("metrics"))}>
+        Metrics
+      </Button>
       <Button aria-label={`Edit ${track.name}`} onClick={() => open("edit")}>
         Edit
       </Button>
@@ -100,6 +104,7 @@ const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
           </div>
         </div>
       )}
+      {panel === "metrics" && <MetricsPanel trackId={track.id} trackName={track.name} />}
       {failed && (
         <p role="alert" className="field-error t-subhead track-panel">
           Couldn't save that change. Try again.

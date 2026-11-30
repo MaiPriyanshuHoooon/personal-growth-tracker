@@ -9,6 +9,7 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@better-auth/passkey": "^1.7.29",
     "@electric-sql/pglite": "^0.6.1",
     "@hono/node-server": "^2.1.11",
     "@neondatabase/serverless": "^1.2.2",

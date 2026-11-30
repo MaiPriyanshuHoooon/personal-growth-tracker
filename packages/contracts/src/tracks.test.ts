@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TrackCreate, TrackUpdate } from "./index";
+import { METRIC_TYPES, MetricCreate, MetricDefinition, TrackCreate, TrackUpdate } from "./index";
 
 type Row = [label: string, input: unknown, ok: boolean];
 
@@ -40,5 +40,60 @@ describe("TrackUpdate", () => {
     ["bad color", { color: "pink" }, false],
   ])("%s: %j -> valid %s", (_label, input, ok) => {
     expect(TrackUpdate.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("METRIC_TYPES", () => {
+  it("lists the six metric types in order", () => {
+    expect(METRIC_TYPES).toEqual(["number", "duration", "count", "boolean", "text", "rating"]);
+  });
+});
+
+const validMetric = { label: "Deep work", type: "duration", unit: "minutes" };
+
+describe("MetricCreate", () => {
+  it.each<Row>([
+    ["label, type and unit", validMetric, true],
+    ["no unit", { label: "Mood", type: "rating" }, true],
+    ["empty unit", { ...validMetric, unit: "" }, true],
+    ["label at 40 chars", { ...validMetric, label: "a".repeat(40) }, true],
+    ["unit at 16 chars", { ...validMetric, unit: "u".repeat(16) }, true],
+    ...(["number", "duration", "count", "boolean", "text", "rating"] as const).map(
+      (type) => [`type ${type}`, { ...validMetric, type }, true] satisfies Row,
+    ),
+    ["empty label", { ...validMetric, label: "" }, false],
+    ["whitespace-only label", { ...validMetric, label: "   " }, false],
+    ["label over 40 chars", { ...validMetric, label: "a".repeat(41) }, false],
+    ["unit over 16 chars", { ...validMetric, unit: "u".repeat(17) }, false],
+    ["bad type", { ...validMetric, type: "percent" }, false],
+    ["missing type", { label: "Deep work" }, false],
+    ["missing label", { type: "count" }, false],
+  ])("%s: %j -> valid %s", (_label, input, ok) => {
+    expect(MetricCreate.safeParse(input).success).toBe(ok);
+  });
+
+  it("trims the label", () => {
+    expect(MetricCreate.parse({ ...validMetric, label: "  Deep work  " }).label).toBe("Deep work");
+  });
+});
+
+describe("MetricDefinition", () => {
+  const definition = {
+    id: "00000000-0000-4000-8000-000000000001",
+    trackId: "00000000-0000-4000-8000-000000000002",
+    key: "deep-work",
+    label: "Deep work",
+    type: "duration",
+    unit: "minutes",
+  };
+
+  it.each<Row>([
+    ["full definition", definition, true],
+    ["null unit", { ...definition, unit: null }, true],
+    ["bad type", { ...definition, type: "percent" }, false],
+    ["missing label", { ...definition, label: undefined }, false],
+    ["non-uuid trackId", { ...definition, trackId: "abc" }, false],
+  ])("%s: %j -> valid %s", (_label, input, ok) => {
+    expect(MetricDefinition.safeParse(input).success).toBe(ok);
   });
 });

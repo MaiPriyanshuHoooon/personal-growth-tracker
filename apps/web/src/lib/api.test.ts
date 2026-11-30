@@ -47,6 +47,9 @@ import {
   logSession,
   getCoach,
   sendCoachTurn,
+  listMetrics,
+  createMetric,
+  deleteMetric,
 } from "./api";
 import {
   PROPOSAL_ID,
@@ -78,6 +81,8 @@ import {
   repertoireJson,
   tempoDetailJson,
   tempoLogJson,
+  METRIC_ID,
+  metricJson,
 } from "./fetch-stub.fixture";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
@@ -90,6 +95,8 @@ const CARD_ID = "88888888-8888-4888-8888-888888888888";
 const GAP_ID = "99999999-9999-4999-8999-999999999999";
 const cardInput = { topic: "Graphs", front: "When is BFS optimal?", back: "Unweighted shortest paths" };
 const gapInput = { topic: "Union find", note: "Forgot path compression" };
+
+const metricInput = { label: "Deep work", type: "duration" as const, unit: "minutes" };
 
 const exerciseInput = { name: "Spider walk", kind: "technique" as const, targetBpm: 120 };
 const songInput = { title: "Blackbird", artist: "The Beatles" };
@@ -115,6 +122,9 @@ describe("api client requests", () => {
     ["createTrack", () => createTrack(input), "POST", "/api/tracks", input],
     ["updateTrack", () => updateTrack(TRACK_ID, trackUpdate), "PATCH", `/api/tracks/${TRACK_ID}`, trackUpdate],
     ["deleteTrack", () => deleteTrack(TRACK_ID), "DELETE", `/api/tracks/${TRACK_ID}`, undefined],
+    ["listMetrics", () => listMetrics(TRACK_ID), "GET", `/api/tracks/${TRACK_ID}/metrics`, undefined],
+    ["createMetric", () => createMetric(TRACK_ID, metricInput), "POST", `/api/tracks/${TRACK_ID}/metrics`, metricInput],
+    ["deleteMetric", () => deleteMetric(TRACK_ID, METRIC_ID), "DELETE", `/api/tracks/${TRACK_ID}/metrics/${METRIC_ID}`, undefined],
     ["getToday", () => getToday(), "GET", "/api/today", undefined],
     ["getToday with a date", () => getToday("2026-12-01"), "GET", "/api/today?date=2026-12-01", undefined],
     ["createTask", () => createTask(taskInput), "POST", "/api/tasks", taskInput],
@@ -240,9 +250,20 @@ describe("tracks and tasks mapping", () => {
     expect(track.updatedAt).toBeInstanceOf(Date);
   });
 
-  it("deleteTrack resolves with nothing on 204", async () => {
+  it.each([
+    ["deleteTrack", () => deleteTrack(TRACK_ID)],
+    ["deleteMetric", () => deleteMetric(TRACK_ID, METRIC_ID)],
+  ])("%s resolves with nothing on 204", async (_label, call) => {
     respondWith(new Response(null, { status: 204 }));
-    await expect(deleteTrack(TRACK_ID)).resolves.toBeUndefined();
+    await expect(call()).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["listMetrics", () => listMetrics(TRACK_ID), json([metricJson(), metricJson({ id: "66666666-6666-4666-8666-666666666666", key: "lessons", label: "Lessons", type: "count", unit: null })]), [{ key: "time", label: "Time", type: "duration", unit: "minutes" }, { key: "lessons", label: "Lessons", type: "count", unit: null }]],
+    ["createMetric", () => createMetric(TRACK_ID, metricInput), json(metricJson({ key: "deep-work", label: "Deep work" }), 201), { key: "deep-work", label: "Deep work", type: "duration", unit: "minutes", trackId: TRACK_ID }],
+  ] as const)("%s returns parsed metric definitions", async (_label, call, response, expected) => {
+    respondWith(response);
+    expect(await call()).toMatchObject(expected);
   });
 
   it.each([
@@ -255,6 +276,10 @@ describe("tracks and tasks mapping", () => {
     ["deleteTrack signed out", () => deleteTrack(TRACK_ID), problem(401, "Unauthorized"), 401, "Unauthorized"],
     ["deleteTrack of another user's track", () => deleteTrack(TRACK_ID), problem(404, "Not Found"), 404, "Not Found"],
     ["deleteTrack server error", () => deleteTrack(TRACK_ID), problem(500, "Internal Server Error"), 500, "Internal Server Error"],
+    ["listMetrics of another user's track", () => listMetrics(TRACK_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["createMetric duplicate key", () => createMetric(TRACK_ID, metricInput), problem(409, "Conflict"), 409, "Conflict"],
+    ["createMetric invalid body", () => createMetric(TRACK_ID, metricInput), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["deleteMetric of another user's metric", () => deleteMetric(TRACK_ID, METRIC_ID), problem(404, "Not Found"), 404, "Not Found"],
     ["getToday signed out", () => getToday(), problem(401, "Unauthorized"), 401, "Unauthorized"],
     ["getToday bad date", () => getToday("2026-02-30"), problem(400, "Bad Request"), 400, "Bad Request"],
     ["createTask invalid body", () => createTask(taskInput), problem(400, "Bad Request"), 400, "Bad Request"],
@@ -295,6 +320,8 @@ describe("tracks and tasks mapping", () => {
   it.each([
     ["listTracks", () => listTracks(), json([{ id: "nope" }])],
     ["updateTrack", () => updateTrack(TRACK_ID, trackUpdate), json({ id: TRACK_ID })],
+    ["listMetrics", () => listMetrics(TRACK_ID), json([{ id: "nope" }])],
+    ["createMetric", () => createMetric(TRACK_ID, metricInput), json({ ...metricJson(), type: "percent" })],
   ])("%s rejects a malformed payload", async (_label, call, response) => {
     respondWith(response);
     await expect(call()).rejects.toBeDefined();

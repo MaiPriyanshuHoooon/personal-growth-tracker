@@ -5,6 +5,7 @@ import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { TextField } from "./TextField";
 import { signIn, signUp, verifyTotp } from "../lib/api";
+import { passkeysSupported, signInWithPasskey } from "../lib/passkey";
 import { settle, stagger } from "../lib/motion";
 
 type Mode = "in" | "up" | "code";
@@ -47,6 +48,20 @@ export const SignInPage = ({ onSignedIn }: { onSignedIn: () => void }) => {
     if (result.status === "ok") onSignedIn();
     else if (result.status === "totp") setMode("code");
     else setError(result.message);
+  };
+
+  const passkeySignIn = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await signInWithPasskey();
+      if (result.status === "ok") onSignedIn();
+      else setError(result.message);
+    } catch {
+      setError("Passkey sign-in failed. Try again or use your password.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const toggle = () => {
@@ -104,6 +119,11 @@ export const SignInPage = ({ onSignedIn }: { onSignedIn: () => void }) => {
               {submitLabels[mode]}
             </Button>
           </form>
+          {mode === "in" && passkeysSupported() && (
+            <Button disabled={busy} onClick={passkeySignIn} className="btn-block btn-quiet">
+              Sign in with a passkey
+            </Button>
+          )}
           {mode !== "code" && (
             <button type="button" onClick={toggle} className="link-btn">
               {mode === "in" ? "Create account" : "Sign in instead"}

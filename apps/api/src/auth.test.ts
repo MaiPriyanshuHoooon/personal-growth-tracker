@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as OTPAuth from "otpauth";
-import { PASSWORD, createTestApp, expectProblem } from "./http-client.fixture";
+import { PASSWORD, createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 
 const sessionCookieOf = (res: Response) => res.headers.getSetCookie().find((cookie) => cookie.includes("session_token="));
 
@@ -104,5 +104,71 @@ describe("auth: TOTP two-factor", () => {
     expect(secondFactor.status).toBe(200);
     expect(sessionCookieOf(secondFactor)).toBeDefined();
     expect((await device.send("GET", "/tracks")).status).toBe(200);
+  });
+});
+
+const passkeyOptions = async (user: TestClient, path: string) => {
+  const viaGet = await user.send("GET", path);
+  return viaGet.status === 404 || viaGet.status === 405 ? user.send("POST", path, {}) : viaGet;
+};
+
+describe("auth: passkeys", () => {
+  it.each([
+    ["registration options", "options", "/auth/passkey/generate-register-options"],
+    ["list passkeys", "options", "/auth/passkey/list-user-passkeys"],
+    ["delete passkey", "POST", "/auth/passkey/delete-passkey"],
+  ] as const)("%s returns 401 when signed out", async (_label, mode, path) => {
+    const { client } = await createTestApp();
+    const anonymous = client();
+    const res = mode === "options" ? await passkeyOptions(anonymous, path) : await anonymous.send(mode, path, { id: "missing" });
+    expect(res.status).toBe(401);
+  });
+
+  it("registration options for a signed-in user name the localhost relying party and the user's email", async () => {
+    const { signedUp } = await createTestApp();
+    const alice = await signedUp("alice@example.com");
+    const res = await passkeyOptions(alice, "/auth/passkey/generate-register-options");
+    expect(res.status).toBe(200);
+    const options = await res.json();
+    expect(options).toMatchObject({
+      challenge: expect.stringMatching(/.{16,}/),
+      rp: { id: "localhost", name: "Growth" },
+      user: { name: "alice@example.com" },
+      authenticatorSelection: { userVerification: "preferred" },
+    });
+  });
+
+  it("registration options issue a fresh challenge per request", async () => {
+    const { signedUp } = await createTestApp();
+    const alice = await signedUp("alice@example.com");
+    const responses = [
+      await passkeyOptions(alice, "/auth/passkey/generate-register-options"),
+      await passkeyOptions(alice, "/auth/passkey/generate-register-options"),
+    ];
+    expect(responses.map((res) => res.status)).toEqual([200, 200]);
+    const [first, second] = await Promise.all(responses.map((res) => res.json()));
+    expect(first.challenge).toEqual(expect.any(String));
+    expect(second.challenge).not.toBe(first.challenge);
+  });
+
+  it("authentication options work signed out for the localhost relying party", async () => {
+    const { client } = await createTestApp();
+    const res = await passkeyOptions(client(), "/auth/passkey/generate-authenticate-options");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      challenge: expect.stringMatching(/.{16,}/),
+      rpId: "localhost",
+      userVerification: "preferred",
+    });
+  });
+
+  it("a new user has no passkeys and never sees another user's", async () => {
+    const { signedUp } = await createTestApp();
+    const alice = await signedUp("alice@example.com");
+    const bob = await signedUp("bob@example.com");
+    await passkeyOptions(bob, "/auth/passkey/generate-register-options");
+    const res = await passkeyOptions(alice, "/auth/passkey/list-user-passkeys");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([]);
   });
 });

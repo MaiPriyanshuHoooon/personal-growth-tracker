@@ -2,6 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SignInPage } from "./SignInPage";
 import { callsTo, json, never, sessionBody, stubFetch } from "../lib/fetch-stub.fixture";
+import { passkeysSupported, signInWithPasskey } from "../lib/passkey";
+
+vi.mock("../lib/passkey", () => ({
+  passkeysSupported: vi.fn(() => false),
+  listPasskeys: vi.fn(),
+  addPasskey: vi.fn(),
+  deletePasskey: vi.fn(),
+  signInWithPasskey: vi.fn(),
+}));
 
 const generic = "Incorrect email or password.";
 const signInUrl = "/api/auth/sign-in/email";
@@ -19,7 +28,15 @@ const liveRegionOf = (el: HTMLElement) => el.closest<HTMLElement>('[aria-live], 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.mocked(passkeysSupported).mockReset().mockReturnValue(false);
+  vi.mocked(signInWithPasskey).mockReset();
 });
+
+const passkeyButton = () => screen.queryByRole("button", { name: "Sign in with a passkey" });
+const supportPasskeys = () => {
+  vi.stubGlobal("PublicKeyCredential", class {});
+  vi.mocked(passkeysSupported).mockReturnValue(true);
+};
 
 describe("SignInPage", () => {
   it.each([
@@ -138,5 +155,43 @@ describe("SignInPage", () => {
     const calls = callsTo(fetchMock, "POST", totpUrl);
     expect(calls).toHaveLength(verifyCalls);
     if (verifyCalls) expect(calls[0]?.body).toMatchObject({ code: value });
+  });
+
+  it.each([
+    ["supported", true, 1],
+    ["unsupported", false, 0],
+  ])("passkey sign-in button when passkeys are %s", (_label, supported, count) => {
+    stubFetch({});
+    if (supported) supportPasskeys();
+    else vi.stubGlobal("PublicKeyCredential", undefined);
+    render(<SignInPage onSignedIn={vi.fn()} />);
+    expect(screen.queryAllByRole("button", { name: "Sign in with a passkey" })).toHaveLength(count);
+  });
+
+  it("signs in with a passkey and calls onSignedIn without a password request", async () => {
+    const fetchMock = stubFetch({});
+    supportPasskeys();
+    vi.mocked(signInWithPasskey).mockResolvedValue({ status: "ok" });
+    const onSignedIn = vi.fn();
+    render(<SignInPage onSignedIn={onSignedIn} />);
+    fireEvent.click(passkeyButton()!);
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    expect(signInWithPasskey).toHaveBeenCalled();
+    expect(callsTo(fetchMock, "POST", signInUrl)).toHaveLength(0);
+  });
+
+  it.each([
+    ["the client reports an error", () => vi.mocked(signInWithPasskey).mockResolvedValue({ status: "error", message: "Passkey sign-in failed." })],
+    ["the client throws", () => vi.mocked(signInWithPasskey).mockRejectedValue(new Error("NotAllowedError"))],
+  ])("passkey sign-in failure when %s shows an error in a live region", async (_label, arrange) => {
+    stubFetch({});
+    supportPasskeys();
+    arrange();
+    const onSignedIn = vi.fn();
+    render(<SignInPage onSignedIn={onSignedIn} />);
+    fireEvent.click(passkeyButton()!);
+    const message = await screen.findByText(/passkey/i, { selector: '[aria-live] *, [role="alert"], [role="alert"] *' });
+    expect(liveRegionOf(message)).not.toBeNull();
+    expect(onSignedIn).not.toHaveBeenCalled();
   });
 });

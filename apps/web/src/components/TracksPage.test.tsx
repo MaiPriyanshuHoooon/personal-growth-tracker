@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TracksPage } from "./TracksPage";
-import { callsTo, json, problem, requestOf, stubFetch, trackJson } from "../lib/fetch-stub.fixture";
+import { METRIC_ID, callsTo, json, metricJson, problem, requestOf, stubFetch, trackJson } from "../lib/fetch-stub.fixture";
 
 const templates = [
   ["course", "Course"],
@@ -34,6 +34,21 @@ const renderTracks = async (routes: Parameters<typeof stubFetch>[0] = {}) => {
   const fetchMock = stubFetch({ "GET /api/tracks": twoTracks, ...routes });
   render(<TracksPage />);
   await screen.findByRole("list", { name: "Tracks" });
+  return fetchMock;
+};
+
+const METRICS_URL = `/api/tracks/${DSA_ID}/metrics`;
+const LESSONS_ID = "66666666-6666-4666-8666-666666666666";
+const dsaMetrics = () =>
+  json([metricJson(), metricJson({ id: LESSONS_ID, key: "lessons", label: "Lessons", type: "count", unit: "chapters" })]);
+const metricsToggle = (name: string) => rowButton(name, "Metrics");
+const metricsOf = (name: string) => within(within(rowOf(name)).getByRole("list", { name: `Metrics for ${name}` }));
+const metricForm = (name: string) => within(within(rowOf(name)).getByRole("form", { name: `New metric for ${name}` }));
+
+const openMetrics = async (routes: Parameters<typeof stubFetch>[0] = {}) => {
+  const fetchMock = await renderTracks({ [`GET ${METRICS_URL}`]: dsaMetrics, ...routes });
+  fireEvent.click(metricsToggle("DSA"));
+  await waitFor(() => expect(metricsOf("DSA").getAllByRole("listitem")).toHaveLength(2));
   return fetchMock;
 };
 
@@ -242,5 +257,114 @@ describe("TracksPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete track" }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(rowOf("DSA")).toBeDefined();
+  });
+
+  it("keeps the Metrics disclosure collapsed until opened, then loads that track's metrics", async () => {
+    const fetchMock = await renderTracks({ [`GET ${METRICS_URL}`]: dsaMetrics });
+    expect(metricsToggle("DSA").getAttribute("aria-expanded")).toBe("false");
+    expect(callsTo(fetchMock, "GET", METRICS_URL)).toHaveLength(0);
+    fireEvent.click(metricsToggle("DSA"));
+    await waitFor(() => expect(metricsOf("DSA").getAllByRole("listitem")).toHaveLength(2));
+    expect(metricsToggle("DSA").getAttribute("aria-expanded")).toBe("true");
+    expect(callsTo(fetchMock, "GET", METRICS_URL)).toHaveLength(1);
+  });
+
+  it.each([
+    ["Time", "duration", "minutes"],
+    ["Lessons", "count", "chapters"],
+  ])("lists the metric %s with a %s type chip and its unit", async (label, type, unit) => {
+    await openMetrics();
+    const item = metricsOf("DSA")
+      .getAllByRole("listitem")
+      .find((li) => within(li).queryByText(label)) as HTMLElement;
+    expect(item).toBeDefined();
+    expect(within(item).getByText(exact(type))).toBeDefined();
+    expect(within(item).getByText(new RegExp(unit, "i"))).toBeDefined();
+  });
+
+  it("the add-metric form offers the six metric types", async () => {
+    await openMetrics();
+    const options = within(metricForm("DSA").getByRole("combobox", { name: "Type" })).getAllByRole("option") as HTMLOptionElement[];
+    expect(options.map((o) => o.value)).toEqual(["number", "duration", "count", "boolean", "text", "rating"]);
+  });
+
+  it("adds a metric with label, type and unit and shows it in the list", async () => {
+    const fetchMock = await openMetrics({
+      [`POST ${METRICS_URL}`]: () => json(metricJson({ id: "77777777-7777-4777-8777-777777777771", key: "deep-work", label: "Deep work", type: "duration", unit: "hours" }), 201),
+    });
+    fireEvent.change(metricForm("DSA").getByLabelText("Label"), { target: { value: "Deep work" } });
+    fireEvent.change(metricForm("DSA").getByRole("combobox", { name: "Type" }), { target: { value: "duration" } });
+    fireEvent.change(metricForm("DSA").getByLabelText("Unit"), { target: { value: "hours" } });
+    fireEvent.click(metricForm("DSA").getByRole("button", { name: "Add metric" }));
+    await waitFor(() => expect(metricsOf("DSA").getAllByRole("listitem")).toHaveLength(3));
+    expect(metricsOf("DSA").getByText("Deep work")).toBeDefined();
+    expect(callsTo(fetchMock, "POST", METRICS_URL)[0]?.body).toEqual({ label: "Deep work", type: "duration", unit: "hours" });
+    await waitFor(() => expect((metricForm("DSA").getByLabelText("Label") as HTMLInputElement).value).toBe(""));
+  });
+
+  it.each([
+    ["empty", ""],
+    ["whitespace only", "   "],
+    ["over 40 characters", "x".repeat(41)],
+  ])("rejects a %s metric label inline without calling the api", async (_label, value) => {
+    const fetchMock = await openMetrics();
+    fireEvent.change(metricForm("DSA").getByLabelText("Label"), { target: { value } });
+    fireEvent.click(metricForm("DSA").getByRole("button", { name: "Add metric" }));
+    const label = metricForm("DSA").getByLabelText("Label");
+    await waitFor(() => expect(label.getAttribute("aria-invalid")).toBe("true"));
+    expect(callsTo(fetchMock, "POST", METRICS_URL)).toHaveLength(0);
+  });
+
+  it.each([
+    ["a duplicate key", () => problem(409, "Conflict")],
+    ["server error", () => problem(500, "Internal Server Error")],
+  ])("shows an alert and keeps the metrics when adding fails with %s", async (_label, reply) => {
+    await openMetrics({ [`POST ${METRICS_URL}`]: reply });
+    fireEvent.change(metricForm("DSA").getByLabelText("Label"), { target: { value: "Time" } });
+    fireEvent.click(metricForm("DSA").getByRole("button", { name: "Add metric" }));
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect(metricsOf("DSA").getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("deletes a metric only after in-page confirmation", async () => {
+    const confirmSpy = vi.fn(() => true);
+    vi.stubGlobal("confirm", confirmSpy);
+    const fetchMock = await openMetrics({ [`DELETE ${METRICS_URL}/${METRIC_ID}`]: () => new Response(null, { status: 204 }) });
+    fireEvent.click(metricsOf("DSA").getByRole("button", { name: "Delete Time" }));
+    expect(callsTo(fetchMock, "DELETE", `${METRICS_URL}/${METRIC_ID}`)).toHaveLength(0);
+    fireEvent.click(within(rowOf("DSA")).getByRole("button", { name: "Delete metric" }));
+    await waitFor(() => expect(metricsOf("DSA").getAllByRole("listitem")).toHaveLength(1));
+    expect(metricsOf("DSA").getByText("Lessons")).toBeDefined();
+    expect(callsTo(fetchMock, "DELETE", `${METRICS_URL}/${METRIC_ID}`)).toHaveLength(1);
+    expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it("cancelling the metric delete confirmation makes no call and keeps the metric", async () => {
+    const fetchMock = await openMetrics();
+    fireEvent.click(metricsOf("DSA").getByRole("button", { name: "Delete Time" }));
+    fireEvent.click(within(rowOf("DSA")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(rowOf("DSA")).queryByRole("button", { name: "Delete metric" })).toBeNull());
+    expect(metricsOf("DSA").getAllByRole("listitem")).toHaveLength(2);
+    expect(fetchMock.mock.calls.map((c) => requestOf(c as unknown[])).filter((r) => r.method === "DELETE")).toHaveLength(0);
+  });
+
+  it.each([
+    ["another user's metric", () => problem(404, "Not Found")],
+    ["server error", () => problem(500, "Internal Server Error")],
+  ])("shows an alert and keeps the metric when deleting fails with %s", async (_label, reply) => {
+    await openMetrics({ [`DELETE ${METRICS_URL}/${METRIC_ID}`]: reply });
+    fireEvent.click(metricsOf("DSA").getByRole("button", { name: "Delete Time" }));
+    fireEvent.click(within(rowOf("DSA")).getByRole("button", { name: "Delete metric" }));
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect(metricsOf("DSA").getByText("Time")).toBeDefined();
+  });
+
+  it.each([
+    ["another user's track", () => problem(404, "Not Found")],
+    ["server error", () => problem(500, "Internal Server Error")],
+  ])("shows an alert when loading metrics fails with %s", async (_label, reply) => {
+    await renderTracks({ [`GET ${METRICS_URL}`]: reply });
+    fireEvent.click(metricsToggle("DSA"));
+    expect(await screen.findByRole("alert")).toBeDefined();
   });
 });
