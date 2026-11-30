@@ -125,3 +125,40 @@ def test_gemini_adapter_construction_without_network(monkeypatch, env, model, co
     else:
         with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
             GeminiAdapter()
+
+
+class RecordingModels:
+    def __init__(self, usage):
+        self.usage = usage
+        self.config = None
+
+    def generate_content(self, model, contents, config):
+        from types import SimpleNamespace
+
+        self.config = config
+        return SimpleNamespace(text="hi", function_calls=None, usage_metadata=self.usage)
+
+
+@pytest.mark.parametrize(
+    ("thoughts", "tokens_out"),
+    [(None, 7), (0, 7), (40, 47)],
+)
+def test_gemini_adapter_bounds_output_and_counts_thinking(monkeypatch, thoughts, tokens_out):
+    from types import SimpleNamespace
+
+    from google.genai import types
+
+    from agents_svc.gateway.core import Message
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    adapter = GeminiAdapter()
+    models = RecordingModels(
+        SimpleNamespace(
+            prompt_token_count=3, candidates_token_count=7, thoughts_token_count=thoughts
+        )
+    )
+    adapter._client = SimpleNamespace(models=models)
+    response = adapter.generate([Message(role="user", content="hello")], [])
+    assert (response.tokens_in, response.tokens_out) == (3, tokens_out)
+    assert models.config.max_output_tokens == 1024
+    assert models.config.thinking_config.thinking_level == types.ThinkingLevel.LOW

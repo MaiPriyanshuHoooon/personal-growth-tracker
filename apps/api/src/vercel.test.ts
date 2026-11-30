@@ -67,3 +67,14 @@ describe("vercelApp /api/cron/daily", () => {
     else expect(await res.json()).toEqual({ ran: [] });
   });
 });
+
+describe("vercel function duration", () => {
+  it("outlasts the agents client timeout so slow model turns are not cut off", async () => {
+    const { AGENTS_TIMEOUT_MS } = await import("./modules/interview/agents-client");
+    const { readFileSync } = await import("node:fs");
+    const config = JSON.parse(readFileSync(new URL("../../../vercel.json", import.meta.url), "utf8"));
+    const maxDuration = config.functions["api/index.ts"].maxDuration;
+    expect(AGENTS_TIMEOUT_MS).toBeGreaterThanOrEqual(45_000);
+    expect(maxDuration * 1000).toBeGreaterThan(AGENTS_TIMEOUT_MS + 5_000);
+  });
+});

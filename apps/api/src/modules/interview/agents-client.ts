@@ -21,7 +21,7 @@ export type AgentsClient = {
 
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-const DEFAULT_TIMEOUT_MS = 10_000;
+export const AGENTS_TIMEOUT_MS = 50_000;
 
 const Usage = z.object({ tokens_in: z.number().int().min(0), tokens_out: z.number().int().min(0), model: z.string() });
 
@@ -54,7 +54,7 @@ export const createHttpAgentsClient = ({
   url,
   token,
   fetch,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs = AGENTS_TIMEOUT_MS,
 }: {
   url: string;
   token: string;

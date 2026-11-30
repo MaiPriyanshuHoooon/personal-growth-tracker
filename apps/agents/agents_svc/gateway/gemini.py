@@ -6,6 +6,8 @@ from google.genai import types
 
 from agents_svc.gateway.core import DEFAULT_MODEL, Message, ModelResponse, ToolCall, ToolSpec
 
+MAX_OUTPUT_TOKENS = 1024
+
 
 class GeminiAdapter:
     def __init__(self, model: str | None = None):
@@ -34,6 +36,8 @@ class GeminiAdapter:
         config = types.GenerateContentConfig(
             system_instruction=system or None,
             tools=[types.Tool(function_declarations=declarations)] if declarations else None,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
         )
         response = self._client.models.generate_content(
             model=self.model, contents=contents, config=config
@@ -46,5 +50,9 @@ class GeminiAdapter:
                 for call in response.function_calls or []
             ],
             tokens_in=(usage.prompt_token_count or 0) if usage else 0,
-            tokens_out=(usage.candidates_token_count or 0) if usage else 0,
+            tokens_out=(
+                (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
+                if usage
+                else 0
+            ),
         )
