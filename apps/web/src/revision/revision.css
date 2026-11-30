@@ -1,0 +1,19 @@
+.revise-front { margin: 0; }
+.revise-back { margin: 0; padding-top: var(--s3); border-top: 1px solid var(--hairline); }
+.revise-badge {
+  justify-self: start;
+  padding: var(--s1) var(--s3);
+  border-radius: var(--r-pill);
+  background: var(--tint-fill);
+  color: var(--tint);
+}
+.revise-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+
+.revise-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s2); list-style: none; margin: 0; padding: 0; }
+.revise-day { display: grid; justify-items: center; gap: var(--s1); padding: var(--s2) 0; border-radius: var(--r-chip); background: var(--fill-3); }
+.revise-day[data-busy="true"] { background: var(--tint-fill); color: var(--tint); }
+
+.revise-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.revise-item { display: grid; gap: var(--s2); padding: var(--s3) 0; }
+.revise-item + .revise-item { border-top: 1px solid var(--hairline); }
+.revise-item-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); }

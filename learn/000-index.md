@@ -35,6 +35,9 @@ flowchart LR
   DZ --> SEED[035 Idempotent seed]
   RS --> BU[036 Batched UPDATE]
   TI -.scopes.-> BU
+  SR --> FIS[040 Fixed-interval scheduler] --> SDS[041 Seeded shuffle]
+  SF --> SL[042 Stateless services]
+  ST -.replaced by.-> SL
 ```
 
 | # | Concept | One-line why | Link |
@@ -78,3 +81,6 @@ flowchart LR
 | 037 | Tool allowlist + proposals | Runner refuses tools not on the agent allowlist; write tools return proposals; user text escaped inside `<data>` | [037](037-tool-allowlist-and-proposals.md) |
 | 038 | YIN pitch detection | Normalised self-difference, first dip under 0.15, parabola between samples; silence/noise → `null`; tuner within ±5 cents | [038](038-yin-pitch-detection.md) |
 | 039 | Web Audio lookahead scheduling | 25 ms timer books every beat in the next 100 ms on the audio clock; grid by beat index; gain envelope click | [039](039-web-audio-lookahead-scheduling.md) |
+| 040 | Fixed-interval scheduler | `Scheduler.next`: 1/3/7/21/45, 3 and 7 snap to Sunday, 45 → monthly pool on first Sunday, miss → +1; FSRS swaps in later | [040](040-fixed-interval-scheduler.md) |
+| 041 | Seeded deterministic shuffle | FNV-1a hash of `userId\|date` seeds mulberry32 → same 5 cumulative cards all day, new set tomorrow | [041](041-seeded-deterministic-shuffle.md) |
+| 042 | Stateless services | Agents keep nothing; TS API sends history per turn and owns caps, so cold starts lose nothing | [042](042-stateless-services.md) |

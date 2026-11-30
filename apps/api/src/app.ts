@@ -14,6 +14,7 @@ import * as schema from "./db/schema.js";
 import { createTracksService } from "./modules/tracks/index.js";
 import { createTasksService, DayFullError, istToday } from "./modules/tasks/index.js";
 import { createPlanningService } from "./modules/planning/index.js";
+import { createRevisionService } from "./modules/revision/index.js";
 import type { Db } from "./modules/tracks/repo.js";
 
 const problem = (status: number, title: string) =>
@@ -51,7 +52,7 @@ const buildServices = (basePath: string, options: AppOptions) => {
     plugins: [twoFactor()],
   });
   const clock = { now: options.now ?? (() => new Date()) };
-  return { auth, clock, tracks: createTracksService(db), tasks: createTasksService(db, clock), planning: createPlanningService(db) };
+  return { auth, clock, tracks: createTracksService(db), tasks: createTasksService(db, clock), planning: createPlanningService(db), revision: createRevisionService(db, clock) };
 };
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
@@ -172,6 +173,37 @@ export const createApp = (options: AppOptions = {}) => {
     const ics = await planning.calendarIcs(c.get("userId"), istToday(clock), clock.now());
     return c.body(ics, 200, { "content-type": "text/calendar; charset=utf-8" });
   });
+
+  api.use("/cards", requireUser);
+  api.use("/cards/*", requireUser);
+  api.use("/gaps", requireUser);
+  api.use("/gaps/*", requireUser);
+  api.use("/revision/*", requireUser);
+
+  api.get("/revision/due", async (c) => c.json(await getServices().revision.getDue(c.get("userId"), c.req.query("date"))));
+  api.get("/cards", async (c) => c.json(await getServices().revision.listCards(c.get("userId"))));
+  api.post("/cards", async (c) => c.json(await getServices().revision.createCard(c.get("userId"), await readJson(c.req.raw)), 201));
+  api.patch("/cards/:id", async (c) => {
+    const card = await getServices().revision.updateCard(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
+    return card ? c.json(card) : problem(404, "Not Found");
+  });
+  api.delete("/cards/:id", async (c) =>
+    (await getServices().revision.deleteCard(c.get("userId"), c.req.param("id"))) ? c.body(null, 204) : problem(404, "Not Found"),
+  );
+  api.post("/cards/:id/review", async (c) => {
+    const card = await getServices().revision.reviewCard(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
+    return card ? c.json(card) : problem(404, "Not Found");
+  });
+
+  api.get("/gaps", async (c) => c.json(await getServices().revision.listGaps(c.get("userId"))));
+  api.post("/gaps", async (c) => c.json(await getServices().revision.createGap(c.get("userId"), await readJson(c.req.raw)), 201));
+  api.post("/gaps/:id/card", async (c) => {
+    const card = await getServices().revision.gapToCard(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
+    return card ? c.json(card, 201) : problem(404, "Not Found");
+  });
+  api.delete("/gaps/:id", async (c) =>
+    (await getServices().revision.deleteGap(c.get("userId"), c.req.param("id"))) ? c.body(null, 204) : problem(404, "Not Found"),
+  );
 
   api.notFound(() => problem(404, "Not Found"));
 

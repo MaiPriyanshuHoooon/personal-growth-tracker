@@ -11,6 +11,7 @@ const accents = ["Azure", "Spruce", "Ember", "Violet", "Crimson"];
 const scenes = ["Calm", "Seasons", "Cosmos", "Aurora", "Ocean"];
 const motions = ["Full", "Reduced", "Off"];
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
+const isoToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
 afterEach(() => {
   cleanup();
@@ -157,8 +158,17 @@ describe("AppShell", () => {
     ["Insights", "the activity heatmap", async (main: ReturnType<typeof within>) => {
       expect(await main.findByRole("heading", { name: "Activity" })).toBeDefined();
     }],
+    ["Revise", "the revision session", async (main: ReturnType<typeof within>) => {
+      expect(await main.findByText("All caught up")).toBeDefined();
+      expect(main.getByRole("form", { name: "Add card" })).toBeDefined();
+    }],
   ])("%s opens %s", async (tab, _label, expectPage) => {
-    stubFetch({ "GET /api/tracks": () => json([]), "GET /api/plan": () => problem(404, "Not Found") });
+    stubFetch({
+      "GET /api/tracks": () => json([]),
+      "GET /api/plan": () => problem(404, "Not Found"),
+      [`GET /api/revision/due?date=${isoToday()}`]: () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
+      "GET /api/gaps": () => json([]),
+    });
     render(<AppShell />);
     fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: tab }));
     await expectPage(within(screen.getByRole("main")));

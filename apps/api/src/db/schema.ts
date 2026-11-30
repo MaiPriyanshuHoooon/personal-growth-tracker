@@ -182,3 +182,45 @@ export const rateLimit = pgTable("rate_limit", {
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
+
+export const cardPool = pgEnum("card_pool", ["active", "monthly"]);
+export const cardSource = pgEnum("card_source", ["manual", "gap", "mock"]);
+export const reviewGrade = pgEnum("review_grade", ["pass", "miss"]);
+export const gapStatus = pgEnum("gap_status", ["open", "carded"]);
+
+export const cards = pgTable(
+  "cards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    topic: text("topic").notNull(),
+    front: text("front").notNull(),
+    back: text("back").notNull(),
+    step: integer("step").notNull(),
+    dueOn: date("due_on", { mode: "string" }).notNull(),
+    pool: cardPool("pool").notNull().default("active"),
+    source: cardSource("source").notNull().default("manual"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("cards_user_id_due_on_idx").on(table.userId, table.dueOn)],
+);
+
+export const reviewLogs = pgTable("review_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  cardId: uuid("card_id").notNull().references(() => cards.id, { onDelete: "cascade" }),
+  grade: reviewGrade("grade").notNull(),
+  reviewedOn: date("reviewed_on", { mode: "string" }).notNull(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const gapItems = pgTable("gap_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  topic: text("topic").notNull(),
+  note: text("note").notNull(),
+  status: gapStatus("status").notNull().default("open"),
+  cardId: uuid("card_id").references(() => cards.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

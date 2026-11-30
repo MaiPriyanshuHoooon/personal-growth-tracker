@@ -125,3 +125,64 @@ export type ActivityResponse = z.infer<typeof ActivityResponse>;
 
 export const ActivityDayResponse = z.object({ day: ActivityDay, tasks: z.array(Task) });
 export type ActivityDayResponse = z.infer<typeof ActivityDayResponse>;
+
+export const CARD_POOLS = ["active", "monthly"] as const;
+export const CARD_SOURCES = ["manual", "gap", "mock"] as const;
+export const CARD_GRADES = ["pass", "miss"] as const;
+export const GAP_STATUSES = ["open", "carded"] as const;
+
+const CardTopic = z.string().trim().min(1).max(80);
+const CardFront = z.string().min(1).max(500);
+const CardBack = z.string().min(1).max(2000);
+
+export const Card = z.object({
+  id: z.uuid(),
+  topic: CardTopic,
+  front: CardFront,
+  back: CardBack,
+  step: z.number().int().min(0).max(4),
+  dueOn: IsoDate,
+  pool: z.enum(CARD_POOLS),
+  source: z.enum(CARD_SOURCES),
+  resolveFromBlank: z.boolean(),
+  createdAt: z.coerce.date(),
+});
+export type Card = z.infer<typeof Card>;
+
+export const CardCreate = z.object({
+  topic: CardTopic,
+  front: CardFront,
+  back: CardBack,
+  source: z.enum(CARD_SOURCES).default("manual"),
+});
+export type CardCreate = z.infer<typeof CardCreate>;
+
+export const CardUpdate = z.object({ topic: CardTopic, front: CardFront, back: CardBack }).partial();
+export type CardUpdate = z.infer<typeof CardUpdate>;
+
+export const CardReview = z.object({ grade: z.enum(CARD_GRADES) });
+export type CardReview = z.infer<typeof CardReview>;
+
+export const DueResponse = z.object({
+  date: IsoDate,
+  due: z.array(Card),
+  cumulative: z.array(Card),
+  upcoming: z.array(z.object({ date: IsoDate, count: Count })),
+});
+export type DueResponse = z.infer<typeof DueResponse>;
+
+export const GapItem = z.object({
+  id: z.uuid(),
+  topic: CardTopic,
+  note: z.string().max(500),
+  status: z.enum(GAP_STATUSES),
+  cardId: z.uuid().nullable(),
+  createdAt: z.coerce.date(),
+});
+export type GapItem = z.infer<typeof GapItem>;
+
+export const GapCreate = z.object({ topic: CardTopic, note: z.string().max(500) });
+export type GapCreate = z.infer<typeof GapCreate>;
+
+export const GapToCard = z.object({ front: CardFront, back: CardBack });
+export type GapToCard = z.infer<typeof GapToCard>;

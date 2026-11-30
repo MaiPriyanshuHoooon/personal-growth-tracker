@@ -6,6 +6,12 @@ import {
   createTask,
   createTrack,
   deleteTrack,
+  createCard,
+  createGap,
+  gapToCard,
+  getDue,
+  listGaps,
+  reviewCard,
   getActivity,
   getActivityDay,
   getPlan,
@@ -29,6 +35,11 @@ const TRACK_ID = "11111111-1111-4111-8111-111111111111";
 const trackUpdate: TrackUpdate = { name: "Algorithms", color: "violet" };
 const TASK_ID = "44444444-4444-4444-8444-444444444444";
 const taskInput: TaskCreate = { trackId: "11111111-1111-4111-8111-111111111111", plannedDate: "2026-11-30", minutes: 30, title: "Active recall" };
+
+const CARD_ID = "88888888-8888-4888-8888-888888888888";
+const GAP_ID = "99999999-9999-4999-8999-999999999999";
+const cardInput = { topic: "Graphs", front: "When is BFS optimal?", back: "Unweighted shortest paths" };
+const gapInput = { topic: "Union find", note: "Forgot path compression" };
 
 const respondWith = (response: Response | Error) => {
   const fetchMock = vi.fn(() => (response instanceof Error ? Promise.reject(response) : Promise.resolve(response)));
@@ -64,6 +75,13 @@ describe("api client requests", () => {
     ["moveTask with a position", () => moveTask(TASK_ID, { plannedDate: "2026-12-01", position: 2 }), "PATCH", `/api/tasks/${TASK_ID}/move`, { plannedDate: "2026-12-01", position: 2 }],
     ["getActivity", () => getActivity("2025-11-25", "2026-11-30"), "GET", "/api/activity?from=2025-11-25&to=2026-11-30", undefined],
     ["getActivityDay", () => getActivityDay("2026-11-30"), "GET", "/api/activity/2026-11-30", undefined],
+    ["getDue", () => getDue("2026-12-01"), "GET", "/api/revision/due?date=2026-12-01", undefined],
+    ["createCard", () => createCard(cardInput), "POST", "/api/cards", cardInput],
+    ["reviewCard pass", () => reviewCard(CARD_ID, "pass"), "POST", `/api/cards/${CARD_ID}/review`, { grade: "pass" }],
+    ["reviewCard miss", () => reviewCard(CARD_ID, "miss"), "POST", `/api/cards/${CARD_ID}/review`, { grade: "miss" }],
+    ["listGaps", () => listGaps(), "GET", "/api/gaps", undefined],
+    ["createGap", () => createGap(gapInput), "POST", "/api/gaps", gapInput],
+    ["gapToCard", () => gapToCard(GAP_ID, { front: "Q", back: "A" }), "POST", `/api/gaps/${GAP_ID}/card`, { front: "Q", back: "A" }],
   ] as const)("%s sends %s %s with cookies and JSON", async (_name, call, method, url, body) => {
     const fetchMock = respondWith(json(null));
     await Promise.resolve(call()).catch(() => undefined);

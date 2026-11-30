@@ -1,11 +1,17 @@
 import {
   ActivityDayResponse,
+  Card,
+  DueResponse,
+  GapItem,
   ActivityResponse,
   PlanResponse,
   RescheduleResponse,
   Task,
   TodayResponse,
   Track,
+  type CardCreate,
+  type GapCreate,
+  type GapToCard,
   type TaskCreate,
   type TaskMove,
   type TrackCreate,
@@ -102,3 +108,16 @@ export const getActivity = async (from: string, to: string) =>
   ActivityResponse.parse(await payloadOf(await request(`/activity?from=${from}&to=${to}`)));
 
 export const getActivityDay = async (date: string) => ActivityDayResponse.parse(await payloadOf(await request(`/activity/${date}`)));
+
+export const getDue = async (date?: string) => DueResponse.parse(await payloadOf(await request(date ? `/revision/due?date=${date}` : "/revision/due")));
+
+export const createCard = async (input: Omit<CardCreate, "source"> & Partial<Pick<CardCreate, "source">>) => Card.parse(await payloadOf(await request("/cards", "POST", input)));
+
+export const reviewCard = async (id: string, grade: "pass" | "miss") =>
+  Card.parse(await payloadOf(await request(`/cards/${id}/review`, "POST", { grade })));
+
+export const listGaps = async () => GapItem.array().parse(await payloadOf(await request("/gaps")));
+
+export const createGap = async (input: GapCreate) => GapItem.parse(await payloadOf(await request("/gaps", "POST", input)));
+
+export const gapToCard = async (id: string, input: GapToCard) => Card.parse(await payloadOf(await request(`/gaps/${id}/card`, "POST", input)));

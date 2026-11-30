@@ -28,3 +28,5 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E022 | `PlanResponse.parse` undefined | api tests load stale contracts `dist`; `npm -w packages/contracts run build` after adding an export | [E022](E022-api-tests-read-stale-contracts-dist.md) |
 | E023 | `_first` defined but never used | No `varsIgnorePattern` here, so `_` exempts nothing; restructure (`slice`, use the field) | [E023](E023-underscore-unused-rest-sibling.md) |
 | E024 | `Element type is invalid … got: undefined` | macOS is case-insensitive: `metronome.ts` shadowed `Metronome.tsx`; renamed the pure module to `tempo.ts` | [E024](E024-case-insensitive-module-collision.md) |
+| E025 | Fixture had the wrong weekday | Tue + 7 = Tue → Sunday is 12-20 not 12-13; check fixture dates with `date -d` | [E025](E025-test-fixture-wrong-weekday.md) |
+| E026 | Contracts unresolved after `npm ci` | `npm ci` builds nothing; run `npm -w packages/contracts run build` before tests (see E022) | [E026](E026-contracts-unresolved-after-npm-ci.md) |

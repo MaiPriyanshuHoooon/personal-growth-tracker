@@ -44,8 +44,8 @@ function next(step: number, passed: boolean) {
 - Planned behind the same `Scheduler` interface: `FixedIntervalScheduler` now, `ts-fsrs` later. Callers don't change.
 
 ## Where it lives in this repo
-- `apps/api/src/modules/revision/domain/` scheduler (planned)
-- Tables `cards(step, due_on)`, `review_logs(grade)` (planned)
+- `apps/api/src/modules/revision/domain/` scheduler (built, see 040)
+- Tables `cards(step, due_on)`, `review_logs(grade)` (built, see 040)
 
 ## Gotcha
 - Store dates as UTC but decide "due today" in IST, or cards appear a day early/late.
