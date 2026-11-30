@@ -1,6 +1,7 @@
-import { accents, modes, motion, radius, scenes, space, status, type } from "./tokens";
+import { accents, modes, rooms, motion, radius, scenes, space, status, type } from "./tokens";
 
 type ModeName = keyof typeof modes;
+type RoomName = keyof typeof rooms;
 type AccentName = keyof typeof accents;
 
 const kebab = (key: string) => (key === "raised" ? "canvas-raised" : key.replace(/[A-Z0-9]/g, (c) => `-${c.toLowerCase()}`));
@@ -22,7 +23,18 @@ const modeVars = (mode: ModeName) => {
 const accentVars = (name: AccentName, mode: ModeName) =>
   decls(Object.fromEntries(Object.entries(accents[name][mode]).map(([key, value]) => [`--${kebab(key)}`, value])));
 
+const roomNames = Object.keys(rooms) as RoomName[];
+const roomVars = (name: RoomName) =>
+  decls(
+    Object.fromEntries(
+      Object.entries({ ...rooms[name].base, ...rooms[name].tint }).map(([key, value]) => [`--${kebab(key)}`, value]),
+    ),
+  );
+
 const scales = decls({
+  ...Object.fromEntries(roomNames.map((n) => [`--swatch-room-${n}`, `linear-gradient(135deg, ${rooms[n].from}, ${rooms[n].to})`])),
+  "--swatch-graphite": `linear-gradient(135deg, ${modes.dark.raised}, ${modes.dark.canvas})`,
+  "--swatch-casefile": `linear-gradient(135deg, ${modes.light.canvas}, ${modes.light.raised})`,
   ...Object.fromEntries(Object.entries(accents).map(([n, a]) => [`--swatch-${n}`, `linear-gradient(135deg, ${a.from}, ${a.to})`])),
   ...Object.fromEntries(Object.entries(type).flatMap(([n, t]) => [[`--fs-${n}`, `${t.size}px`], [`--lh-${n}`, `${t.lineHeight}px`], [`--tr-${n}`, `${t.tracking}em`]])),
   ...Object.fromEntries(Object.entries(space).map(([n, px]) => [`--${n}`, `${px}px`])),
@@ -45,5 +57,6 @@ export const toCss = () =>
     ...accentNames.map((n) => `:root[data-accent="${n}"] { ${accentVars(n, "light")} }`),
     ...accentNames.map((n) => `:root[data-mode="dark"][data-accent="${n}"] { ${accentVars(n, "dark")} }`),
     `${systemDark} { ${accentNames.map((n) => `:root:not([data-mode])[data-accent="${n}"] { ${accentVars(n, "dark")} }`).join(" ")} }`,
+    ...roomNames.map((n) => `:root[data-mode][data-accent][data-room="${n}"] { ${roomVars(n)} }`),
     "",
   ].join("\n");

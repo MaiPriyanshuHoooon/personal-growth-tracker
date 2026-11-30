@@ -22,7 +22,7 @@ export const storeTheme = (overrides: Partial<Theme>) => {
 export const resetDelight = () => {
   localStorage.clear();
   sessionStorage.clear();
-  ["data-mode", "data-accent", "data-scene", "data-motion"].forEach((name) => document.documentElement.removeAttribute(name));
+  ["data-mode", "data-room", "data-accent", "data-scene", "data-motion"].forEach((name) => document.documentElement.removeAttribute(name));
 };
 
 const compositorOnly = new Set(["transform", "opacity", "will-change", "transform-origin", "translate", "rotate", "scale"]);

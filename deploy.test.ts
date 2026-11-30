@@ -160,6 +160,34 @@ describe("vercel.json security headers for /(.*)", () => {
     expect(csp.get("script-src")).toContain(inlineScriptHash());
   });
 
+  it.each([
+    ["no saved theme", null, "dark", "violet", "spruce"],
+    ["look system", { look: "system", accent: "azure" }, null, null, "azure"],
+    ["look graphite", { look: "graphite", accent: "ember" }, "dark", null, "ember"],
+    ["look casefile", { look: "casefile", accent: "violet" }, "light", null, "violet"],
+    ["look spruce", { look: "spruce" }, "dark", "spruce", "spruce"],
+    ["look ember", { look: "ember" }, "dark", "ember", "spruce"],
+    ["look violet", { look: "violet" }, "dark", "violet", "spruce"],
+    ["look crimson", { look: "crimson" }, "dark", "crimson", "spruce"],
+    ["old mode light", { mode: "light", accent: "azure" }, "light", null, "azure"],
+    ["old mode dark", { mode: "dark", accent: "azure" }, "dark", null, "azure"],
+    ["old mode system", { mode: "system", accent: "azure" }, null, null, "azure"],
+    ["unknown look", { look: "<script>", mode: "light" }, "dark", "violet", "spruce"],
+  ] as const)("index.html pre-paint script handles %s", (_name, saved, mode, room, accent) => {
+    const html = read("apps/web/index.html");
+    const script = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
+    const attributes = new Map<string, string>([["data-mode", "light"], ["data-room", "ember"]]);
+    const documentElement = {
+      setAttribute: (name: string, value: string) => attributes.set(name, value),
+      removeAttribute: (name: string) => attributes.delete(name),
+    };
+    const localStorage = { getItem: (key: string) => (key === "pgt-theme" && saved ? JSON.stringify(saved) : null) };
+    new Function("localStorage", "document", script)(localStorage, { documentElement });
+    expect(attributes.get("data-mode") ?? null).toBe(mode);
+    expect(attributes.get("data-room") ?? null).toBe(room);
+    expect(attributes.get("data-accent")).toBe(accent);
+  });
+
   it("Content-Security-Policy script-src does not allow unsafe-inline or unsafe-eval", () => {
     const scriptSrc = directives(allRoutesHeader("Content-Security-Policy") ?? "").get("script-src") ?? [];
     expect(scriptSrc).not.toContain("'unsafe-inline'");

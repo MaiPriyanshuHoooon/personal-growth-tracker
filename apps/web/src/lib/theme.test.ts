@@ -1,25 +1,38 @@
 import html from "../../index.html?raw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyTheme, defaultTheme, loadTheme, motionPreferences, sceneNames } from "./theme";
+import { applyTheme, defaultTheme, lookNames, loadTheme, motionPreferences, sceneNames } from "./theme";
 
 const accents = ["azure", "spruce", "ember", "violet", "crimson"] as const;
 const scenes = ["calm", "seasons", "cosmos", "aurora", "ocean"] as const;
 const motions = ["full", "reduced", "off"] as const;
-const base = { mode: "light", accent: "azure", scene: "calm", motion: "full" } as const;
+const looks = ["system", "graphite", "casefile", "spruce", "ember", "violet", "crimson"] as const;
+const base = { look: "casefile", accent: "azure", scene: "calm", motion: "full" } as const;
+
+const lookAttributes = [
+  ["system", null, null],
+  ["graphite", "dark", null],
+  ["casefile", "light", null],
+  ["spruce", "dark", "spruce"],
+  ["ember", "dark", "ember"],
+  ["violet", "dark", "violet"],
+  ["crimson", "dark", "crimson"],
+] as const;
+
+const lookOf = Object.fromEntries(lookAttributes.map(([look, mode, room]) => [look, { mode, room }]));
+
+const themeAttributes = ["data-mode", "data-room", "data-accent", "data-scene", "data-motion"];
 
 afterEach(() => {
-  document.documentElement.removeAttribute("data-mode");
-  document.documentElement.removeAttribute("data-accent");
-  document.documentElement.removeAttribute("data-scene");
-  document.documentElement.removeAttribute("data-motion");
+  themeAttributes.forEach((name) => document.documentElement.removeAttribute(name));
 });
 
 describe("defaultTheme", () => {
-  it("is system mode with spruce, the calm scene and full motion", () => {
-    expect(defaultTheme).toEqual({ mode: "system", accent: "spruce", scene: "calm", motion: "full" });
+  it("is the violet room with spruce accent, the calm scene and full motion", () => {
+    expect(defaultTheme).toEqual({ look: "violet", accent: "spruce", scene: "calm", motion: "full" });
   });
 
   it.each([
+    ["lookNames", () => lookNames, looks],
     ["sceneNames", () => sceneNames, scenes],
     ["motionPreferences", () => motionPreferences, motions],
   ] as const)("%s lists %j", (_name, actual, expected) => {
@@ -28,9 +41,25 @@ describe("defaultTheme", () => {
 });
 
 describe("applyTheme", () => {
-  it.each(["light", "dark"] as const)("sets data-mode=%s on documentElement by default", (mode) => {
-    applyTheme({ ...base, mode });
+  it.each(lookAttributes)("look %s sets data-mode=%s and data-room=%s", (look, mode, room) => {
+    applyTheme({ ...base, look });
     expect(document.documentElement.getAttribute("data-mode")).toBe(mode);
+    expect(document.documentElement.getAttribute("data-room")).toBe(room);
+  });
+
+  it.each(lookAttributes.flatMap(([previous]) => lookAttributes.map(([look, mode, room]) => [previous, look, mode, room] as const)))(
+    "switching from %s to %s leaves data-mode=%s and data-room=%s",
+    (previous, look, mode, room) => {
+      applyTheme({ ...base, look: previous });
+      applyTheme({ ...base, look });
+      expect(document.documentElement.getAttribute("data-mode")).toBe(mode);
+      expect(document.documentElement.getAttribute("data-room")).toBe(room);
+    },
+  );
+
+  it.each(looks)("look %s still sets data-accent", (look) => {
+    applyTheme({ ...base, look, accent: "ember" });
+    expect(document.documentElement.getAttribute("data-accent")).toBe("ember");
   });
 
   it.each(accents)("sets data-accent=%s", (accent) => {
@@ -48,29 +77,20 @@ describe("applyTheme", () => {
     expect(document.documentElement.getAttribute("data-motion")).toBe(motion);
   });
 
-  it.each(["light", "dark"] as const)("removes data-mode=%s for system mode and keeps the accent", (previous) => {
-    document.documentElement.setAttribute("data-mode", previous);
-    applyTheme({ ...base, mode: "system", accent: "violet" });
-    expect(document.documentElement.hasAttribute("data-mode")).toBe(false);
-    expect(document.documentElement.getAttribute("data-accent")).toBe("violet");
-  });
-
   it("does not write the legacy data-theme attribute", () => {
-    applyTheme({ ...base, mode: "dark", accent: "ember" });
+    applyTheme({ ...base, look: "graphite", accent: "ember" });
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
   });
 
   it("writes to the given root instead of documentElement", () => {
     const root = document.createElement("div");
-    applyTheme({ mode: "dark", accent: "crimson", scene: "ocean", motion: "off" }, root);
+    applyTheme({ look: "crimson", accent: "crimson", scene: "ocean", motion: "off" }, root);
     expect(root.getAttribute("data-mode")).toBe("dark");
+    expect(root.getAttribute("data-room")).toBe("crimson");
     expect(root.getAttribute("data-accent")).toBe("crimson");
     expect(root.getAttribute("data-scene")).toBe("ocean");
     expect(root.getAttribute("data-motion")).toBe("off");
-    expect(document.documentElement.hasAttribute("data-mode")).toBe(false);
-    expect(document.documentElement.hasAttribute("data-accent")).toBe(false);
-    expect(document.documentElement.hasAttribute("data-scene")).toBe(false);
-    expect(document.documentElement.hasAttribute("data-motion")).toBe(false);
+    themeAttributes.forEach((name) => expect(document.documentElement.hasAttribute(name)).toBe(false));
   });
 });
 
@@ -80,36 +100,42 @@ const stubStorage = (read: () => string | null) =>
 const stored = (value: unknown) => () => JSON.stringify(value);
 
 const storedCases = [
-  ["corrupt JSON", () => "{not json", "system", "spruce", "calm", "full"],
-  ["invalid accent", stored({ mode: "dark", accent: "<script>" }), "dark", "spruce", "calm", "full"],
-  ["prototype key as accent", stored({ mode: "light", accent: "constructor" }), "light", "spruce", "calm", "full"],
-  ["removed paper theme as accent", stored({ mode: "dark", accent: "paper" }), "dark", "spruce", "calm", "full"],
-  ["invalid mode", stored({ mode: "sepia", accent: "violet" }), "system", "violet", "calm", "full"],
-  ["null payload", () => "null", "system", "spruce", "calm", "full"],
-  ["array payload", () => "[]", "system", "spruce", "calm", "full"],
-  ["getItem throwing", () => { throw new Error("denied"); }, "system", "spruce", "calm", "full"],
-  ["valid light", stored({ mode: "light", accent: "ember" }), "light", "ember", "calm", "full"],
-  ["valid dark", stored({ mode: "dark", accent: "spruce" }), "dark", "spruce", "calm", "full"],
-  ["valid system", stored({ mode: "system", accent: "crimson" }), "system", "crimson", "calm", "full"],
-  ["invalid scene", stored({ mode: "dark", accent: "azure", scene: "matrix", motion: "off" }), "dark", "azure", "calm", "off"],
-  ["markup as scene", stored({ mode: "dark", accent: "azure", scene: "<img>", motion: "reduced" }), "dark", "azure", "calm", "reduced"],
-  ["prototype key as scene", stored({ mode: "light", accent: "violet", scene: "__proto__" }), "light", "violet", "calm", "full"],
-  ["non-string scene", stored({ mode: "light", accent: "violet", scene: 3 }), "light", "violet", "calm", "full"],
-  ["invalid motion", stored({ mode: "light", accent: "ember", scene: "cosmos", motion: "fast" }), "light", "ember", "cosmos", "full"],
-  ["prototype key as motion", stored({ mode: "light", accent: "ember", scene: "ocean", motion: "constructor" }), "light", "ember", "ocean", "full"],
-  ["valid seasons reduced", stored({ mode: "dark", accent: "spruce", scene: "seasons", motion: "reduced" }), "dark", "spruce", "seasons", "reduced"],
-  ["valid cosmos off", stored({ mode: "system", accent: "violet", scene: "cosmos", motion: "off" }), "system", "violet", "cosmos", "off"],
-  ["valid aurora full", stored({ mode: "light", accent: "azure", scene: "aurora", motion: "full" }), "light", "azure", "aurora", "full"],
-  ["valid ocean", stored({ mode: "dark", accent: "crimson", scene: "ocean", motion: "full" }), "dark", "crimson", "ocean", "full"],
-  ["valid calm", stored({ mode: "dark", accent: "crimson", scene: "calm", motion: "reduced" }), "dark", "crimson", "calm", "reduced"],
+  ["corrupt JSON", () => "{not json", "violet", "spruce", "calm", "full"],
+  ["null payload", () => "null", "violet", "spruce", "calm", "full"],
+  ["array payload", () => "[]", "violet", "spruce", "calm", "full"],
+  ["empty object", stored({}), "violet", "spruce", "calm", "full"],
+  ["getItem throwing", () => { throw new Error("denied"); }, "violet", "spruce", "calm", "full"],
+  ["old mode light migrates to casefile", stored({ mode: "light", accent: "ember" }), "casefile", "ember", "calm", "full"],
+  ["old mode dark migrates to graphite", stored({ mode: "dark", accent: "spruce" }), "graphite", "spruce", "calm", "full"],
+  ["old mode system migrates to system", stored({ mode: "system", accent: "crimson" }), "system", "crimson", "calm", "full"],
+  ["old invalid mode falls back to violet", stored({ mode: "sepia", accent: "violet" }), "violet", "violet", "calm", "full"],
+  ["old prototype key as mode", stored({ mode: "constructor" }), "violet", "spruce", "calm", "full"],
+  ["look wins over old mode", stored({ look: "ember", mode: "light" }), "ember", "spruce", "calm", "full"],
+  ["invalid look ignores old mode", stored({ look: "sepia", mode: "dark" }), "violet", "spruce", "calm", "full"],
+  ["old mode name as look", stored({ look: "light" }), "violet", "spruce", "calm", "full"],
+  ["markup as look", stored({ look: "<script>" }), "violet", "spruce", "calm", "full"],
+  ["prototype key as look", stored({ look: "__proto__" }), "violet", "spruce", "calm", "full"],
+  ["non-string look", stored({ look: 3 }), "violet", "spruce", "calm", "full"],
+  ["invalid accent", stored({ look: "graphite", accent: "<script>" }), "graphite", "spruce", "calm", "full"],
+  ["prototype key as accent", stored({ look: "casefile", accent: "constructor" }), "casefile", "spruce", "calm", "full"],
+  ["removed paper theme as accent", stored({ look: "graphite", accent: "paper" }), "graphite", "spruce", "calm", "full"],
+  ["invalid scene", stored({ look: "graphite", accent: "azure", scene: "matrix", motion: "off" }), "graphite", "azure", "calm", "off"],
+  ["markup as scene", stored({ look: "graphite", accent: "azure", scene: "<img>", motion: "reduced" }), "graphite", "azure", "calm", "reduced"],
+  ["prototype key as scene", stored({ look: "casefile", accent: "violet", scene: "__proto__" }), "casefile", "violet", "calm", "full"],
+  ["non-string scene", stored({ look: "casefile", accent: "violet", scene: 3 }), "casefile", "violet", "calm", "full"],
+  ["invalid motion", stored({ look: "casefile", accent: "ember", scene: "cosmos", motion: "fast" }), "casefile", "ember", "cosmos", "full"],
+  ["prototype key as motion", stored({ look: "casefile", accent: "ember", scene: "ocean", motion: "constructor" }), "casefile", "ember", "ocean", "full"],
+  ...looks.map((look) => [`valid look ${look}`, stored({ look, accent: "azure", scene: "aurora", motion: "reduced" }), look, "azure", "aurora", "reduced"] as const),
+  ["valid seasons off", stored({ look: "spruce", accent: "spruce", scene: "seasons", motion: "off" }), "spruce", "spruce", "seasons", "off"],
+  ["valid ocean", stored({ look: "crimson", accent: "crimson", scene: "ocean", motion: "full" }), "crimson", "crimson", "ocean", "full"],
 ] as const;
 
 describe("loadTheme", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each(storedCases)("%s", (_name, read, mode, accent, scene, motion) => {
+  it.each(storedCases)("%s", (_name, read, look, accent, scene, motion) => {
     stubStorage(read);
-    expect(loadTheme()).toEqual({ mode, accent, scene, motion });
+    expect(loadTheme()).toEqual({ look, accent, scene, motion });
   });
 
   it("falls back to defaultTheme with empty storage", () => {
@@ -121,14 +147,26 @@ describe("loadTheme", () => {
 describe("index.html inline theme script", () => {
   const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
 
-  it.each(storedCases)("%s", (_name, read, mode, accent, scene, motion) => {
+  it.each(storedCases)("%s", (_name, read, look, accent, scene, motion) => {
     const root = document.createElement("html");
-    root.setAttribute("data-mode", "dark");
+    root.setAttribute("data-mode", "light");
+    root.setAttribute("data-room", "ember");
     new Function("localStorage", "document", script)({ getItem: read }, { documentElement: root });
+    expect(root.getAttribute("data-mode")).toBe(lookOf[look]?.mode);
+    expect(root.getAttribute("data-room")).toBe(lookOf[look]?.room);
     expect(root.getAttribute("data-accent")).toBe(accent);
-    expect(root.getAttribute("data-mode")).toBe(mode === "system" ? null : mode);
     expect(root.getAttribute("data-scene")).toBe(scene);
     expect(root.getAttribute("data-motion")).toBe(motion);
     expect(root.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it.each(storedCases)("matches applyTheme for %s", (_name, read) => {
+    stubStorage(read);
+    const expected = document.createElement("html");
+    applyTheme(loadTheme(), expected);
+    vi.unstubAllGlobals();
+    const actual = document.createElement("html");
+    new Function("localStorage", "document", script)({ getItem: read }, { documentElement: actual });
+    themeAttributes.forEach((name) => expect(actual.getAttribute(name)).toBe(expected.getAttribute(name)));
   });
 });

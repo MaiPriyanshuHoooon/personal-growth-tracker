@@ -7,18 +7,28 @@ import {
   accentNames,
   applyTheme,
   loadTheme,
-  modePreferences,
+  lookNames,
+  roomLooks,
   motionPreferences,
   saveTheme,
   sceneNames,
   type Accent,
-  type Mode,
+  type Look,
   type Motion,
   type Scene,
   type Theme,
 } from "../lib/theme";
 
-const modeLabels: Record<Mode, string> = { system: "System", light: "Light", dark: "Dark" };
+const lookLabels: Record<Look, string> = {
+  system: "System",
+  graphite: "Graphite",
+  casefile: "Case File",
+  spruce: "Spruce",
+  ember: "Ember",
+  violet: "Violet",
+  crimson: "Crimson",
+};
+const swatchOf = (look: Look) => (roomLooks.includes(look) ? `--swatch-room-${look}` : look === "system" ? "--swatch-graphite" : `--swatch-${look}`);
 const sceneLabels: Record<Scene, string> = { calm: "Calm", seasons: "Seasons", cosmos: "Cosmos", aurora: "Aurora", ocean: "Ocean" };
 const motionLabels: Record<Motion, string> = { full: "Full", reduced: "Reduced", off: "Off" };
 const accentLabels: Record<Accent, string> = {
@@ -64,10 +74,23 @@ export const AppearanceCard = () => {
     <GlassCard className="span-2 stack-lg">
       <h2 className="t-headline">Appearance</h2>
 
-      <Segmented name="mode" legend="Appearance" options={modePreferences} labels={modeLabels} value={theme.mode} onChoose={(mode) => choose({ ...theme, mode })} />
+      <div role="radiogroup" aria-label="Theme" className="looks">
+        {lookNames.map((look) => (
+          <label key={look} className="look">
+            <input type="radio" name="look" className="sr-only" checked={theme.look === look} readOnly onClick={() => choose({ ...theme, look })} />
+            <span aria-hidden="true" className={`look-preview${look === "system" ? " look-system" : ""}`} style={{ background: `var(${swatchOf(look)})` }}>
+              <span className="look-card" />
+              <span className="look-dot" style={{ background: `var(${swatchOf(look)})` }} />
+              <span className="look-check">✓</span>
+            </span>
+            <span className="look-name t-footnote">{lookLabels[look]}</span>
+          </label>
+        ))}
+      </div>
       <Segmented name="scene" legend="Scene" options={sceneNames} labels={sceneLabels} value={theme.scene} onChoose={(scene) => choose({ ...theme, scene })} />
       <Segmented name="motion" legend="Motion" options={motionPreferences} labels={motionLabels} value={theme.motion} onChoose={(motion) => choose({ ...theme, motion })} />
 
+      {!roomLooks.includes(theme.look) && (
       <fieldset className="swatches">
         <legend className="sr-only">Accent</legend>
         {accentNames.map((accent) => (
@@ -84,6 +107,7 @@ export const AppearanceCard = () => {
           </label>
         ))}
       </fieldset>
+      )}
     </GlassCard>
   );
 };

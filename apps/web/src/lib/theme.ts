@@ -1,31 +1,53 @@
 import { accents } from "@pgt/design-tokens";
 
-export type Mode = "system" | "light" | "dark";
+export const lookNames = ["system", "graphite", "casefile", "spruce", "ember", "violet", "crimson"] as const;
+export type Look = (typeof lookNames)[number];
+const lookAttributes: Record<Look, { mode: "dark" | "light" | null; room: string | null }> = {
+  system: { mode: null, room: null },
+  graphite: { mode: "dark", room: null },
+  casefile: { mode: "light", room: null },
+  spruce: { mode: "dark", room: "spruce" },
+  ember: { mode: "dark", room: "ember" },
+  violet: { mode: "dark", room: "violet" },
+  crimson: { mode: "dark", room: "crimson" },
+};
+const migratedModes: Record<string, Look> = { light: "casefile", dark: "graphite", system: "system" };
+export const roomLooks: readonly Look[] = lookNames.filter((look) => lookAttributes[look].room);
 export type Accent = keyof typeof accents;
 export const sceneNames = ["calm", "seasons", "cosmos", "aurora", "ocean"] as const;
 export const motionPreferences = ["full", "reduced", "off"] as const;
 export type Scene = (typeof sceneNames)[number];
 export type Motion = (typeof motionPreferences)[number];
-export type Theme = { mode: Mode; accent: Accent; scene: Scene; motion: Motion };
+export type Theme = { look: Look; accent: Accent; scene: Scene; motion: Motion };
 
-export const modePreferences: readonly Mode[] = ["system", "light", "dark"];
 export const accentNames = Object.keys(accents) as Accent[];
-export const defaultTheme: Theme = { mode: "system", accent: "spruce", scene: "calm", motion: "full" };
+export const defaultTheme: Theme = { look: "violet", accent: "spruce", scene: "calm", motion: "full" };
 const storageKey = "pgt-theme";
 
-export const applyTheme = ({ mode, accent, scene, motion }: Theme, root: HTMLElement = document.documentElement) => {
-  if (mode === "system") root.removeAttribute("data-mode");
-  else root.setAttribute("data-mode", mode);
+const setOrRemove = (root: HTMLElement, name: string, value: string | null) =>
+  value ? root.setAttribute(name, value) : root.removeAttribute(name);
+
+export const applyTheme = ({ look, accent, scene, motion }: Theme, root: HTMLElement = document.documentElement) => {
+  setOrRemove(root, "data-mode", lookAttributes[look].mode);
+  setOrRemove(root, "data-room", lookAttributes[look].room);
   root.setAttribute("data-accent", accent);
   root.setAttribute("data-scene", scene);
   root.setAttribute("data-motion", motion);
 };
 
+const savedLook = (saved: { look?: unknown; mode?: unknown } | null): Look => {
+  const direct = lookNames.find((l) => l === saved?.look);
+  if (direct) return direct;
+  if (saved?.look !== undefined) return defaultTheme.look;
+  const mode = typeof saved?.mode === "string" && Object.hasOwn(migratedModes, saved.mode) ? migratedModes[saved.mode] : undefined;
+  return mode ?? defaultTheme.look;
+};
+
 export const loadTheme = (): Theme => {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as Partial<Theme> | null;
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as Partial<Record<keyof Theme | "mode", unknown>> | null;
     return {
-      mode: modePreferences.find((m) => m === saved?.mode) ?? defaultTheme.mode,
+      look: savedLook(saved),
       accent: accentNames.find((a) => a === saved?.accent) ?? defaultTheme.accent,
       scene: sceneNames.find((n) => n === saved?.scene) ?? defaultTheme.scene,
       motion: motionPreferences.find((m) => m === saved?.motion) ?? defaultTheme.motion,
