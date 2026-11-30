@@ -31,6 +31,10 @@ flowchart LR
   CV --> PE[032 Capability gating]
   OPT --> TZ[033 IST date from UTC]
   TZ --> CV
+  TZ --> RS[034 Reschedule]
+  DZ --> SEED[035 Idempotent seed]
+  RS --> BU[036 Batched UPDATE]
+  TI -.scopes.-> BU
 ```
 
 | # | Concept | One-line why | Link |
@@ -68,3 +72,6 @@ flowchart LR
 | 031 | Optimistic UI + undo | Tick flips instantly, reverts with an alert on failure; idempotent complete/uncomplete; "today" in IST from an injected clock | [031](031-optimistic-ui-and-undo.md) |
 | 032 | Progressive enhancement + capability gating | Static CSS scene first; canvas only after idle and only if motion, Save-Data, cores and memory allow | [032](032-progressive-enhancement-capability-gating.md) |
 | 033 | Time zones: IST date from UTC | Add +5:30 then read UTC fields; IST midnight is 18:30Z; drives `seasonFor` | [033](033-time-zones-ist-date-from-utc.md) |
+| 034 | Reschedule bin-filling | Missed tasks fill forward under the 120-min cap, skip rest days, cascade in order, keep `originalDate`; rerun = no-op | [034](034-reschedule-capacity-bin-filling.md) |
+| 035 | Idempotent seeding | Second `POST /plan/seed` returns 200 and the same plan; unique `(user_id, name)` stops a racing duplicate | [035](035-idempotent-seeding.md) |
+| 036 | Batched `UPDATE … FROM (VALUES …)` | One statement per 1000 moved tasks instead of N round trips; typed casts; still `user_id`-scoped | [036](036-batched-update-from-values.md) |
