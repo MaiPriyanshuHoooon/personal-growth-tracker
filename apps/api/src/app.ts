@@ -187,6 +187,9 @@ export const createApp = (options: AppOptions = {}) => {
   api.get("/today", async (c) =>
     c.json(await getServices().tasks.getToday(c.get("userId"), c.req.query("date"))),
   );
+  api.get("/tasks", async (c) =>
+    c.json(await getServices().tasks.getRange(c.get("userId"), { from: c.req.query("from"), to: c.req.query("to") })),
+  );
   api.post("/tasks", async (c) => {
     const task = await getServices().tasks.createTask(c.get("userId"), await readJson(c.req.raw));
     return task ? c.json(task, 201) : problem(404, "Not Found");

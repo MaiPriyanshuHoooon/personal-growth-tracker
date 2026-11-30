@@ -12,6 +12,25 @@ const DONE_NOTES: TaskJson = { ...NOTES, status: "done", completedAt: "2026-11-3
 
 const TODAY = "2026-11-30";
 const ACTIVITY_URL = `/api/activity?from=${addDays(TODAY, -59)}&to=${TODAY}`;
+const DUE_URL = `/api/revision/due?date=${TODAY}`;
+
+let cardCount = 0;
+const cardJson = (topic: string, dueOn: string) => {
+  cardCount += 1;
+  return {
+    id: `bcbcbcbc-bcbc-4bcb-8bcb-${String(cardCount).padStart(12, "0")}`,
+    topic,
+    front: `${topic} front`,
+    back: `${topic} back`,
+    step: 1,
+    dueOn,
+    pool: "active",
+    source: "manual",
+    resolveFromBlank: false,
+    createdAt: "2026-11-20T04:00:00.000Z",
+  };
+};
+const dueJson = (due: unknown[]) => ({ date: TODAY, due, cumulative: [], upcoming: [] });
 
 const completeUrl = (id: string) => `/api/tasks/${id}/complete`;
 const uncompleteUrl = (id: string) => `/api/tasks/${id}/uncomplete`;
@@ -26,9 +45,10 @@ const renderDay = async (tasks: TaskJson[], routes: Parameters<typeof stubFetch>
     "GET /api/today": () => json(todayJson(tasks)),
     "GET /api/tracks": () => json([trackJson()]),
     [`GET ${ACTIVITY_URL}`]: () => json([]),
+    [`GET ${DUE_URL}`]: () => json(dueJson([])),
     ...routes,
   });
-  render(<TodayPage />);
+  render(<TodayPage today={TODAY} />);
   if (tasks.length) await screen.findByRole("checkbox", { name: tasks[0]!.title });
   else await screen.findByText("Nothing planned today");
   return fetchMock;
@@ -88,7 +108,7 @@ describe("TodayPage: loading", () => {
     ["load failure", () => problem(500, "Internal Server Error"), "alert"],
   ])("%s shows no checkboxes", async (_label, reply, role) => {
     stubFetch({ "GET /api/today": reply, "GET /api/tracks": () => json([trackJson()]) });
-    render(<TodayPage />);
+    render(<TodayPage today={TODAY} />);
     if (role === "alert") expect(await screen.findByRole("alert")).toBeDefined();
     else expect(await screen.findByText("Nothing planned today")).toBeDefined();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
@@ -104,7 +124,7 @@ describe("TodayPage: quick add on an empty day", () => {
       "GET /api/tracks": () =>
         json([trackJson(), trackJson({ id: "33333333-3333-4333-8333-333333333333", name: "Guitar", template: "habit", color: "ember" })]),
     });
-    render(<TodayPage />);
+    render(<TodayPage today={TODAY} />);
     await screen.findByText("Nothing planned today");
     const select = form().getByRole("combobox", { name: "Track" });
     await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
@@ -123,7 +143,7 @@ describe("TodayPage: quick add on an empty day", () => {
         return json(created, 201);
       },
     });
-    render(<TodayPage />);
+    render(<TodayPage today={TODAY} />);
     await screen.findByText("Nothing planned today");
     await waitFor(() => expect(within(form().getByRole("combobox", { name: "Track" })).getAllByRole("option")).toHaveLength(1));
     fireEvent.change(form().getByLabelText("Title"), { target: { value: "Read chapter" } });
@@ -435,5 +455,75 @@ describe("TodayPage: all-done milestone", () => {
     await flushPromises();
     expect(confetti()).toBeNull();
     expect(announcement()).toBeNull();
+  });
+});
+
+const revisionCard = () => within(screen.getByRole("region", { name: "Due for revision" }));
+
+describe("TodayPage: parallel loading", () => {
+  it("requests /today, /activity and /tracks together while /today is still pending", async () => {
+    const fetchMock = stubFetch({
+      "GET /api/today": never,
+      "GET /api/tracks": () => json([trackJson()]),
+      [`GET ${ACTIVITY_URL}`]: () => json([]),
+      [`GET ${DUE_URL}`]: () => json(dueJson([])),
+    });
+    render(<TodayPage today={TODAY} />);
+    await waitFor(() => {
+      expect(callsTo(fetchMock, "GET", "/api/today")).toHaveLength(1);
+      expect(callsTo(fetchMock, "GET", ACTIVITY_URL)).toHaveLength(1);
+      expect(callsTo(fetchMock, "GET", "/api/tracks")).toHaveLength(1);
+    });
+  });
+
+  it("takes the activity range from the today prop", async () => {
+    const fetchMock = stubFetch({ "GET /api/today": never });
+    render(<TodayPage today="2026-12-15" />);
+    await waitFor(() => expect(callsTo(fetchMock, "GET", `/api/activity?from=${addDays("2026-12-15", -59)}&to=2026-12-15`)).toHaveLength(1));
+  });
+});
+
+describe("TodayPage: due for revision", () => {
+  it("asks getDue for today", async () => {
+    const fetchMock = await renderDay([RECALL]);
+    await waitFor(() => expect(callsTo(fetchMock, "GET", DUE_URL)).toHaveLength(1));
+  });
+
+  it("shows the top 3 due cards with overdue ones first", async () => {
+    await renderDay([RECALL], {
+      [`GET ${DUE_URL}`]: () =>
+        json(
+          dueJson([
+            cardJson("Heaps", TODAY),
+            cardJson("Binary search", "2026-11-28"),
+            cardJson("Tries", TODAY),
+            cardJson("Graphs", "2026-11-29"),
+            cardJson("Sorting", TODAY),
+          ]),
+        ),
+    });
+    await waitFor(() => expect(revisionCard().getAllByRole("listitem")).toHaveLength(3));
+    const items = revisionCard().getAllByRole("listitem");
+    expect(items[0]!.textContent).toContain("Binary search");
+    expect(items[1]!.textContent).toContain("Graphs");
+    expect(items[2]!.textContent).toContain("Heaps");
+    expect(items[0]!.textContent).toMatch(/overdue/i);
+    expect(items[2]!.textContent).not.toMatch(/overdue/i);
+    expect(revisionCard().queryByText("Tries")).toBeNull();
+  });
+
+  it.each([
+    ["nothing is due", () => json(dueJson([]))],
+    ["getDue fails", () => problem(500, "Internal Server Error")],
+  ])("shows an empty state when %s", async (_label, reply) => {
+    await renderDay([RECALL], { [`GET ${DUE_URL}`]: reply });
+    expect(await revisionCard().findByText(/nothing due/i)).toBeDefined();
+    expect(revisionCard().queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("never shows hard-coded sample topics", async () => {
+    await renderDay([RECALL], { [`GET ${DUE_URL}`]: () => json(dueJson([cardJson("Heaps", TODAY)])) });
+    await revisionCard().findByText("Heaps", { exact: false });
+    ["Binary search", "Normalization", "TCP handshake"].forEach((topic) => expect(screen.queryByText(topic, { exact: false })).toBeNull());
   });
 });

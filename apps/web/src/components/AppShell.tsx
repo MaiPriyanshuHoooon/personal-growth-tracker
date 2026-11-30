@@ -152,7 +152,7 @@ export const AppShell = () => {
             <p className="t-callout c-2">{today}</p>
           </motion.header>
           {current === "Today" ? (
-            <TodayPage />
+            <TodayPage today={isoToday} />
           ) : current === "Plan" ? (
             <PlanPage today={isoToday} />
           ) : current === "Revise" ? (

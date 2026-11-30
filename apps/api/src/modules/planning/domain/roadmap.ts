@@ -2,7 +2,7 @@ import { addDays, weekdayOf } from "./dates.js";
 
 export type TrackKey = "ai" | "dsa" | "backend" | "design";
 
-export type Block = { kind: string; track: TrackKey; title: string; minutes: number };
+export type Block = { kind: string; track: TrackKey; title: string; minutes: number; detail: string | null };
 
 const PHASES = [
   {
@@ -68,7 +68,37 @@ const WEEK_TOPICS = [
   ...Array<string>(8).fill(SPRINT_TOPICS),
 ];
 
-const block = (kind: string, track: TrackKey, title: string, minutes: number): Block => ({ kind, track, title, minutes });
+const block = (kind: string, track: TrackKey, title: string, minutes: number): Block => ({ kind, track, title, minutes, detail: null });
+
+const splitTopLevel = (text: string, separator: string) => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "(") depth++;
+    else if (text[i] === ")") depth--;
+    else if (text[i] === separator && depth === 0) {
+      parts.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  return [...parts, text.slice(start).trim()];
+};
+
+const KIND_GROUPS: Record<number, string[]> = {
+  1: ["course"],
+  2: ["dsa", "backend", "design"],
+  3: ["dsa", "design", "project"],
+};
+
+const itemsByKind = (phase: number, topics: string) => {
+  const groups = splitTopLevel(topics, ";");
+  const kinds = KIND_GROUPS[phase] ?? [];
+  return Object.fromEntries(kinds.map((kind, i) => [kind, splitTopLevel(groups[i] ?? "", ",")]));
+};
+
+const MAIN_KINDS = new Set(["course", "dsa", "prep"]);
+const SATURDAY = 6;
 
 const MON_WED_FRI = new Set([1, 3, 5]);
 
@@ -123,17 +153,30 @@ export const buildRoadmapPlan = (startDate: string) => {
   const phases = phaseWeeks.map((p) => p.phase);
   const weeks = phaseWeeks.flatMap((p) => p.weeks);
 
-  const days = weeks.flatMap((week) =>
-    Array.from({ length: 7 }, (_, i) => {
+  let previousMain: string | null = null;
+  const days = weeks.flatMap((week) => {
+    const items = itemsByKind(week.phaseNumber, week.topics);
+    const capstones = splitTopLevel(week.topics, ";").find((group) => group.startsWith("capstones:"));
+    const used: Record<string, number> = {};
+    return Array.from({ length: 7 }, (_, i) => {
       const date = addDays(week.startDate, i);
       const weekday = weekdayOf(date);
-      return {
-        date,
-        weekNo: week.weekNo,
-        blocks: weekday === 0 ? sundayBlocks(week.phaseNumber) : weekdayBlocks(week.phaseNumber, weekday),
-      };
-    }),
-  );
+      const base = weekday === 0 ? sundayBlocks(week.phaseNumber) : weekdayBlocks(week.phaseNumber, weekday);
+      const blocks = base.map((b): Block => {
+        if (weekday === 0) return { ...b, detail: week.topics };
+        if (b.kind === "recall") return { ...b, detail: previousMain && `Recall: ${previousMain}` };
+        if (b.kind === "prep") return { ...b, detail: week.topics };
+        const list = items[b.kind];
+        if (!list) return b;
+        const turn = used[b.kind] ?? 0;
+        used[b.kind] = turn + 1;
+        const item = list[turn % list.length]!;
+        return { ...b, detail: b.kind === "course" && weekday === SATURDAY && capstones ? `${item}; ${capstones}` : item };
+      });
+      previousMain = weekday === 0 ? week.topics : (blocks.find((b) => MAIN_KINDS.has(b.kind))?.detail ?? previousMain);
+      return { date, weekNo: week.weekNo, blocks };
+    });
+  });
 
   return {
     name: "Job-switch roadmap",

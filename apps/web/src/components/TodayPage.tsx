@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { TaskCreate, type ActivityDay, type Task, type TodayResponse, type Track } from "@pgt/contracts";
+import { TaskCreate, type ActivityDay, type Card, type Task, type TodayResponse, type Track } from "@pgt/contracts";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { AppearanceCard } from "./AppearanceCard";
@@ -10,17 +10,11 @@ import { TextField } from "./TextField";
 import { Celebration, TickBurst } from "../delight/Celebrations";
 import { StreakFlame } from "../delight/StreakFlame";
 import { currentStreak } from "../delight/streak";
-import { completeTask, createTask, getActivity, getToday, listTracks, uncompleteTask } from "../lib/api";
-import { addDays } from "../lib/dates";
+import { completeTask, createTask, getActivity, getDue, getToday, listTracks, uncompleteTask } from "../lib/api";
+import { addDays, diffDays } from "../lib/dates";
 import { useMotionAllowed } from "../lib/useMotionAllowed";
 import { useTheme } from "../lib/useTheme";
 import { pop, ring, settle } from "../lib/motion";
-
-const due = [
-  { id: "bsearch", title: "Binary search", when: "2 days overdue", tone: "bad" },
-  { id: "normal", title: "Normalization", when: "Due today", tone: "warn" },
-  { id: "tcp", title: "TCP handshake", when: "Due today", tone: "warn" },
-] as const;
 
 type Totals = TodayResponse["totals"];
 
@@ -206,24 +200,32 @@ const UndoToast = ({ visible, onUndo }: { visible: boolean; onUndo: () => void }
   );
 };
 
-const RevisionCard = () => (
+const RevisionCard = ({ cards, today }: { cards: Card[]; today: string }) => (
   <GlassCard className="stack-lg" label="Due for revision">
     <h2 className="t-headline">Due for revision</h2>
-    <ul className="chips">
-      {due.map((d) => (
-        <li key={d.id} className="chip">
-          <span aria-hidden="true" className="chip-dot" style={{ background: `var(--${d.tone})` }} />
-          <span>{d.title}</span>
-          <span className="c-3">{d.when}</span>
-        </li>
-      ))}
-    </ul>
+    {cards.length === 0 ? (
+      <p className="t-subhead c-2">Nothing due today</p>
+    ) : (
+      <ul className="chips">
+        {cards.map((card) => {
+          const late = card.dueOn < today;
+          return (
+            <li key={card.id} className="chip">
+              <span aria-hidden="true" className="chip-dot" style={{ background: `var(--${late ? "bad" : "warn"})` }} />
+              <span>{card.topic}</span>
+              <span className="c-3">{late ? `${diffDays(today, card.dueOn)} days overdue` : "Due today"}</span>
+            </li>
+          );
+        })}
+      </ul>
+    )}
   </GlassCard>
 );
 
-export const TodayPage = () => {
+export const TodayPage = ({ today }: { today: string }) => {
   const [day, setDay] = useState<TodayResponse | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [dueCards, setDueCards] = useState<Card[]>([]);
   const [error, setError] = useState("");
   const [toastTaskId, setToastTaskId] = useState<string | null>(null);
   const [activity, setActivity] = useState<ActivityDay[] | null>(null);
@@ -247,13 +249,15 @@ export const TodayPage = () => {
   }, [celebration]);
 
   useEffect(() => {
-    getToday().then((today) => {
-      setDay(today);
-      getActivity(addDays(today.date, -59), today.date).then(setActivity, () => undefined);
-    }, () => setError("Couldn't load today. Try again in a moment."));
+    getToday().then(setDay, () => setError("Couldn't load today. Try again in a moment."));
+    getActivity(addDays(today, -59), today).then(setActivity, () => undefined);
     listTracks().then(setTracks, () => undefined);
+    getDue(today).then(
+      (response) => setDueCards([...response.due].sort((a, b) => a.dueOn.localeCompare(b.dueOn)).slice(0, 3)),
+      () => undefined,
+    );
     return () => clearTimeout(timer.current);
-  }, []);
+  }, [today]);
 
   const setStatus = (id: string, status: Task["status"]) =>
     setDay((current) => {
@@ -339,7 +343,7 @@ export const TodayPage = () => {
           <BlocksCard day={day} tracks={tracks} burst={burst} cosmos={cosmos} onToggle={(task) => void toggle(task)} onCreated={created} onFailed={() => setError("Couldn't add that task. Try again.")} />
         </>
       )}
-      <RevisionCard />
+      <RevisionCard cards={dueCards} today={today} />
       <AppearanceCard />
       <div aria-live="polite" className="all-done-region">
         {allDone && <p className="t-subhead c-2">All done for today</p>}

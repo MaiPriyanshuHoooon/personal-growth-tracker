@@ -1,3 +1,8 @@
+import { afterEach } from "vitest";
+import { clearApiCache } from "./src/lib/api";
+
+afterEach(() => clearApiCache());
+
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>
     ({

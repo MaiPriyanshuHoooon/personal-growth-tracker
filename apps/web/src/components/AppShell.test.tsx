@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
 import { insightsChartsJson, insightsSummaryJson, json, problem, stubFetch, sundayReportJson } from "../lib/fetch-stub.fixture";
@@ -6,12 +6,15 @@ import { storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
 import type { Motion } from "../lib/theme";
 
 const tabs = ["Today", "Plan", "Revise", "Insights", "More"];
-const modes = ["System", "Light", "Dark"];
+const modes = ["System", "Graphite", "Case File", "Spruce", "Ember", "Violet", "Crimson"];
 const accents = ["Azure", "Spruce", "Ember", "Violet", "Crimson"];
 const scenes = ["Calm", "Seasons", "Cosmos", "Aurora", "Ocean"];
 const motions = ["Full", "Reduced", "Off"];
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
+const groupOf = (name: string) => screen.queryByRole("radiogroup", { name }) ?? screen.getByRole("group", { name });
 const isoToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+beforeEach(() => storeTheme({ look: "graphite" }));
 
 afterEach(() => {
   cleanup();
@@ -19,6 +22,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
   document.documentElement.removeAttribute("data-mode");
+  document.documentElement.removeAttribute("data-room");
   document.documentElement.removeAttribute("data-accent");
   document.documentElement.removeAttribute("data-theme");
   document.documentElement.removeAttribute("data-scene");
@@ -40,30 +44,30 @@ describe("AppShell", () => {
   });
 
   it.each([
-    ...modes.map((name) => ["Appearance", name]),
+    ...modes.map((name) => ["Theme", name]),
     ...accents.map((name) => ["Accent", name]),
     ...scenes.map((name) => ["Scene", name]),
     ...motions.map((name) => ["Motion", name]),
   ])("%s group offers %s", (group, name) => {
     render(<AppShell />);
-    expect(within(screen.getByRole("group", { name: group })).getByRole("radio", { name: exact(name) })).toBeDefined();
+    expect(within(groupOf(group)).getByRole("radio", { name: exact(name) })).toBeDefined();
   });
 
   it.each([
-    ["Appearance", modes.length],
+    ["Theme", modes.length],
     ["Accent", accents.length],
     ["Scene", scenes.length],
     ["Motion", motions.length],
   ] as const)("%s group has exactly %s options", (group, count) => {
     render(<AppShell />);
-    expect(within(screen.getByRole("group", { name: group })).getAllByRole("radio")).toHaveLength(count);
+    expect(within(groupOf(group)).getAllByRole("radio")).toHaveLength(count);
   });
 
-  it("starts with System, Spruce, Calm and Full checked", () => {
+  it("starts with Graphite, Spruce, Calm and Full checked", () => {
     render(<AppShell />);
     const radio = (group: string, name: string) =>
-      within(screen.getByRole("group", { name: group })).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
-    expect(radio("Appearance", "System").checked).toBe(true);
+      within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
+    expect(radio("Theme", "Graphite").checked).toBe(true);
     expect(radio("Accent", "Spruce").checked).toBe(true);
     expect(radio("Scene", "Calm").checked).toBe(true);
     expect(radio("Motion", "Full").checked).toBe(true);
@@ -80,7 +84,7 @@ describe("AppShell", () => {
     ["Motion", ["Off", "Full"], "data-motion", "full"],
   ] as const)("%s choosing %j sets %s to %s", (group, labels, attribute, expected) => {
     render(<AppShell />);
-    const radios = within(screen.getByRole("group", { name: group }));
+    const radios = within(groupOf(group));
     labels.forEach((label) => fireEvent.click(radios.getByRole("radio", { name: exact(label) })));
     expect(document.documentElement.getAttribute(attribute)).toBe(expected);
     expect((radios.getByRole("radio", { name: exact(labels.at(-1) ?? "") }) as HTMLInputElement).checked).toBe(true);
@@ -89,8 +93,8 @@ describe("AppShell", () => {
   it("keeps mode, accent and motion when the scene changes, and saves all four", () => {
     render(<AppShell />);
     const pick = (group: string, name: string) =>
-      fireEvent.click(within(screen.getByRole("group", { name: group })).getByRole("radio", { name: exact(name) }));
-    pick("Appearance", "Dark");
+      fireEvent.click(within(groupOf(group)).getByRole("radio", { name: exact(name) }));
+    pick("Theme", "Graphite");
     pick("Accent", "Ember");
     pick("Motion", "Reduced");
     pick("Scene", "Cosmos");
@@ -101,14 +105,14 @@ describe("AppShell", () => {
       "reduced",
       "cosmos",
     ]);
-    expect(JSON.parse(localStorage.getItem("pgt-theme") ?? "null")).toEqual({ mode: "dark", accent: "ember", scene: "cosmos", motion: "reduced" });
+    expect(JSON.parse(localStorage.getItem("pgt-theme") ?? "null")).toEqual({ look: "graphite", accent: "ember", scene: "cosmos", motion: "reduced" });
   });
 
   it("restores a saved scene and motion on first render", () => {
-    localStorage.setItem("pgt-theme", JSON.stringify({ mode: "light", accent: "azure", scene: "ocean", motion: "off" }));
+    localStorage.setItem("pgt-theme", JSON.stringify({ look: "casefile", accent: "azure", scene: "ocean", motion: "off" }));
     render(<AppShell />);
     const radio = (group: string, name: string) =>
-      within(screen.getByRole("group", { name: group })).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
+      within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
     expect(radio("Scene", "Ocean").checked).toBe(true);
     expect(radio("Motion", "Off").checked).toBe(true);
   });
@@ -117,7 +121,7 @@ describe("AppShell", () => {
     "choosing %s then %s sets data-accent to the latter",
     (first, second) => {
       render(<AppShell />);
-      const group = within(screen.getByRole("group", { name: "Accent" }));
+      const group = within(groupOf("Accent"));
       fireEvent.click(group.getByRole("radio", { name: exact(first) }));
       fireEvent.click(group.getByRole("radio", { name: exact(second) }));
       expect(document.documentElement.getAttribute("data-accent")).toBe(second.toLowerCase());
@@ -126,14 +130,14 @@ describe("AppShell", () => {
   );
 
   it.each([
-    [["Light"], "light"],
-    [["Dark"], "dark"],
-    [["Dark", "System"], null],
-    [["Light", "System"], null],
-    [["Dark", "Light"], "light"],
+    [["Case File"], "light"],
+    [["Graphite"], "dark"],
+    [["Graphite", "System"], null],
+    [["Case File", "System"], null],
+    [["Graphite", "Case File"], "light"],
   ])("choosing %j sets data-mode to %s", (labels, expected) => {
     render(<AppShell />);
-    const group = within(screen.getByRole("group", { name: "Appearance" }));
+    const group = within(groupOf("Theme"));
     labels.forEach((label) => fireEvent.click(group.getByRole("radio", { name: exact(label) })));
     expect(document.documentElement.getAttribute("data-mode")).toBe(expected);
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
@@ -141,9 +145,9 @@ describe("AppShell", () => {
 
   it("keeps the chosen accent when the mode changes", () => {
     render(<AppShell />);
-    fireEvent.click(within(screen.getByRole("group", { name: "Accent" })).getByRole("radio", { name: exact("Violet") }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Appearance" })).getByRole("radio", { name: exact("Dark") }));
-    expect(document.documentElement.getAttribute("data-mode")).toBe("dark");
+    fireEvent.click(within(groupOf("Accent")).getByRole("radio", { name: exact("Violet") }));
+    fireEvent.click(within(groupOf("Theme")).getByRole("radio", { name: exact("Case File") }));
+    expect(document.documentElement.getAttribute("data-mode")).toBe("light");
     expect(document.documentElement.getAttribute("data-accent")).toBe("violet");
   });
 

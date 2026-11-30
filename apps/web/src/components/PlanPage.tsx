@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
-import { ApiError, getPlan, getToday, moveTask, reschedule, seedPlan } from "../lib/api";
+import { ApiError, getPlan, getTasks, moveTask, reschedule, seedPlan } from "../lib/api";
 import { WEEKDAYS, addDays, diffDays } from "../lib/dates";
 import { snappy } from "../lib/motion";
 
@@ -127,6 +127,7 @@ const DayColumn = ({ date, weekday, tasks, weekStart, onMove }: { date: string; 
           <li key={task.id} draggable onDragStart={(event) => event.dataTransfer.setData("text/plain", task.id)} className="plan-task">
             <span className={`t-subhead plan-task-title${task.status === "done" ? " is-done" : ""}`}>{task.title}</span>
             <span className="t-footnote c-3 num">{task.minutes} min</span>
+            {task.detail && <span className="t-footnote c-3 plan-task-detail">{task.detail}</span>}
             <MoveMenu task={task} weekStart={weekStart} onMove={(target) => onMove(task.id, target)} />
           </li>
         ))}
@@ -135,18 +136,84 @@ const DayColumn = ({ date, weekday, tasks, weekStart, onMove }: { date: string; 
   );
 };
 
-const Overview = ({ plan, today, selected, onSelect }: { plan: PlanResponse; today: string; selected: number; onSelect: (week: number) => void }) => (
+const topicChips = (topics: string) => topics.split(/[;,](?![^(]*\))/).map((topic) => topic.trim()).filter(Boolean);
+
+const WeekDays = ({ start }: { start: string }) => {
+  const [days, setDays] = useState<{ date: string; tasks: Task[] }[] | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getTasks(start, addDays(start, 6)).then(
+      (range) => live && setDays(range.days),
+      () => live && setDays([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [start]);
+
+  return (
+    <ul className="rows" aria-busy={days === null}>
+      {(days ?? []).map((day) => (
+        <li key={day.date} className="phase">
+          <time dateTime={day.date} className="t-footnote c-2">
+            {day.date.slice(5)}
+          </time>
+          <ul className="rows">
+            {day.tasks.map((task) => (
+              <li key={task.id}>
+                <span className="t-subhead">{task.title}</span>
+                {task.detail && <span className="t-footnote c-3"> {task.detail}</span>}
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+const RoadmapWeek = ({ week, today }: { week: PlanResponse["weeks"][number]; today: string }) => {
+  const [open, setOpen] = useState(false);
+  const current = isCurrentWeek(week.startDate, today);
+  const past = diffDays(today, week.startDate) >= 7;
+  return (
+    <li aria-label={`Week ${week.weekNo}`} aria-current={current ? "date" : undefined} data-past={past ? "true" : undefined} className="week-item">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="week-btn t-footnote">
+        <span>Week {week.weekNo}</span>
+        <time dateTime={week.startDate}>{week.startDate}</time>
+      </button>
+      <ul className="chips">
+        {topicChips(week.topics).map((topic) => (
+          <li key={topic} className="chip">
+            {topic}
+          </li>
+        ))}
+      </ul>
+      {open && <WeekDays start={week.startDate} />}
+    </li>
+  );
+};
+
+const Overview = ({ plan, today }: { plan: PlanResponse; today: string }) => (
   <GlassCard className="stack-lg span-2" label="Roadmap">
     <h2 className="t-headline">Roadmap</h2>
     <ul aria-label="Phases" className="rows">
       {plan.phases.map((phase) => (
         <li key={phase.number} className="phase">
-          <span className="t-callout">
-            Phase {phase.number}: {phase.name}
-          </span>
           <span className="t-footnote c-3">
             <time dateTime={phase.startDate}>{phase.startDate}</time> to <time dateTime={phase.endDate}>{phase.endDate}</time>
           </span>
+          <span className="t-callout">
+            Phase {phase.number}: {phase.name}
+          </span>
+          <ul role="list" aria-label={`Phase ${phase.number} weeks`} className="weeks">
+            {plan.weeks
+              .filter((week) => week.phaseNumber === phase.number)
+              .map((week) => (
+                <RoadmapWeek key={week.weekNo} week={week} today={today} />
+              ))}
+          </ul>
         </li>
       ))}
     </ul>
@@ -157,15 +224,6 @@ const Overview = ({ plan, today, selected, onSelect }: { plan: PlanResponse; tod
           <time dateTime={checkpoint.date} className="t-footnote c-3">
             {checkpoint.date}
           </time>
-        </li>
-      ))}
-    </ul>
-    <ul aria-label="Weeks" className="weeks">
-      {plan.weeks.map((week) => (
-        <li key={week.weekNo} aria-current={isCurrentWeek(week.startDate, today) ? "date" : undefined} className="week-item">
-          <button type="button" aria-pressed={week.weekNo === selected} onClick={() => onSelect(week.weekNo)} className="week-btn t-footnote">
-            Week {week.weekNo}
-          </button>
         </li>
       ))}
     </ul>
@@ -200,8 +258,8 @@ export const PlanPage = ({ today }: { today: string }) => {
   useEffect(() => {
     if (!weekStart) return;
     let live = true;
-    Promise.all(Array.from({ length: 7 }, (_, i) => getToday(addDays(weekStart, i)))).then(
-      (responses) => live && setDays(Object.fromEntries(responses.map((response) => [response.date, response.tasks]))),
+    getTasks(weekStart, addDays(weekStart, 6)).then(
+      (range) => live && setDays(Object.fromEntries(range.days.map((day) => [day.date, day.tasks]))),
       () => live && setError("Couldn't load that week. Try again in a moment."),
     );
     return () => {
@@ -290,7 +348,7 @@ export const PlanPage = ({ today }: { today: string }) => {
           </p>
         </div>
       </GlassCard>
-      <Overview plan={plan} today={today} selected={selected} onSelect={setWeek} />
+      <Overview plan={plan} today={today} />
     </>
   );
 };

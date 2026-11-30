@@ -28,6 +28,7 @@ import {
   PlanResponse,
   RescheduleResponse,
   Task,
+  TasksRangeResponse,
   TodayResponse,
   Track,
   type ApplicationCreateInput,
@@ -60,12 +61,43 @@ export class ApiError extends Error {
 
 export type AuthResult = { status: "ok" } | { status: "totp" } | { status: "error"; message: string };
 
-const request = (path: string, method = "GET", body?: unknown) =>
+const CACHE_MS = 30_000;
+const LINKED = ["today", "tasks", "plan"];
+const cache = new Map<string, { at: number; response: Promise<Response> }>();
+
+const segmentOf = (path: string) => path.split(/[/?]/)[1] ?? "";
+
+const invalidate = (path: string) => {
+  const segment = segmentOf(path);
+  const group = LINKED.includes(segment) ? LINKED : [segment];
+  for (const key of [...cache.keys()]) if (group.includes(segmentOf(key))) cache.delete(key);
+};
+
+export const clearApiCache = () => cache.clear();
+
+const send = (path: string, method: string, body?: unknown) =>
   fetch(`/api${path}`, {
     method,
     credentials: "include",
     ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   });
+
+const request = (path: string, method = "GET", body?: unknown) => {
+  if (method !== "GET") {
+    invalidate(path);
+    return send(path, method, body).finally(() => invalidate(path));
+  }
+  const hit = cache.get(path);
+  if (hit && Date.now() - hit.at <= CACHE_MS) return hit.response.then((response) => response.clone());
+  const response = send(path, method);
+  const entry = { at: Date.now(), response };
+  const drop = () => {
+    if (cache.get(path) === entry) cache.delete(path);
+  };
+  response.then((value) => value.ok || drop(), drop);
+  cache.set(path, entry);
+  return response.then((value) => value.clone());
+};
 
 const authCall = async (path: string, body: unknown, rejected: string): Promise<AuthResult> => {
   let response: Response;
@@ -129,6 +161,9 @@ export const deleteMetric = async (trackId: string, metricId: string) => {
 
 export const getToday = async (date?: string) =>
   TodayResponse.parse(await payloadOf(await request(date ? `/today?date=${date}` : "/today")));
+
+export const getTasks = async (from: string, to: string) =>
+  TasksRangeResponse.parse(await payloadOf(await request(`/tasks?from=${from}&to=${to}`)));
 
 export const createTask = async (input: TaskCreate) => Task.parse(await payloadOf(await request("/tasks", "POST", input)));
 

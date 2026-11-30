@@ -74,6 +74,7 @@ export const Task = z.object({
   startLocal: LocalTime.nullable(),
   minutes: z.number().int(),
   title: z.string(),
+  detail: z.string().nullable().default(null),
   position: z.number().int(),
   status: z.enum(TASK_STATUSES),
   completedAt: z.coerce.date().nullable(),
@@ -103,6 +104,19 @@ export const TodayResponse = z.object({
   }),
 });
 export type TodayResponse = z.infer<typeof TodayResponse>;
+
+const MAX_TASKS_RANGE_DAYS = 42;
+
+export const TasksRange = z
+  .object({ from: IsoDate, to: IsoDate })
+  .refine(({ from, to }) => from <= to, { message: "from must not be after to" })
+  .refine(({ from, to }) => (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 <= MAX_TASKS_RANGE_DAYS, {
+    message: "range must be at most 42 days",
+  });
+export type TasksRange = z.infer<typeof TasksRange>;
+
+export const TasksRangeResponse = z.object({ days: z.array(z.object({ date: IsoDate, tasks: z.array(Task) })) });
+export type TasksRangeResponse = z.infer<typeof TasksRangeResponse>;
 
 export const RescheduleRequest = z.object({ date: IsoDate.optional() }).optional();
 export type RescheduleRequest = z.infer<typeof RescheduleRequest>;

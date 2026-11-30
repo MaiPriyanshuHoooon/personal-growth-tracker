@@ -59,6 +59,7 @@ const routes = [
   { route: "GET /plan", method: "GET", path: () => "/plan", body: undefined, other: 404, owner: 404 },
   { route: "PATCH /tasks/:id/move", method: "PATCH", path: ({ taskId }: Ids) => `/tasks/${taskId}/move`, body: { plannedDate: "2026-12-01" }, other: 404, owner: 200 },
   { route: "GET /activity", method: "GET", path: () => `/activity?from=${DAY}&to=${DAY}`, body: undefined, other: 200, owner: 200 },
+  { route: "GET /tasks", method: "GET", path: () => `/tasks?from=${DAY}&to=${DAY}`, body: undefined, other: 200, owner: 200 },
   { route: "GET /activity/:date", method: "GET", path: () => `/activity/${DAY}`, body: undefined, other: 200, owner: 200 },
   { route: "GET /tracks/:id/metrics", method: "GET", path: ({ trackId }: Ids) => `/tracks/${trackId}/metrics`, body: undefined, other: 404, owner: 200 },
   { route: "POST /tracks/:id/metrics", method: "POST", path: ({ trackId }: Ids) => `/tracks/${trackId}/metrics`, body: { label: "Focus", type: "rating" }, other: 404, owner: 201 },

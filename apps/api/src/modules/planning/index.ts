@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { IsoDate, PlanResponse, type TrackCreate } from "@pgt/contracts";
 import { phases, planWeeks, plans, restDays, tasks } from "../../db/schema.js";
 import { createTracksService, type Db } from "../tracks/index.js";
@@ -69,15 +69,42 @@ export const createPlanningService = (db: Db) => {
           plannedDate: day.date,
           minutes: block.minutes,
           title: block.title,
+          detail: block.detail,
           position,
         })),
       ),
     );
   };
 
+  const backfillDetails = async (userId: string, startDate: string) => {
+    const missing = await db
+      .select({ id: tasks.id, title: tasks.title, plannedDate: tasks.plannedDate, originalDate: tasks.originalDate })
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), isNull(tasks.detail), isNotNull(tasks.planWeekId)));
+    if (!missing.length) return;
+    const detailByDayAndTitle = new Map(
+      buildRoadmapPlan(startDate).days.flatMap((day) => day.blocks.map((b) => [`${day.date}|${b.title}`, b.detail] as const)),
+    );
+    const updates = missing.flatMap((t) => {
+      const detail = detailByDayAndTitle.get(`${t.originalDate ?? t.plannedDate}|${t.title}`);
+      return detail ? [{ id: t.id, detail }] : [];
+    });
+    for (let i = 0; i < updates.length; i += UPDATE_CHUNK) {
+      const values = sql.join(
+        updates.slice(i, i + UPDATE_CHUNK).map((t) => sql`(${t.id}::uuid, ${t.detail}::text)`),
+        sql`, `,
+      );
+      await db.execute(sql`
+        update ${tasks} set detail = v.detail
+        from (values ${values}) as v(id, detail)
+        where ${tasks.id} = v.id and ${tasks.userId} = ${userId} and ${tasks.detail} is null`);
+    }
+  };
+
   const getPlan = async (userId: string) => {
     const plan = await findPlan(userId);
     if (!plan) return null;
+    await backfillDetails(userId, plan.startDate);
     const phaseRows = await db
       .select()
       .from(phases)

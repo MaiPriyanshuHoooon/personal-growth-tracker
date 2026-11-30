@@ -1,20 +1,25 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PlanPage } from "./PlanPage";
-import { addDays, callsTo, json, never, planJson, problem, stubFetch, taskJson, todayJson, type TaskJson } from "../lib/fetch-stub.fixture";
+import { addDays, callsTo, json, never, planJson, problem, stubFetch, taskJson, type TaskJson } from "../lib/fetch-stub.fixture";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MON = "2026-11-30";
 
 const RECALL = taskJson({ id: "44444444-4444-4444-8444-444444444444", title: "Active recall", minutes: 10, plannedDate: MON });
 const NOTES = taskJson({ id: "66666666-6666-4666-8666-666666666666", title: "Write notes", minutes: 15, plannedDate: MON, position: 1 });
-const LESSON = taskJson({ id: "55555555-5555-4555-8555-555555555555", title: "Course lesson", minutes: 75, plannedDate: "2026-12-01" });
+const LESSON = taskJson({ id: "55555555-5555-4555-8555-555555555555", title: "Course lesson", minutes: 75, plannedDate: "2026-12-01", detail: "APIs" });
 
 type Routes = Parameters<typeof stubFetch>[0];
 
+const weekUrl = (start: string) => `/api/tasks?from=${start}&to=${addDays(start, 6)}`;
+
 const dayRoutes = (tasksOn: (date: string) => TaskJson[]): Routes =>
   Object.fromEntries(
-    Array.from({ length: 34 * 7 }, (_, i) => addDays(MON, i)).map((date) => [`GET /api/today?date=${date}`, () => json(todayJson(tasksOn(date), date))]),
+    Array.from({ length: 34 }, (_, i) => addDays(MON, i * 7)).map((start) => [
+      `GET ${weekUrl(start)}`,
+      () => json({ days: Array.from({ length: 7 }, (_, d) => addDays(start, d)).map((date) => ({ date, tasks: tasksOn(date) })) }),
+    ]),
   );
 
 const byDate = (tasks: TaskJson[]) => (date: string) => tasks.filter((t) => t.plannedDate === date);
@@ -31,6 +36,10 @@ const column = (weekday: string) => within(weekView().getByRole("region", { name
 const timeIn = (scope: HTMLElement) => scope.querySelector("time")?.getAttribute("datetime");
 const listNamed = (name: string) => within(screen.getByRole("list", { name }));
 const datetimesIn = (el: HTMLElement) => [...el.querySelectorAll("time")].map((t) => t.getAttribute("datetime"));
+const phaseItems = () => [...screen.getByRole("list", { name: "Phases" }).children] as HTMLElement[];
+const roadmap = () => within(screen.getByRole("region", { name: "Roadmap" }));
+const roadmapWeeks = () => roadmap().getAllByRole("listitem", { name: /^Week \d+$/ });
+const roadmapWeek = (weekNo: number) => roadmap().getByRole("listitem", { name: `Week ${weekNo}` });
 const moveUrl = (id: string) => `/api/tasks/${id}/move`;
 const openMenu = (title: string) => fireEvent.click(screen.getByRole("button", { name: `Move ${title}` }));
 
@@ -56,7 +65,7 @@ describe("PlanPage: empty state", () => {
     fireEvent.click(load);
     expect(await screen.findByRole("region", { name: "Week view" })).toBeDefined();
     expect(callsTo(fetchMock, "POST", "/api/plan/seed")).toHaveLength(1);
-    expect(listNamed("Phases").getAllByRole("listitem")).toHaveLength(4);
+    expect(phaseItems()).toHaveLength(4);
     expect(await column("Monday").findByText("Active recall")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Load my 34-week roadmap" })).toBeNull();
   });
@@ -81,9 +90,9 @@ describe("PlanPage: roadmap overview", () => {
     [4, "Interview sprint", "2027-05-31", "2027-07-25"],
   ])("phase %i %s shows its date range %s to %s", async (number, name, start, end) => {
     await renderPlan();
-    const item = listNamed("Phases").getAllByRole("listitem")[number - 1]!;
-    expect(within(item).getByText(name, { exact: false })).toBeDefined();
-    expect(datetimesIn(item)).toEqual([start, end]);
+    const item = phaseItems()[number - 1]!;
+    expect(within(item).getAllByText(name, { exact: false }).length).toBeGreaterThan(0);
+    expect(datetimesIn(item).slice(0, 2)).toEqual([start, end]);
   });
 
   it.each([
@@ -110,7 +119,7 @@ describe("PlanPage: roadmap overview", () => {
   ])("on %s (%s) selects week %i and highlights week %s", async (_label, today, selected, current) => {
     await renderPlan({ today });
     expect(weekView().getByRole("heading", { name: new RegExp(`^Week ${selected}\\b`) })).toBeDefined();
-    const weeks = listNamed("Weeks").getAllByRole("listitem");
+    const weeks = roadmapWeeks();
     expect(weeks).toHaveLength(34);
     const highlighted = weeks.filter((li) => li.getAttribute("aria-current") === "date" || li.querySelector('[aria-current="date"]'));
     expect(highlighted).toHaveLength(current === null ? 0 : 1);
@@ -124,13 +133,20 @@ describe("PlanPage: week view", () => {
     WEEKDAYS.forEach((weekday, i) => expect(timeIn(weekView().getByRole("region", { name: weekday }))).toBe(addDays(MON, i)));
   });
 
-  it("loads each day of the selected week and puts tasks in their day column", async () => {
+  it("loads the selected week with one /tasks call and puts tasks in their day column", async () => {
     const fetchMock = await renderPlan();
     expect(await column("Monday").findByText("Active recall")).toBeDefined();
     expect(column("Monday").getByText("Write notes")).toBeDefined();
     expect(column("Tuesday").getByText("Course lesson")).toBeDefined();
     expect(column("Wednesday").queryByText("Active recall")).toBeNull();
-    for (let i = 0; i < 7; i += 1) expect(callsTo(fetchMock, "GET", `/api/today?date=${addDays(MON, i)}`).length).toBeGreaterThan(0);
+    expect(callsTo(fetchMock, "GET", weekUrl(MON))).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/today"))).toHaveLength(0);
+  });
+
+  it("shows each task's detail under its title", async () => {
+    await renderPlan();
+    await column("Tuesday").findByText("Course lesson");
+    expect(column("Tuesday").getByText("APIs")).toBeDefined();
   });
 
   it("Next week and Previous week change the week and load its days", async () => {
@@ -141,7 +157,7 @@ describe("PlanPage: week view", () => {
     expect(await weekView().findByRole("heading", { name: /^Week 2\b/ })).toBeDefined();
     expect(timeIn(weekView().getByRole("region", { name: "Monday" }))).toBe("2026-12-07");
     expect(await column("Wednesday").findByText("Week two lesson")).toBeDefined();
-    expect(callsTo(fetchMock, "GET", "/api/today?date=2026-12-13").length).toBeGreaterThan(0);
+    expect(callsTo(fetchMock, "GET", weekUrl("2026-12-07"))).toHaveLength(1);
     fireEvent.click(weekView().getByRole("button", { name: "Previous week" }));
     expect(await weekView().findByRole("heading", { name: /^Week 1\b/ })).toBeDefined();
     expect(await column("Monday").findByText("Active recall")).toBeDefined();
@@ -261,5 +277,64 @@ describe("PlanPage: catch up", () => {
     fireEvent.click(screen.getByRole("button", { name: "Catch up missed days" }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(column("Monday").getByText("Active recall")).toBeDefined();
+  });
+});
+
+describe("PlanPage: roadmap weeks", () => {
+  const topicsPlan = () => {
+    const plan = planJson();
+    plan.weeks[1] = { ...plan.weeks[1]!, topics: "RAG foundations, advanced RAG; capstones: Document Q&A" };
+    return plan;
+  };
+
+  it.each([
+    [1, 1, 5],
+    [2, 6, 17],
+    [3, 18, 26],
+    [4, 27, 34],
+  ])("phase %i lists weeks %i to %i", async (number, first, last) => {
+    await renderPlan();
+    const weeks = within(roadmap().getByRole("list", { name: `Phase ${number} weeks` })).getAllByRole("listitem", { name: /^Week \d+$/ });
+    expect(weeks.map((w) => w.getAttribute("aria-label"))).toEqual(Array.from({ length: last - first + 1 }, (_, i) => `Week ${first + i}`));
+  });
+
+  it("shows every week with its start date and topics", async () => {
+    await renderPlan();
+    expect(roadmapWeeks()).toHaveLength(34);
+    expect(datetimesIn(roadmapWeek(3))).toContain("2026-12-14");
+    expect(within(roadmapWeek(3)).getByText("Topics for week 3", { exact: false })).toBeDefined();
+  });
+
+  it("shows topics as chips", async () => {
+    await renderPlan({ routes: { "GET /api/plan": () => json(topicsPlan()) } });
+    const week = within(roadmapWeek(2));
+    ["RAG foundations", "advanced RAG"].forEach((chip) => expect(week.getByText(chip)).toBeDefined());
+  });
+
+  it.each([
+    ["week 2", "2026-12-09", 1, 2, 3],
+    ["week 5", "2027-01-03", 4, 5, 6],
+  ])("on %s dims past weeks and highlights this week", async (_label, today, past, current, future) => {
+    await renderPlan({ today });
+    expect(roadmapWeek(past).getAttribute("data-past")).toBe("true");
+    expect(roadmapWeek(current).getAttribute("aria-current")).toBe("date");
+    expect(roadmapWeek(current).getAttribute("data-past")).not.toBe("true");
+    expect(roadmapWeek(future).getAttribute("data-past")).not.toBe("true");
+  });
+
+  it("expanding a week loads its tasks once and shows days, tasks and detail", async () => {
+    const lesson2 = taskJson({ id: "88888888-8888-4888-8888-888888888888", title: "Week two lesson", plannedDate: "2026-12-09", detail: "advanced RAG" });
+    const fetchMock = await renderPlan({ tasks: [RECALL, lesson2] });
+    const toggle = within(roadmapWeek(2)).getByRole("button", { expanded: false });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const week = within(roadmapWeek(2));
+    expect(await week.findByText("Week two lesson")).toBeDefined();
+    expect(week.getByText("advanced RAG")).toBeDefined();
+    expect(datetimesIn(roadmapWeek(2))).toEqual(expect.arrayContaining(Array.from({ length: 7 }, (_, i) => addDays("2026-12-07", i))));
+    expect(callsTo(fetchMock, "GET", weekUrl("2026-12-07"))).toHaveLength(1);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(roadmapWeek(2)).queryByText("Week two lesson")).toBeNull();
   });
 });

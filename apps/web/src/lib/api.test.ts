@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskCreate, TrackCreate, TrackUpdate } from "@pgt/contracts";
 import {
   ApiError,
+  clearApiCache,
+  getTasks,
   completeTask,
   createTask,
   createTrack,
@@ -72,6 +74,8 @@ import {
   PROPOSAL_ID,
   SESSION_ID,
   activityDayJson,
+  callsTo,
+  stubFetch,
   cardsProposalJson,
   interviewDetailJson,
   json,
@@ -159,6 +163,7 @@ describe("api client requests", () => {
     ["deleteMetric", () => deleteMetric(TRACK_ID, METRIC_ID), "DELETE", `/api/tracks/${TRACK_ID}/metrics/${METRIC_ID}`, undefined],
     ["getToday", () => getToday(), "GET", "/api/today", undefined],
     ["getToday with a date", () => getToday("2026-12-01"), "GET", "/api/today?date=2026-12-01", undefined],
+    ["getTasks", () => getTasks("2026-11-30", "2026-12-06"), "GET", "/api/tasks?from=2026-11-30&to=2026-12-06", undefined],
     ["createTask", () => createTask(taskInput), "POST", "/api/tasks", taskInput],
     ["completeTask", () => completeTask(TASK_ID), "POST", `/api/tasks/${TASK_ID}/complete`, undefined],
     ["uncompleteTask", () => uncompleteTask(TASK_ID), "POST", `/api/tasks/${TASK_ID}/uncomplete`, undefined],
@@ -423,7 +428,18 @@ describe("tasks mapping", () => {
   });
 
   it.each([
+    ["a week with tasks", { days: [{ date: "2026-11-30", tasks: [taskJson({ detail: "LLM fundamentals" })] }, { date: "2026-12-01", tasks: [] }] }],
+    ["no days", { days: [] }],
+  ])("getTasks parses %s", async (_label, body) => {
+    respondWith(json(body));
+    const view = await getTasks("2026-11-30", "2026-12-01");
+    expect(view.days.map((d) => d.date)).toEqual(body.days.map((d) => d.date));
+    view.days.flatMap((d) => d.tasks).forEach((t) => expect(t).toMatchObject({ detail: "LLM fundamentals", createdAt: expect.any(Date) }));
+  });
+
+  it.each([
     ["getToday", () => getToday(), json({ date: "2026-11-30", tasks: [{ id: "nope" }] })],
+    ["getTasks", () => getTasks("2026-11-30", "2026-11-30"), json([{ date: "2026-11-30", tasks: [] }])],
     ["completeTask", () => completeTask(TASK_ID), json({ id: TASK_ID })],
   ])("%s rejects a malformed payload", async (_label, call, response) => {
     respondWith(response);
@@ -721,5 +737,128 @@ describe("chat mapping", () => {
     const error = await streamChat(CONVERSATION_ID, "Hi", () => undefined).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ title });
+  });
+});
+
+describe("GET cache", () => {
+  const WEEK = "/api/tasks?from=2026-11-30&to=2026-12-06";
+  const routes = () =>
+    stubFetch({
+      "GET /api/today": () => json(todayJson([taskJson()])),
+      [`GET ${WEEK}`]: () => json({ days: [{ date: "2026-11-30", tasks: [taskJson()] }] }),
+      "GET /api/today?date=2026-12-01": () => json(todayJson([], "2026-12-01")),
+      "GET /api/tracks": () => json([trackJson()]),
+      "POST /api/tracks": () => json(trackJson(), 201),
+      "GET /api/gaps": () => json([]),
+      "POST /api/cards": () =>
+        json(
+          {
+            id: "6f1c2b7e-3d4a-4b5c-8d9e-0a1b2c3d4e5f",
+            topic: "BFS",
+            front: "Queue or stack?",
+            back: "Queue",
+            step: 0,
+            dueOn: "2026-12-01",
+            pool: "active",
+            source: "manual",
+            resolveFromBlank: false,
+            createdAt: "2026-11-30T04:00:00.000Z",
+          },
+          201,
+        ),
+      [`POST /api/tasks/${TASK_ID}/complete`]: () => json(taskJson({ status: "done", completedAt: "2026-11-30T03:00:00.000Z" })),
+      [`PATCH /api/tasks/${TASK_ID}/move`]: () => json(taskJson({ plannedDate: "2026-12-01", originalDate: "2026-11-30" })),
+      "POST /api/plan/seed": () => json(planJson(), 201),
+    });
+
+  beforeEach(() => {
+    clearApiCache();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T04:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    clearApiCache();
+  });
+
+  it("serves the same GET path within 30 s from one fetch", async () => {
+    const fetchMock = routes();
+    const first = await getToday();
+    vi.setSystemTime(new Date("2026-11-30T04:00:29.000Z"));
+    const second = await getToday();
+    expect(callsTo(fetchMock, "GET", "/api/today")).toHaveLength(1);
+    expect(second).toEqual(first);
+  });
+
+  it("shares one in-flight fetch between concurrent callers", async () => {
+    const fetchMock = routes();
+    await Promise.all([getToday(), getToday(), getTasks("2026-11-30", "2026-12-06"), getTasks("2026-11-30", "2026-12-06")]);
+    expect(callsTo(fetchMock, "GET", "/api/today")).toHaveLength(1);
+    expect(callsTo(fetchMock, "GET", WEEK)).toHaveLength(1);
+  });
+
+  it("fetches again once 30 s have passed", async () => {
+    const fetchMock = routes();
+    await getToday();
+    vi.setSystemTime(new Date("2026-11-30T04:00:30.001Z"));
+    await getToday();
+    expect(callsTo(fetchMock, "GET", "/api/today")).toHaveLength(2);
+  });
+
+  it("caches each path separately", async () => {
+    const fetchMock = routes();
+    await getToday();
+    await getToday("2026-12-01");
+    await getToday("2026-12-01");
+    expect(callsTo(fetchMock, "GET", "/api/today")).toHaveLength(1);
+    expect(callsTo(fetchMock, "GET", "/api/today?date=2026-12-01")).toHaveLength(1);
+  });
+
+  it.each([
+    ["POST /tracks clears /tracks", () => createTrack(input), () => listTracks(), "/api/tracks", 2],
+    ["POST /cards leaves /tracks cached", () => createCard(cardInput), () => listTracks(), "/api/tracks", 1],
+    ["POST /cards leaves /gaps cached", () => createCard(cardInput), () => listGaps(), "/api/gaps", 1],
+    ["completing a task clears /today", () => completeTask(TASK_ID), () => getToday(), "/api/today", 2],
+    ["completing a task clears /tasks", () => completeTask(TASK_ID), () => getTasks("2026-11-30", "2026-12-06"), WEEK, 2],
+    ["moving a task clears /today", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), () => getToday(), "/api/today", 2],
+    ["moving a task clears /today for another date", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), () => getToday("2026-12-01"), "/api/today?date=2026-12-01", 2],
+    ["moving a task clears /tasks", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), () => getTasks("2026-11-30", "2026-12-06"), WEEK, 2],
+    ["POST /plan/seed leaves /tracks cached", () => seedPlan(), () => listTracks(), "/api/tracks", 1],
+  ] as const)("%s", async (_label, mutate, read, url, fetches) => {
+    const fetchMock = routes();
+    await read();
+    await mutate();
+    await read();
+    expect(callsTo(fetchMock, "GET", url)).toHaveLength(fetches);
+  });
+
+  it("clears /today and /tasks together after any write to either", async () => {
+    const fetchMock = routes();
+    await getToday();
+    await getTasks("2026-11-30", "2026-12-06");
+    await completeTask(TASK_ID);
+    await getToday();
+    await getTasks("2026-11-30", "2026-12-06");
+    expect(callsTo(fetchMock, "GET", "/api/today")).toHaveLength(2);
+    expect(callsTo(fetchMock, "GET", WEEK)).toHaveLength(2);
+  });
+
+  it.each([
+    ["a problem response", () => Promise.resolve(problem(500, "Boom"))],
+    ["a network error", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("does not cache %s", async (_label, failure) => {
+    const fetchMock = vi.fn(failure).mockImplementationOnce(failure).mockImplementation(() => Promise.resolve(json(todayJson([]))));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getToday()).rejects.toBeDefined();
+    await expect(getToday()).resolves.toMatchObject({ date: "2026-11-30" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("never caches non-GET requests", async () => {
+    const fetchMock = routes();
+    await completeTask(TASK_ID);
+    await completeTask(TASK_ID);
+    expect(callsTo(fetchMock, "POST", `/api/tasks/${TASK_ID}/complete`)).toHaveLength(2);
   });
 });

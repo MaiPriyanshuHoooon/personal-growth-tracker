@@ -76,6 +76,7 @@ export const taskJson = (overrides: Record<string, unknown> = {}): TaskJson => (
   status: "open",
   completedAt: null,
   originalDate: null,
+  detail: null,
   createdAt: "2026-11-30T00:00:00.000Z",
   updatedAt: "2026-11-30T00:00:00.000Z",
   ...overrides,

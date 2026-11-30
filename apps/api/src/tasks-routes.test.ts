@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ActivityDayResponse, ActivityResponse, Task, TodayResponse, Track } from "@pgt/contracts";
+import { ActivityDayResponse, ActivityResponse, Task, TasksRangeResponse, TodayResponse, Track } from "@pgt/contracts";
 import { plans } from "./db/schema";
 import { createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 
@@ -380,5 +380,99 @@ describe("GET /activity/:date", () => {
   it("never shows another user's tasks", async () => {
     await seedActivity();
     expect(await activityDay(other, "2026-12-01")).toEqual({ day: zero("2026-12-01"), tasks: [] });
+  });
+});
+
+const tasksIn = async (user: TestClient, from: string, to: string) => {
+  const res = await user.send("GET", `/tasks?from=${from}&to=${to}`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toContain("application/json");
+  return TasksRangeResponse.parse(await res.json());
+};
+
+describe("GET /tasks", () => {
+  it("groups tasks by day in /today order with empty days included", async () => {
+    await createTask({ title: "Untimed", minutes: 10 });
+    await createTask({ title: "Nine", startLocal: "09:00" });
+    await createTask({ title: "Seven", startLocal: "07:00" });
+    await createTask({ title: "Wednesday", plannedDate: "2026-12-02" });
+    await createTask({ title: "Outside", plannedDate: "2026-12-07" });
+    const { days } = await tasksIn(owner, "2026-11-30", "2026-12-06");
+    expect(days.map((d) => [d.date, d.tasks.map((t) => t.title)])).toEqual([
+      ["2026-11-30", ["Seven", "Nine", "Untimed"]],
+      ["2026-12-01", []],
+      ["2026-12-02", ["Wednesday"]],
+      ["2026-12-03", []],
+      ["2026-12-04", []],
+      ["2026-12-05", []],
+      ["2026-12-06", []],
+    ]);
+  });
+
+  it("returns the same task objects as GET /today", async () => {
+    await createTask({ startLocal: "07:30" });
+    const done = await createTask({ title: "Done" });
+    await owner.send("POST", `/tasks/${done.id}/complete`);
+    const { days } = await tasksIn(owner, DAY, DAY);
+    expect(days).toEqual([{ date: DAY, tasks: (await todayOf(owner)).tasks }]);
+  });
+
+  it("returns each seeded task's detail", async () => {
+    expect((await owner.send("POST", "/plan/seed")).status).toBe(201);
+    const { days } = await tasksIn(owner, "2026-11-30", "2026-12-01");
+    const course = days.map((d) => d.tasks.find((t) => t.title === "AI course")!.detail);
+    expect(course).toEqual(["LLM fundamentals", "APIs"]);
+    expect(days[1]!.tasks.find((t) => t.title === "Recall")!.detail).toBe("Recall: LLM fundamentals");
+  });
+
+  it("returns a null detail for a manually created task", async () => {
+    await createTask();
+    const { days } = await tasksIn(owner, DAY, DAY);
+    expect(days[0]!.tasks[0]!.detail).toBeNull();
+  });
+
+  it.each([
+    ["a single day", "2026-11-30", "2026-11-30", 1],
+    ["a week", "2026-11-30", "2026-12-06", 7],
+    ["across a month end", "2027-01-28", "2027-02-03", 7],
+    ["a leap February end", "2028-02-27", "2028-03-01", 4],
+    ["exactly 42 days", "2026-11-30", "2027-01-10", 42],
+  ])("covers %s from %s to %s in %i ordered days", async (_label, from, to, length) => {
+    const { days } = await tasksIn(owner, from, to);
+    expect(days).toHaveLength(length);
+    expect([days[0]!.date, days.at(-1)!.date]).toEqual([from, to]);
+    expect(days.map((d) => d.date)).toEqual([...days.map((d) => d.date)].sort());
+  });
+
+  it.each([
+    ["no query", ""],
+    ["missing to", "?from=2026-11-30"],
+    ["missing from", "?to=2026-11-30"],
+    ["a bad from", "?from=2026-02-30&to=2026-03-01"],
+    ["a wrong-format to", "?from=2026-11-30&to=30-11-2026"],
+    ["a non-date from", "?from=today&to=2026-11-30"],
+    ["from after to", "?from=2026-12-01&to=2026-11-30"],
+    ["43 days", "?from=2026-11-30&to=2027-01-11"],
+    ["a year", "?from=2026-01-01&to=2026-12-31"],
+  ])("with %s returns 400 problem+json", async (_label, query) => {
+    await expectProblem(await owner.send("GET", `/tasks${query}`), 400);
+  });
+
+  it.each([
+    ["anonymous", {}],
+    ["a forged session", { cookie: "better-auth.session_token=forged.value" }],
+  ])("as %s returns 401 problem+json", async (_label, headers) => {
+    await createTask();
+    await expectProblem(await ctx.client().send("GET", `/tasks?from=${DAY}&to=${DAY}`, undefined, headers), 401);
+  });
+
+  it("never shows another user's tasks", async () => {
+    await createTask();
+    await createTask({ plannedDate: "2026-12-01" });
+    const { days } = await tasksIn(other, "2026-11-30", "2026-12-01");
+    expect(days).toEqual([
+      { date: "2026-11-30", tasks: [] },
+      { date: "2026-12-01", tasks: [] },
+    ]);
   });
 });

@@ -95,6 +95,7 @@ export const tasks = pgTable(
     startLocal: text("start_local"),
     minutes: integer("minutes").notNull(),
     title: text("title").notNull(),
+    detail: text("detail"),
     position: integer("position").notNull(),
     status: taskStatus("status").notNull().default("open"),
     completedAt: timestamp("completed_at", { withTimezone: true }),

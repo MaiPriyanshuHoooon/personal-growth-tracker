@@ -11,6 +11,14 @@ Updated 30 Nov 2026 (end of session 2, cloud). Read this first in every new sess
 - Tests: `npm test` → 3865 green; `cd apps/agents && uv run pytest` → 196 green. All AI calls in tests use fakes.
 - Pre-commit: typecheck, lint, `vitest related` on staged files (full suite when contracts, migrations, configs or lockfile change). CI runs the full suite on every push. Don't write RED tests while a commit hook runs (E028), and never pipe `git commit` into `tail` (it hides the exit code).
 
+## Session 3 (1 Dec 2026, laptop) — in progress
+- Done + deployed: Neon 0004–0009 applied, session 2 merged to `main` and deployed (CLI), `pgt-agents` Vercel project live (root `apps/agents`, git-connected, auto-deploys from `main`), sign-up allowlist (`ALLOWED_EMAILS`), Pool driver (transactions work), Gemini default `gemini-3.5-flash`, low thinking + 50 s agents timeout. Live Gemini smoke passed (3 calls).
+- UI overhaul specs: `docs/specs/m7-room-themes.md`, `docs/specs/m7-ui-overhaul.md` (Lane A data/topics, Lane B themes, Lane C new IA option A: Today · Learn · Progress · Studio + ⌘K command bar + profile sheet).
+- Lane B (themes) GREEN, Lane A web GREEN, Lane A API being implemented. Not yet committed at time of writing — check `git status` / `git log`.
+- Next: commit lanes A + B (separate commits), run migration 0010 (`detail` column; Priyanshu approved running migrations), add resources per block (see below), Lane C RED → GREEN with a commit per piece, then deploy with `npx vercel@latest deploy --prod --yes` (Priyanshu approved deploying directly, no screenshot round) and curl-check `/api/healthz`, 401 on `/api/tracks`, 403 stranger sign-up.
+- Resources per block (from docs/appendix.md): AI course → Padho with Pratyush AI Engineer (episodes per week topics); Google Skills → Develop Agents with ADK (badge lab); DSA → Padho with Pratyush DSA Patterns 2025; Backend / Backend project → roadmap.sh backend (https://roadmap.sh/backend); System design → System Design Primer (https://github.com/donnemartin/system-design-primer). Expose as `Task.resource` (computed from title on read, no migration) and a `resources` list on `GET /plan`; show on tasks, week board and roadmap weeks.
+- Progress tables must include a % column and an overall %.
+
 ## Done
 | Milestone | Status |
 |---|---|

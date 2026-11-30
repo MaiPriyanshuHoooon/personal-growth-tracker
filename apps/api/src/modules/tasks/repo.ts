@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, inArray, lt, ne, or, sql, max, between } from "drizzle-orm";
 import { z } from "zod";
-import { ActivityRange, ActivityDayResponse, ActivityResponse, Task, TaskCreate, TaskMove, IsoDate, TodayResponse } from "@pgt/contracts";
+import { ActivityRange, ActivityDayResponse, ActivityResponse, Task, TaskCreate, TaskMove, TasksRange, TasksRangeResponse, IsoDate, TodayResponse } from "@pgt/contracts";
 import { plans, tasks, tracks } from "../../db/schema.js";
 import type { Db } from "../tracks/repo.js";
 
@@ -182,6 +182,22 @@ export const createTasksRepo = (db: Db, clock: Clock) => {
           doneCount: done.length,
           totalCount: rows.length,
         },
+      });
+    },
+
+    async getRange(userId: string, range: unknown) {
+      const { from, to } = TasksRange.parse(range);
+      const rows = await db
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, userId), between(tasks.plannedDate, from, to)))
+        .orderBy(asc(tasks.startLocal), asc(tasks.position));
+      const dayCount = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1;
+      return TasksRangeResponse.parse({
+        days: Array.from({ length: dayCount }, (_, i) => {
+          const date = new Date(Date.parse(from) + i * DAY_MS).toISOString().slice(0, 10);
+          return { date, tasks: rows.filter((row) => row.plannedDate === date) };
+        }),
       });
     },
 

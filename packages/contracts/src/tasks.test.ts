@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Task, TaskCreate, TodayResponse } from "./index";
+import { Task, TaskCreate, TasksRange, TasksRangeResponse, TodayResponse } from "./index";
 
 type Row = [label: string, input: unknown, ok: boolean];
 
@@ -62,11 +62,18 @@ describe("Task", () => {
     ["skipped task", { ...taskJson, status: "skipped" }, true],
     ["no start time", { ...taskJson, startLocal: null }, true],
     ["moved task", { ...taskJson, originalDate: "2026-11-29" }, true],
+    ["with a detail", { ...taskJson, detail: "LLM fundamentals" }, true],
+    ["with a null detail", { ...taskJson, detail: null }, true],
+    ["a numeric detail", { ...taskJson, detail: 7 }, false],
     ["bad status", { ...taskJson, status: "pending" }, false],
     ["bad id", { ...taskJson, id: "nope" }, false],
     ["bad plannedDate", { ...taskJson, plannedDate: "2026/11/30" }, false],
   ])("%s: %j -> valid %s", (_label, input, ok) => {
     expect(Task.safeParse(input).success).toBe(ok);
+  });
+
+  it("keeps detail when parsing", () => {
+    expect(Task.parse({ ...taskJson, detail: "Recall: APIs" }).detail).toBe("Recall: APIs");
   });
 
   it("coerces completedAt to a Date", () => {
@@ -88,5 +95,34 @@ describe("TodayResponse", () => {
     ["bad task", { date: "2026-11-30", tasks: [{ id: "x" }], totals }, false],
   ])("%s: %j -> valid %s", (_label, input, ok) => {
     expect(TodayResponse.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("TasksRange", () => {
+  it.each<Row>([
+    ["a single day", { from: "2026-11-30", to: "2026-11-30" }, true],
+    ["a week", { from: "2026-11-30", to: "2026-12-06" }, true],
+    ["exactly 42 days", { from: "2026-11-30", to: "2027-01-10" }, true],
+    ["43 days", { from: "2026-11-30", to: "2027-01-11" }, false],
+    ["from after to", { from: "2026-12-01", to: "2026-11-30" }, false],
+    ["missing from", { to: "2026-11-30" }, false],
+    ["missing to", { from: "2026-11-30" }, false],
+    ["an invalid date", { from: "2026-02-30", to: "2026-03-01" }, false],
+    ["a wrong format", { from: "30-11-2026", to: "2026-11-30" }, false],
+  ])("%s -> %s", (_label, input, ok) => {
+    expect(TasksRange.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("TasksRangeResponse", () => {
+  it.each<Row>([
+    ["days with tasks", { days: [{ date: "2026-11-30", tasks: [{ ...taskJson, detail: "APIs" }] }] }, true],
+    ["an empty day", { days: [{ date: "2026-12-01", tasks: [] }] }, true],
+    ["no days", { days: [] }, true],
+    ["a bad date", { days: [{ date: "2026-13-01", tasks: [] }] }, false],
+    ["a malformed task", { days: [{ date: "2026-11-30", tasks: [{ id: "nope" }] }] }, false],
+    ["a bare array", [{ date: "2026-11-30", tasks: [] }], false],
+  ])("%s -> %s", (_label, input, ok) => {
+    expect(TasksRangeResponse.safeParse(input).success).toBe(ok);
   });
 });
