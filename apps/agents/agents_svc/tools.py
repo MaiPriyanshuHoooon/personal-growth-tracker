@@ -1,0 +1,77 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from agents_svc.gateway import ToolSpec
+from agents_svc.interviewer.weeks import WEEK_TOPICS
+
+
+@dataclass(frozen=True)
+class Tool:
+    spec: ToolSpec
+    read: Callable[[str, dict[str, Any]], Any] | None = None
+
+    @property
+    def writes(self) -> bool:
+        return self.read is None
+
+    def run(self, user_id: str, args: dict[str, Any]) -> Any:
+        if self.read is None:
+            return {
+                "kind": "proposal",
+                "status": "pending",
+                "tool": self.spec.name,
+                "user_id": user_id,
+                "payload": args,
+            }
+        return self.read(user_id, args)
+
+
+def _week_topics(_user_id: str, args: dict[str, Any]) -> Any:
+    week = args.get("week")
+    if not isinstance(week, int) or week not in WEEK_TOPICS:
+        return {"error": "week must be an integer from 1 to 34"}
+    return {"week": week, "topics": list(WEEK_TOPICS[week])}
+
+
+TOOLS: dict[str, Tool] = {
+    "get_week_topics": Tool(
+        ToolSpec(
+            "get_week_topics",
+            "Topics planned for a study week (1-34).",
+            {"type": "object", "properties": {"week": {"type": "integer"}}, "required": ["week"]},
+        ),
+        read=_week_topics,
+    ),
+    "propose_cards": Tool(
+        ToolSpec(
+            "propose_cards",
+            "Propose 3-5 flashcards for the user to approve.",
+            {
+                "type": "object",
+                "properties": {
+                    "cards": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {"front": {"type": "string"}, "back": {"type": "string"}},
+                            "required": ["front", "back"],
+                        },
+                    }
+                },
+                "required": ["cards"],
+            },
+        ),
+    ),
+    "propose_scorecard": Tool(
+        ToolSpec(
+            "propose_scorecard",
+            "Propose the wrap-up scorecard for the user to approve.",
+            {
+                "type": "object",
+                "properties": {"scorecard": {"type": "object"}},
+                "required": ["scorecard"],
+            },
+        ),
+    ),
+}

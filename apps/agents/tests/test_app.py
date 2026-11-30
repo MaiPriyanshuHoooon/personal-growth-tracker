@@ -41,9 +41,12 @@ def test_healthz():
         ("", {"x-internal-token": ""}, 401),
     ],
 )
-def test_service_token_required(server_token, headers, status):
+@pytest.mark.parametrize("body", [BODY, {"junk": True}])
+def test_service_token_required(server_token, headers, status, body):
+    if body is not BODY and status == 200:
+        status = 422
     test_client, adapter = client(token=server_token)
-    response = test_client.post(URL, json=BODY, headers=headers)
+    response = test_client.post(URL, json=body, headers=headers)
     assert response.status_code == status
     if status == 401:
         assert adapter.calls == []
