@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { CalendarDays, CalendarRange, Ellipsis, Layers, LineChart, Sprout, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { GlassCard } from "./GlassCard";
@@ -12,6 +13,7 @@ import { Button } from "./Button";
 import type { Motion } from "../lib/theme";
 import { signOut } from "../lib/api";
 import { rise, snappy, stagger } from "../lib/motion";
+import { useMotionAllowed } from "../lib/useMotionAllowed";
 import { useTheme } from "../lib/useTheme";
 import { SceneLayer } from "../scenes/SceneLayer";
 import { sceneMode } from "../scenes/gating";
@@ -80,6 +82,13 @@ export const AppShell = () => {
   const mode = useSceneMode(theme.motion);
   const [current, setCurrent] = useState("Today");
   const [compact, setCompact] = useCompactOnScroll();
+  const motionAllowed = useMotionAllowed();
+
+  const select = (title: string) => {
+    if (title === current) return;
+    if (typeof document.startViewTransition === "function" && motionAllowed()) document.startViewTransition(() => flushSync(() => setCurrent(title)));
+    else setCurrent(title);
+  };
   const today = useMemo(() => dateFormat.format(new Date()), []);
   const isoToday = useMemo(() => isoFormat.format(new Date()), []);
 
@@ -112,7 +121,7 @@ export const AppShell = () => {
               key={title}
               type="button"
               aria-current={active ? "page" : undefined}
-              onClick={() => setCurrent(title)}
+              onClick={() => select(title)}
               whileTap={{ scale: 0.94 }}
               transition={snappy}
               className="nav-item"

@@ -413,9 +413,9 @@ describe("TodayPage: all-done milestone", () => {
   it("plays once: untick and re-tick the last task does not replay", async () => {
     stubReducedMotion(false);
     await lastTick();
-    fireEvent.click(box(RECALL.title));
-    await waitFor(() => expect(confetti()).not.toBeNull());
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.click(box(RECALL.title));
+    expect(confetti()).not.toBeNull();
     act(() => vi.advanceTimersByTime(3000));
     expect(confetti()).toBeNull();
     fireEvent.click(box(RECALL.title));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { TaskCreate, type Task, type TodayResponse, type Track } from "@pgt/contracts";
+import { TaskCreate, type ActivityDay, type Task, type TodayResponse, type Track } from "@pgt/contracts";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { AppearanceCard } from "./AppearanceCard";
@@ -7,7 +7,13 @@ import { Button } from "./Button";
 import { CountUp } from "./CountUp";
 import { GlassCard } from "./GlassCard";
 import { TextField } from "./TextField";
-import { completeTask, createTask, getToday, listTracks, uncompleteTask } from "../lib/api";
+import { Celebration, TickBurst } from "../delight/Celebrations";
+import { StreakFlame } from "../delight/StreakFlame";
+import { currentStreak } from "../delight/streak";
+import { completeTask, createTask, getActivity, getToday, listTracks, uncompleteTask } from "../lib/api";
+import { addDays } from "../lib/dates";
+import { useMotionAllowed } from "../lib/useMotionAllowed";
+import { useTheme } from "../lib/useTheme";
 import { pop, ring, settle } from "../lib/motion";
 
 const due = [
@@ -30,7 +36,7 @@ const totalsOf = (tasks: Task[]): Totals => {
 
 const fraction = (value: number, goal: number) => (goal > 0 ? value / goal : 0);
 
-const HeroCard = ({ totals }: { totals: Totals }) => {
+const HeroCard = ({ totals, streak, animated }: { totals: Totals; streak: number; animated: boolean }) => {
   const reduced = useReducedMotion();
   const rings = [
     { key: "study", label: "Study", value: totals.doneMinutes, goal: totals.plannedMinutes, unit: "min", radius: 60, opacity: 1 },
@@ -40,7 +46,10 @@ const HeroCard = ({ totals }: { totals: Totals }) => {
 
   return (
     <GlassCard className="hero span-2" label="Daily progress">
-      <h2 className="t-headline">Today&apos;s focus</h2>
+      <div className="card-head">
+        <h2 className="t-headline">Today&apos;s focus</h2>
+        <StreakFlame days={streak} animated={animated} />
+      </div>
       <div className="hero-body">
         <svg viewBox="0 0 140 140" role="img" aria-label={summary} className="rings">
           <defs>
@@ -135,8 +144,10 @@ const QuickAdd = ({ date, tracks, onCreated, onFailed }: { date: string; tracks:
   );
 };
 
-const BlocksCard = ({ day, tracks, onToggle, onCreated, onFailed }: {
+const BlocksCard = ({ day, tracks, burst, cosmos, onToggle, onCreated, onFailed }: {
   day: TodayResponse;
+  burst: { taskId: string; seed: number } | null;
+  cosmos: boolean;
   tracks: Track[];
   onToggle: (task: Task) => void;
   onCreated: (task: Task) => void;
@@ -156,7 +167,7 @@ const BlocksCard = ({ day, tracks, onToggle, onCreated, onFailed }: {
         {day.tasks.map((task) => {
           const checked = task.status === "done";
           return (
-            <li key={task.id}>
+            <li key={task.id} className="row-item">
               <button type="button" role="checkbox" aria-checked={checked} aria-label={task.title} onClick={() => onToggle(task)} className="row">
                 <span aria-hidden="true" className="tick">
                   <motion.span className="tick-fill" initial={false} animate={{ scale: checked ? 1 : 0.6, opacity: checked ? 1 : 0 }} transition={pop} />
@@ -167,6 +178,7 @@ const BlocksCard = ({ day, tracks, onToggle, onCreated, onFailed }: {
                 <span className={`t-callout row-title${checked ? " is-done" : ""}`}>{task.title}</span>
                 <span className="t-subhead c-3 num">{task.minutes} min</span>
               </button>
+              {burst?.taskId === task.id && <TickBurst seed={burst.seed} cosmos={cosmos} />}
             </li>
           );
         })}
@@ -214,10 +226,31 @@ export const TodayPage = () => {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [error, setError] = useState("");
   const [toastTaskId, setToastTaskId] = useState<string | null>(null);
+  const [activity, setActivity] = useState<ActivityDay[] | null>(null);
+  const [burst, setBurst] = useState<{ taskId: string; seed: number } | null>(null);
+  const [celebration, setCelebration] = useState<number | null>(null);
+  const [announced, setAnnounced] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const motionAllowed = useMotionAllowed();
+  const cosmos = useTheme().scene === "cosmos";
 
   useEffect(() => {
-    getToday().then(setDay, () => setError("Couldn't load today. Try again in a moment."));
+    if (!burst) return;
+    const handle = setTimeout(() => setBurst(null), 900);
+    return () => clearTimeout(handle);
+  }, [burst]);
+
+  useEffect(() => {
+    if (celebration === null) return;
+    const handle = setTimeout(() => setCelebration(null), 2800);
+    return () => clearTimeout(handle);
+  }, [celebration]);
+
+  useEffect(() => {
+    getToday().then((today) => {
+      setDay(today);
+      getActivity(addDays(today.date, -59), today.date).then(setActivity, () => undefined);
+    }, () => setError("Couldn't load today. Try again in a moment."));
     listTracks().then(setTracks, () => undefined);
     return () => clearTimeout(timer.current);
   }, []);
@@ -239,6 +272,17 @@ export const TodayPage = () => {
     setError("");
     setStatus(task.id, ticking ? "done" : "open");
     if (ticking) {
+      const seed = Date.now();
+      if (motionAllowed()) setBurst({ taskId: task.id, seed });
+      const after = day ? totalsOf(day.tasks.map((t) => (t.id === task.id ? { ...t, status: "done" as const } : t))) : null;
+      if (day && after && after.totalCount > 0 && after.doneCount === after.totalCount) {
+        setAnnounced(true);
+        const key = `pgt-confetti:${day.date}`;
+        if (sessionStorage.getItem(key) === null) {
+          sessionStorage.setItem(key, "1");
+          if (motionAllowed()) setCelebration(seed);
+        }
+      }
       setToastTaskId(task.id);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setToastTaskId(null), 5000);
@@ -274,6 +318,14 @@ export const TodayPage = () => {
     });
   };
 
+  const streak = day
+    ? currentStreak(
+        [...(activity ?? []).filter((entry) => entry.date !== day.date).map((entry) => ({ date: entry.date, active: entry.doneCount > 0 })), { date: day.date, active: day.totals.doneCount > 0 }],
+        day.date,
+      )
+    : 0;
+  const allDone = announced && !!day && day.totals.totalCount > 0 && day.totals.doneCount === day.totals.totalCount;
+
   return (
     <>
       {error && (
@@ -283,12 +335,16 @@ export const TodayPage = () => {
       )}
       {day && (
         <>
-          <HeroCard totals={day.totals} />
-          <BlocksCard day={day} tracks={tracks} onToggle={(task) => void toggle(task)} onCreated={created} onFailed={() => setError("Couldn't add that task. Try again.")} />
+          <HeroCard totals={day.totals} streak={activity ? streak : 0} animated={motionAllowed()} />
+          <BlocksCard day={day} tracks={tracks} burst={burst} cosmos={cosmos} onToggle={(task) => void toggle(task)} onCreated={created} onFailed={() => setError("Couldn't add that task. Try again.")} />
         </>
       )}
       <RevisionCard />
       <AppearanceCard />
+      <div aria-live="polite" className="all-done-region">
+        {allDone && <p className="t-subhead c-2">All done for today</p>}
+      </div>
+      {celebration !== null && <Celebration seed={celebration} cosmos={cosmos} />}
       <UndoToast visible={toastTaskId !== null} onUndo={() => void undo()} />
     </>
   );
