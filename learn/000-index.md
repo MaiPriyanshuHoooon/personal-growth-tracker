@@ -22,6 +22,12 @@ flowchart LR
   DZ --> TI[027 Tenant isolation]
   SF --> EXP[026 exports conditions]
   SEC -.covers.-> TI
+  SC[028 Session cookies] --> TI
+  SC --> TOTP[029 TOTP 2FA]
+  SC --> AG[030 AuthGate]
+  PK -.later.-> SC
+  AG --> OPT[031 Optimistic UI + undo]
+  NEON -.cold start.-> OPT
 ```
 
 | # | Concept | One-line why | Link |
@@ -53,3 +59,7 @@ flowchart LR
 | 025 | PGlite test database | Real Postgres in WASM: fast, free tests that spend no Neon hours | [025](025-pglite-test-database.md) |
 | 026 | package.json `exports` conditions | `source` → TS for local tools, `default` → built JS for Node on Vercel | [026](026-package-exports-conditions.md) |
 | 027 | Tenant isolation by userId | Every query scoped; foreign rows return 404 not 403; parent ids ownership-checked | [027](027-tenant-isolation-userid-scoping.md) |
+| 028 | Session cookies + Better Auth | Opaque HttpOnly/SameSite cookie backed by a DB row, so sign-out revokes instantly; scrypt hashes | [028](028-session-cookies-better-auth.md) |
+| 029 | TOTP two-factor | HMAC of a shared secret per 30 s; session only after the code; DB rate limit gives 429 | [029](029-totp-two-factor.md) |
+| 030 | AuthGate pattern | loading / signed-out / signed-in switch in the UI; the server still enforces with requireUser | [030](030-auth-gate-pattern.md) |
+| 031 | Optimistic UI + undo | Tick flips instantly, reverts with an alert on failure; idempotent complete/uncomplete; "today" in IST from an injected clock | [031](031-optimistic-ui-and-undo.md) |
