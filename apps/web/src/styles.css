@@ -712,7 +712,9 @@
   .week-item { display: grid; gap: var(--s1); }
   .week-item[data-past="true"] { opacity: 0.6; }
   .week-btn { display: flex; gap: var(--s2); align-items: center; }
-  .plan-task-detail { flex-basis: 100%; }
+  .plan-task-detail, .plan-task-resource { flex-basis: 100%; }
+  .week-resources { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+  .resource-link { color: var(--tint); text-underline-offset: 2px; }
   .week-btn {
     min-height: 44px;
     padding: 0 var(--s3);

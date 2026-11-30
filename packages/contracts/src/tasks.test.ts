@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Task, TaskCreate, TasksRange, TasksRangeResponse, TodayResponse } from "./index";
+import { RESOURCES, Task, TaskCreate, TasksRange, TasksRangeResponse, TodayResponse, resourceForTask, resourcesForPhase } from "./index";
 
 type Row = [label: string, input: unknown, ok: boolean];
 
@@ -124,5 +124,44 @@ describe("TasksRangeResponse", () => {
     ["a bare array", [{ date: "2026-11-30", tasks: [] }], false],
   ])("%s -> %s", (_label, input, ok) => {
     expect(TasksRangeResponse.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("resourceForTask", () => {
+  it.each([
+    ["AI course", RESOURCES.aiCourse],
+    ["Google Skills", RESOURCES.googleSkills],
+    ["DSA", RESOURCES.dsa],
+    ["Backend", RESOURCES.backend],
+    ["Backend project", RESOURCES.backend],
+    ["System design", RESOURCES.systemDesign],
+    ["Mocks and interview prep", RESOURCES.dsa],
+    ["Recall", null],
+    ["Notes", null],
+    ["Read chapter", null],
+  ])("%s -> %o", (title, resource) => {
+    expect(resourceForTask(title)).toEqual(resource);
+  });
+});
+
+describe("resourcesForPhase", () => {
+  it.each([
+    [1, [RESOURCES.aiCourse, RESOURCES.googleSkills]],
+    [2, [RESOURCES.dsa, RESOURCES.backend, RESOURCES.systemDesign]],
+    [3, [RESOURCES.dsa, RESOURCES.systemDesign, RESOURCES.backend]],
+    [4, [RESOURCES.dsa, RESOURCES.systemDesign]],
+    [9, []],
+  ])("phase %i -> %o", (phase, resources) => {
+    expect(resourcesForPhase(phase)).toEqual(resources);
+  });
+
+  it("names every resource, links only the public ones", () => {
+    expect(Object.values(RESOURCES).map((r) => [r.name, r.url])).toEqual([
+      ["Padho with Pratyush · AI Engineer", null],
+      ["Google Skills · Develop Agents with ADK", null],
+      ["Padho with Pratyush · DSA Patterns 2025", null],
+      ["roadmap.sh · Backend", "https://roadmap.sh/backend"],
+      ["System Design Primer", "https://github.com/donnemartin/system-design-primer"],
+    ]);
   });
 });

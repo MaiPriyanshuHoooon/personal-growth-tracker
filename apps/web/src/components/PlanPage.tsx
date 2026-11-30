@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import type { PlanResponse, Task } from "@pgt/contracts";
+import { resourceForTask, resourcesForPhase, type PlanResponse, type Resource, type Task } from "@pgt/contracts";
 import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "./Button";
@@ -128,12 +128,27 @@ const DayColumn = ({ date, weekday, tasks, weekStart, onMove }: { date: string; 
             <span className={`t-subhead plan-task-title${task.status === "done" ? " is-done" : ""}`}>{task.title}</span>
             <span className="t-footnote c-3 num">{task.minutes} min</span>
             {task.detail && <span className="t-footnote c-3 plan-task-detail">{task.detail}</span>}
+            <ResourceLabel title={task.title} />
             <MoveMenu task={task} weekStart={weekStart} onMove={(target) => onMove(task.id, target)} />
           </li>
         ))}
       </ul>
     </section>
   );
+};
+
+const ResourceName = ({ resource }: { resource: Resource }) =>
+  resource.url ? (
+    <a href={resource.url} target="_blank" rel="noreferrer" className="resource-link">
+      {resource.name}
+    </a>
+  ) : (
+    <span>{resource.name}</span>
+  );
+
+const ResourceLabel = ({ title }: { title: string }) => {
+  const resource = resourceForTask(title);
+  return resource && <span className="t-footnote c-3 plan-task-resource"><ResourceName resource={resource} /></span>;
 };
 
 const topicChips = (topics: string) => topics.split(/[;,](?![^(]*\))/).map((topic) => topic.trim()).filter(Boolean);
@@ -187,6 +202,13 @@ const RoadmapWeek = ({ week, today }: { week: PlanResponse["weeks"][number]; tod
         {topicChips(week.topics).map((topic) => (
           <li key={topic} className="chip">
             {topic}
+          </li>
+        ))}
+      </ul>
+      <ul className="t-footnote c-2 week-resources" aria-label={`Week ${week.weekNo} resources`}>
+        {resourcesForPhase(week.phaseNumber).map((resource) => (
+          <li key={resource.name}>
+            <ResourceName resource={resource} />
           </li>
         ))}
       </ul>

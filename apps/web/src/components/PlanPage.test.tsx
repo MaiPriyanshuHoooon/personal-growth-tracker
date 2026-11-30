@@ -149,6 +149,15 @@ describe("PlanPage: week view", () => {
     expect(column("Tuesday").getByText("APIs")).toBeDefined();
   });
 
+  it.each([
+    ["AI course", "Padho with Pratyush · AI Engineer"],
+    ["System design", "System Design Primer"],
+  ])("a %s task shows its resource", async (title, resource) => {
+    await renderPlan({ tasks: [taskJson({ id: "99999999-9999-4999-8999-999999999999", title, plannedDate: "2026-12-01" })] });
+    await column("Tuesday").findByText(title);
+    expect(column("Tuesday").getByText(resource)).toBeDefined();
+  });
+
   it("Next week and Previous week change the week and load its days", async () => {
     const lesson2 = taskJson({ id: "88888888-8888-4888-8888-888888888888", title: "Week two lesson", plannedDate: "2026-12-09" });
     const fetchMock = await renderPlan({ tasks: [RECALL, lesson2] });
@@ -303,6 +312,22 @@ describe("PlanPage: roadmap weeks", () => {
     expect(roadmapWeeks()).toHaveLength(34);
     expect(datetimesIn(roadmapWeek(3))).toContain("2026-12-14");
     expect(within(roadmapWeek(3)).getByText("Topics for week 3", { exact: false })).toBeDefined();
+  });
+
+  it.each([
+    [3, ["Padho with Pratyush · AI Engineer", "Google Skills · Develop Agents with ADK"]],
+    [10, ["Padho with Pratyush · DSA Patterns 2025", "roadmap.sh · Backend", "System Design Primer"]],
+  ])("week %i lists its phase resources", async (weekNo, resources) => {
+    await renderPlan();
+    const week = within(roadmapWeek(weekNo));
+    resources.forEach((name) => expect(week.getByText(name)).toBeDefined());
+  });
+
+  it("links a public resource in a new tab", async () => {
+    await renderPlan();
+    const link = within(roadmapWeek(10)).getByRole("link", { name: "System Design Primer" });
+    expect(link.getAttribute("href")).toBe("https://github.com/donnemartin/system-design-primer");
+    expect(link.getAttribute("rel")).toBe("noreferrer");
   });
 
   it("shows topics as chips", async () => {

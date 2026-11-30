@@ -118,6 +118,36 @@ export type TasksRange = z.infer<typeof TasksRange>;
 export const TasksRangeResponse = z.object({ days: z.array(z.object({ date: IsoDate, tasks: z.array(Task) })) });
 export type TasksRangeResponse = z.infer<typeof TasksRangeResponse>;
 
+export type Resource = { name: string; url: string | null };
+
+export const RESOURCES = {
+  aiCourse: { name: "Padho with Pratyush · AI Engineer", url: null },
+  googleSkills: { name: "Google Skills · Develop Agents with ADK", url: null },
+  dsa: { name: "Padho with Pratyush · DSA Patterns 2025", url: null },
+  backend: { name: "roadmap.sh · Backend", url: "https://roadmap.sh/backend" },
+  systemDesign: { name: "System Design Primer", url: "https://github.com/donnemartin/system-design-primer" },
+} satisfies Record<string, Resource>;
+
+const RESOURCE_BY_TITLE: Record<string, Resource> = {
+  "AI course": RESOURCES.aiCourse,
+  "Google Skills": RESOURCES.googleSkills,
+  DSA: RESOURCES.dsa,
+  Backend: RESOURCES.backend,
+  "Backend project": RESOURCES.backend,
+  "System design": RESOURCES.systemDesign,
+  "Mocks and interview prep": RESOURCES.dsa,
+};
+
+const RESOURCES_BY_PHASE: Record<number, Resource[]> = {
+  1: [RESOURCES.aiCourse, RESOURCES.googleSkills],
+  2: [RESOURCES.dsa, RESOURCES.backend, RESOURCES.systemDesign],
+  3: [RESOURCES.dsa, RESOURCES.systemDesign, RESOURCES.backend],
+  4: [RESOURCES.dsa, RESOURCES.systemDesign],
+};
+
+export const resourceForTask = (title: string): Resource | null => RESOURCE_BY_TITLE[title] ?? null;
+export const resourcesForPhase = (phase: number): Resource[] => RESOURCES_BY_PHASE[phase] ?? [];
+
 export const RescheduleRequest = z.object({ date: IsoDate.optional() }).optional();
 export type RescheduleRequest = z.infer<typeof RescheduleRequest>;
 
