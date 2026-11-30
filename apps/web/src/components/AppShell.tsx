@@ -1,65 +1,73 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { CalendarDays, CalendarRange, Ellipsis, Layers, LineChart, Sprout, type LucideIcon } from "lucide-react";
+import { CalendarDays, GraduationCap, LineChart, Music2, Search, Sprout, UserRound, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { GlassCard } from "./GlassCard";
 import { LiquidDefs, LiquidGlass } from "./LiquidGlass";
 import { TodayPage } from "./TodayPage";
-import { InsightsPage } from "../insights/InsightsPage";
-import { PlanPage } from "./PlanPage";
-import { PasskeysCard } from "./PasskeysCard";
-import { TracksPage } from "./TracksPage";
-import { ChatPage } from "../chat/ChatPage";
-import { AgentsPage } from "../agents/AgentsPage";
-import { CareerBoard } from "../career/CareerBoard";
-import { AiUsageCard } from "../settings/AiUsageCard";
-import { GuitarPage } from "../guitar/GuitarPage";
-import { PracticePage } from "../interview/PracticePage";
-import { RevisePage } from "../revision/RevisePage";
+import { AppearanceCard } from "./AppearanceCard";
 import { Button } from "./Button";
+import { SegmentedSwitch } from "./SegmentedSwitch";
+import { Sheet } from "./Sheet";
 import type { Motion } from "../lib/theme";
 import { signOut } from "../lib/api";
-import { rise, snappy, stagger } from "../lib/motion";
+import { passkeysSupported } from "../lib/passkey";
+import { snappy } from "../lib/motion";
 import { useMotionAllowed } from "../lib/useMotionAllowed";
 import { useTheme } from "../lib/useTheme";
 import { SceneLayer } from "../scenes/SceneLayer";
 import { sceneMode } from "../scenes/gating";
 
-const pages: { title: string; icon: LucideIcon }[] = [
-  { title: "Today", icon: CalendarDays },
-  { title: "Plan", icon: CalendarRange },
-  { title: "Revise", icon: Layers },
-  { title: "Insights", icon: LineChart },
-  { title: "More", icon: Ellipsis },
+const PlanPage = lazy(() => import("./PlanPage").then((m) => ({ default: m.PlanPage })));
+const TracksPage = lazy(() => import("./TracksPage").then((m) => ({ default: m.TracksPage })));
+const PasskeysCard = lazy(() => import("./PasskeysCard").then((m) => ({ default: m.PasskeysCard })));
+const InsightsPage = lazy(() => import("../insights/InsightsPage").then((m) => ({ default: m.InsightsPage })));
+const ChatPage = lazy(() => import("../chat/ChatPage").then((m) => ({ default: m.ChatPage })));
+const AgentsPage = lazy(() => import("../agents/AgentsPage").then((m) => ({ default: m.AgentsPage })));
+const CareerBoard = lazy(() => import("../career/CareerBoard").then((m) => ({ default: m.CareerBoard })));
+const AiUsageCard = lazy(() => import("../settings/AiUsageCard").then((m) => ({ default: m.AiUsageCard })));
+const GuitarPage = lazy(() => import("../guitar/GuitarPage").then((m) => ({ default: m.GuitarPage })));
+const PracticePage = lazy(() => import("../interview/PracticePage").then((m) => ({ default: m.PracticePage })));
+const RevisePage = lazy(() => import("../revision/RevisePage").then((m) => ({ default: m.RevisePage })));
+
+type Page = "/" | "/learn" | "/progress" | "/studio";
+type LearnSection = "review" | "practice" | "topics";
+
+const destinations: { title: string; path: Page; icon: LucideIcon }[] = [
+  { title: "Today", path: "/", icon: CalendarDays },
+  { title: "Learn", path: "/learn", icon: GraduationCap },
+  { title: "Progress", path: "/progress", icon: LineChart },
+  { title: "Studio", path: "/studio", icon: Music2 },
 ];
+
+const learnSections: { value: LearnSection; label: string }[] = [
+  { value: "review", label: "Review" },
+  { value: "practice", label: "Practice" },
+  { value: "topics", label: "Topics" },
+];
+
+const todayViews = [
+  { value: "day", label: "Day" },
+  { value: "roadmap", label: "Roadmap" },
+] as const;
+
+const barSections = ["Ask AI", "Proposals", "Jump to"] as const;
+
+const knownPaths = new Set(["/", "/learn", "/learn/review", "/learn/practice", "/learn/topics", "/progress", "/studio", "/profile"]);
+
+const readPath = () => {
+  const raw = window.location.pathname;
+  const path = raw.length > 1 ? raw.replace(/\/+$/, "") : raw;
+  if (knownPaths.has(path)) return path;
+  window.history.replaceState({}, "", "/");
+  return "/";
+};
+
+const pageOf = (path: string): Page => (path.startsWith("/learn") ? "/learn" : path === "/progress" || path === "/studio" ? path : "/");
+const learnSectionOf = (path: string): LearnSection => (path === "/learn/practice" ? "practice" : path === "/learn/topics" ? "topics" : "review");
 
 const dateFormat = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" });
 const isoFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
-
-const useCompactOnScroll = () => {
-  const [compact, setCompact] = useState(false);
-
-  useEffect(() => {
-    const phone = window.matchMedia("(max-width: 767px)");
-    let last = window.scrollY;
-    const onScroll = () => {
-      const y = window.scrollY;
-      const delta = y - last;
-      if (!phone.matches || Math.abs(delta) < 8) return;
-      last = y;
-      setCompact(delta > 0 && y > 48);
-    };
-    const onChange = () => setCompact(false);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    phone.addEventListener("change", onChange);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      phone.removeEventListener("change", onChange);
-    };
-  }, []);
-
-  return [compact, setCompact] as const;
-};
 
 type NavigatorHints = Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
 
@@ -84,20 +92,217 @@ const useSceneMode = (motionSetting: Motion) => {
   });
 };
 
+const Kept = ({ active, className, children }: { active: boolean; className?: string; children: ReactNode }) => {
+  const [seen, setSeen] = useState(active);
+  if (active && !seen) setSeen(true);
+  return seen ? (
+    <div hidden={!active} className={className}>
+      {children}
+    </div>
+  ) : null;
+};
+
+const Lazy = ({ children }: { children: ReactNode }) => (
+  <Suspense
+    fallback={
+      <div aria-busy="true" className="card skeleton-card">
+        <span className="sr-only">Loading</span>
+      </div>
+    }
+  >
+    {children}
+  </Suspense>
+);
+
+const PageHead = ({ title, date }: { title: string; date: string }) => (
+  <header className="page-head">
+    <h1 className="t-title1">{title}</h1>
+    <p className="t-callout c-2">{date}</p>
+  </header>
+);
+
+const TodayDestination = ({ active, today, date }: { active: boolean; today: string; date: string }) => {
+  const [view, setView] = useState<(typeof todayViews)[number]["value"]>("day");
+  return (
+    <Kept active={active} className="page">
+      <PageHead title="Today" date={date} />
+      <SegmentedSwitch label="Today view" options={todayViews} value={view} onChoose={setView} />
+      <Kept active={view === "day"} className="stack">
+        <TodayPage today={today} />
+      </Kept>
+      <Kept active={view === "roadmap"} className="stack">
+        <Lazy>
+          <PlanPage today={today} />
+        </Lazy>
+      </Kept>
+    </Kept>
+  );
+};
+
+const LearnDestination = ({ active, path, today, date, onSection }: { active: boolean; path: string; today: string; date: string; onSection: (section: LearnSection) => void }) => {
+  const section = learnSectionOf(path);
+  return (
+    <Kept active={active} className="page">
+      <PageHead title="Learn" date={date} />
+      <SegmentedSwitch label="Learn section" options={learnSections} value={section} onChoose={onSection} />
+      <Kept active={section === "review"} className="stack">
+        <Lazy>
+          <RevisePage today={today} />
+        </Lazy>
+      </Kept>
+      <Kept active={section === "practice"} className="stack">
+        <Lazy>
+          <PracticePage />
+        </Lazy>
+      </Kept>
+      <Kept active={section === "topics"} className="stack">
+        <Lazy>
+          <PlanPage today={today} />
+        </Lazy>
+      </Kept>
+    </Kept>
+  );
+};
+
+const ProfileSheet = ({ onClose }: { onClose: () => void }) => (
+  <Sheet label="Profile" onClose={onClose}>
+    <div className="stack">
+      <AppearanceCard />
+      <Lazy>
+        <TracksPage />
+      </Lazy>
+      <GlassCard className="stack-lg" label="AI usage">
+        <h2 className="t-headline">AI usage</h2>
+        <Lazy>
+          <AiUsageCard />
+        </Lazy>
+      </GlassCard>
+      {passkeysSupported() ? (
+        <Lazy>
+          <PasskeysCard />
+        </Lazy>
+      ) : (
+        <GlassCard label="Passkeys">
+          <h2 className="t-headline">Passkeys</h2>
+          <p className="t-subhead c-2">This browser doesn&apos;t support passkeys.</p>
+        </GlassCard>
+      )}
+      <GlassCard label="Account">
+        <div className="card-head">
+          <h2 className="t-headline">Account</h2>
+          <Button className="btn-quiet" onClick={() => void signOut().then(() => window.location.reload())}>
+            Sign out
+          </Button>
+        </div>
+      </GlassCard>
+    </div>
+  </Sheet>
+);
+
+const CommandBar = ({ onClose, onJump }: { onClose: () => void; onJump: (path: string) => void }) => {
+  const [section, setSection] = useState<(typeof barSections)[number]>("Ask AI");
+  const jumps = [...destinations.map(({ title, path }) => ({ title, path: path as string })), { title: "Profile", path: "/profile" }];
+  return (
+    <Sheet label="Command bar" onClose={onClose} className="bar">
+      <div role="tablist" aria-label="Command bar sections" className="seg-switch">
+        {barSections.map((name) => (
+          <button key={name} type="button" role="tab" aria-selected={section === name} onClick={() => setSection(name)} className="seg-switch-opt">
+            {name}
+          </button>
+        ))}
+      </div>
+      <Kept active={section === "Ask AI"} className="stack">
+        <Lazy>
+          <ChatPage />
+        </Lazy>
+      </Kept>
+      <Kept active={section === "Proposals"} className="stack">
+        <Lazy>
+          <AgentsPage />
+        </Lazy>
+      </Kept>
+      {section === "Jump to" && (
+        <ul className="jump-list">
+          {jumps.map(({ title, path }) => (
+            <li key={title}>
+              <button type="button" onClick={() => onJump(path)} className="jump-item t-callout">
+                {title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sheet>
+  );
+};
+
 export const AppShell = () => {
   const theme = useTheme();
   const mode = useSceneMode(theme.motion);
-  const [current, setCurrent] = useState("Today");
-  const [compact, setCompact] = useCompactOnScroll();
   const motionAllowed = useMotionAllowed();
+  const [path, setPath] = useState(readPath);
+  const [barOpen, setBarOpen] = useState(false);
+  const lastPath = useRef("/");
+  const learnPath = useRef("/learn");
+  const openedInApp = useRef(false);
 
-  const select = (title: string) => {
-    if (title === current) return;
-    if (typeof document.startViewTransition === "function" && motionAllowed()) document.startViewTransition(() => flushSync(() => setCurrent(title)));
-    else setCurrent(title);
-  };
+  const profileOpen = path === "/profile";
+  if (!profileOpen) lastPath.current = path;
+  if (path.startsWith("/learn")) learnPath.current = path;
+  const page = pageOf(profileOpen ? lastPath.current : path);
   const today = useMemo(() => dateFormat.format(new Date()), []);
   const isoToday = useMemo(() => isoFormat.format(new Date()), []);
+
+  useEffect(() => {
+    const onPop = () => setPath(readPath());
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setBarOpen(true);
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  const navigate = (next: string) => {
+    if (next === window.location.pathname) return;
+    if (next === "/profile") openedInApp.current = true;
+    window.history.pushState({}, "", next);
+    setPath(next);
+  };
+
+  const select = (next: Page) => {
+    if (next === page && !profileOpen) return;
+    const apply = () => navigate(next);
+    if (typeof document.startViewTransition === "function" && motionAllowed()) document.startViewTransition(() => flushSync(apply));
+    else apply();
+  };
+
+  const onNavClick = (event: MouseEvent, next: Page) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    select(next);
+  };
+
+  const closeProfile = () => {
+    if (openedInApp.current) {
+      openedInApp.current = false;
+      window.history.back();
+      return;
+    }
+    window.history.replaceState({}, "", lastPath.current);
+    setPath(lastPath.current);
+  };
+
+  const jump = (next: string) => {
+    setBarOpen(false);
+    navigate(next);
+  };
 
   return (
     <div className="app">
@@ -107,96 +312,71 @@ export const AppShell = () => {
         Skip to content
       </a>
 
-      <LiquidGlass
-        as="nav"
-        aria-label="Primary"
-        className="nav"
-        animate={{ scale: compact ? 0.86 : 1 }}
-        transition={snappy}
-        onFocus={() => setCompact(false)}
-      >
+      <LiquidGlass as="nav" aria-label="Primary" className="nav">
         <div className="brand">
           <span aria-hidden="true" className="brand-mark">
             <Sprout />
           </span>
           <span className="t-headline">Growth</span>
         </div>
-        {pages.map(({ title, icon: Icon }) => {
-          const active = title === current;
+        {destinations.map(({ title, path: target, icon: Icon }) => {
+          const active = target === page;
           return (
-            <motion.button
+            <motion.a
               key={title}
-              type="button"
+              href={target}
               aria-current={active ? "page" : undefined}
-              onClick={() => select(title)}
+              onClick={(event) => onNavClick(event, target)}
               whileTap={{ scale: 0.94 }}
               transition={snappy}
               className="nav-item"
             >
               {active && <motion.span layoutId="nav-pill" transition={snappy} aria-hidden="true" className="pill" />}
-              <motion.span className="nav-icon" animate={{ y: compact ? 8 : 0 }} transition={snappy}>
+              <span className="nav-icon">
                 <Icon aria-hidden="true" />
-              </motion.span>
-              <motion.span className="nav-label" animate={{ opacity: compact ? 0 : 1 }} transition={snappy}>
-                {title}
-              </motion.span>
-            </motion.button>
+              </span>
+              <span className="nav-label">{title}</span>
+            </motion.a>
           );
         })}
       </LiquidGlass>
 
+      <button type="button" aria-label="Search and ask" onClick={() => setBarOpen(true)} className="chrome-btn search-btn">
+        <Search aria-hidden="true" />
+      </button>
+      <button type="button" aria-label="Profile" onClick={() => navigate("/profile")} className="chrome-btn profile-btn">
+        <UserRound aria-hidden="true" />
+      </button>
+
       <main id="main" className="main">
-        <motion.div key={current} variants={stagger} initial="hidden" animate="show" className="stack">
-          <motion.header variants={rise} className="page-head span-2">
-            <h1 className="t-title1">{current}</h1>
-            <p className="t-callout c-2">{today}</p>
-          </motion.header>
-          {current === "Today" ? (
-            <TodayPage today={isoToday} />
-          ) : current === "Plan" ? (
-            <PlanPage today={isoToday} />
-          ) : current === "Revise" ? (
-            <>
-              <RevisePage today={isoToday} />
-              <PracticePage />
-            </>
-          ) : current === "Insights" ? (
-            <InsightsPage today={isoToday} />
-          ) : current === "More" ? (
-            <>
-              <TracksPage />
-              <ChatPage />
-              <GuitarPage />
-              <GlassCard className="span-2 stack-lg" label="Career board">
-                <h2 className="t-headline">Career board</h2>
+        <TodayDestination active={page === "/"} today={isoToday} date={today} />
+        <LearnDestination active={page === "/learn"} path={learnPath.current} today={isoToday} date={today} onSection={(section) => navigate(`/learn/${section}`)} />
+        <Kept active={page === "/progress"} className="page">
+          <PageHead title="Progress" date={today} />
+          <div className="stack">
+            <Lazy>
+              <InsightsPage today={isoToday} />
+            </Lazy>
+            <GlassCard className="stack-lg" label="Career">
+              <h2 className="t-headline">Career</h2>
+              <Lazy>
                 <CareerBoard />
-              </GlassCard>
-              <GlassCard className="span-2 stack-lg" label="Agents">
-                <h2 className="t-headline">Agents</h2>
-                <AgentsPage />
-              </GlassCard>
-              <GlassCard className="span-2 stack-lg" label="AI usage">
-                <h2 className="t-headline">AI usage</h2>
-                <AiUsageCard />
-              </GlassCard>
-              <GlassCard className="span-2" label="Account">
-                <div className="card-head">
-                  <h2 className="t-headline">Account</h2>
-                  <Button className="btn-quiet" onClick={() => void signOut().then(() => window.location.reload())}>
-                    Sign out
-                  </Button>
-                </div>
-              </GlassCard>
-              <PasskeysCard />
-            </>
-          ) : (
-            <GlassCard className="span-2" label={`${current} placeholder`}>
-              <h2 className="t-headline">{current}</h2>
-              <p className="t-subhead c-3">Arriving in a later milestone.</p>
+              </Lazy>
             </GlassCard>
-          )}
-        </motion.div>
+          </div>
+        </Kept>
+        <Kept active={page === "/studio"} className="page">
+          <PageHead title="Studio" date={today} />
+          <div className="stack">
+            <Lazy>
+              <GuitarPage />
+            </Lazy>
+          </div>
+        </Kept>
       </main>
+
+      {profileOpen && <ProfileSheet onClose={closeProfile} />}
+      {barOpen && <CommandBar onClose={() => setBarOpen(false)} onJump={jump} />}
     </div>
   );
 };

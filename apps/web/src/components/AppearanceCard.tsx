@@ -71,7 +71,7 @@ export const AppearanceCard = () => {
   };
 
   return (
-    <GlassCard className="span-2 stack-lg">
+    <GlassCard className="stack-lg">
       <h2 className="t-headline">Appearance</h2>
 
       <div role="radiogroup" aria-label="Theme" className="looks">

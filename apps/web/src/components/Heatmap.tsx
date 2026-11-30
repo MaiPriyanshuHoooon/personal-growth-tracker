@@ -76,7 +76,7 @@ export const Heatmap = ({ today }: { today: string }) => {
   };
 
   return (
-    <GlassCard className="stack-lg span-2" label="Activity">
+    <GlassCard className="stack-lg" label="Activity">
       <h2 className="t-headline">Activity</h2>
       {error && (
         <p role="alert" className="field-error t-subhead">

@@ -1,26 +1,92 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
-import { insightsChartsJson, insightsSummaryJson, json, problem, stubFetch, sundayReportJson } from "../lib/fetch-stub.fixture";
+import { callsTo, insightsChartsJson, insightsSummaryJson, json, problem, stubFetch, sundayReportJson, todayJson } from "../lib/fetch-stub.fixture";
 import { storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
 import type { Motion } from "../lib/theme";
 
-const tabs = ["Today", "Plan", "Revise", "Insights", "More"];
+const destinations = [
+  ["Today", "/"],
+  ["Learn", "/learn"],
+  ["Progress", "/progress"],
+  ["Studio", "/studio"],
+] as const;
 const modes = ["System", "Graphite", "Case File", "Spruce", "Ember", "Violet", "Crimson"];
 const accents = ["Azure", "Spruce", "Ember", "Violet", "Crimson"];
 const scenes = ["Calm", "Seasons", "Cosmos", "Aurora", "Ocean"];
 const motions = ["Full", "Reduced", "Off"];
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
-const groupOf = (name: string) => screen.queryByRole("radiogroup", { name }) ?? screen.getByRole("group", { name });
 const isoToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
-beforeEach(() => storeTheme({ look: "graphite" }));
+const routes = () => ({
+  "GET /api/today": () => json(todayJson([], isoToday())),
+  "GET /api/tracks": () => json([]),
+  "GET /api/chat": () => json([]),
+  "GET /api/plan": () => problem(404, "Not Found"),
+  [`GET /api/revision/due?date=${isoToday()}`]: () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
+  "GET /api/revision/due": () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
+  "GET /api/gaps": () => json([]),
+  "GET /api/interviews": () => json([]),
+  [`GET /api/insights/summary?date=${isoToday()}`]: () => json(insightsSummaryJson()),
+  [`GET /api/insights/charts?date=${isoToday()}`]: () => json(insightsChartsJson()),
+  [`GET /api/insights/report?week=${isoToday()}`]: () => json(sundayReportJson()),
+});
+
+const nav = () => within(screen.getByRole("navigation", { name: "Primary" }));
+const navItem = (name: string) => nav().queryByRole("link", { name }) ?? nav().getByRole("button", { name });
+const go = (name: string) => fireEvent.click(navItem(name));
+const main = () => within(screen.getByRole("main"));
+const heading = () => main().getByRole("heading", { level: 1 }).textContent;
+const segmented = (name: string, hidden = false) => screen.queryByRole("radiogroup", { name, hidden }) ?? screen.getByRole("tablist", { name, hidden });
+const option = (group: HTMLElement, name: string) => within(group).queryByRole("radio", { name }) ?? within(group).getByRole("tab", { name });
+const isSelected = (element: HTMLElement) =>
+  element.getAttribute("aria-checked") === "true" || element.getAttribute("aria-selected") === "true" || (element as HTMLInputElement).checked === true;
+const profileDialog = () => screen.getByRole("dialog", { name: "Profile" });
+const openProfile = () => fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+const groupOf = (name: string) => within(profileDialog()).queryByRole("radiogroup", { name }) ?? within(profileDialog()).getByRole("group", { name });
+const renderAt = (path: string) => {
+  window.history.replaceState(null, "", path);
+  return render(<AppShell />);
+};
+const renderWithProfile = () => {
+  renderAt("/");
+  openProfile();
+};
+const popTo = (path: string) =>
+  act(() => {
+    window.history.pushState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+const commandBar = () => screen.getByRole("dialog", { name: "Command bar" });
+const barSection = (name: string) => within(commandBar()).queryByRole("tab", { name }) ?? within(commandBar()).getByRole("button", { name });
+const jumpItem = (name: string) => {
+  const bar = within(commandBar());
+  return bar.queryByRole("option", { name }) ?? bar.queryByRole("link", { name }) ?? bar.getByRole("button", { name });
+};
+
+let fetchMock: ReturnType<typeof stubFetch>;
+
+beforeEach(() => {
+  storeTheme({ look: "graphite" });
+  window.history.replaceState(null, "", "/");
+  fetchMock = stubFetch(routes());
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
 
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(document, "startViewTransition");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+  window.history.replaceState(null, "", "/");
   document.documentElement.removeAttribute("data-mode");
   document.documentElement.removeAttribute("data-room");
   document.documentElement.removeAttribute("data-accent");
@@ -29,27 +95,253 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-motion");
 });
 
-describe("AppShell", () => {
-  it.each(tabs)("primary nav contains %s", (name) => {
-    render(<AppShell />);
-    const nav = within(screen.getByRole("navigation", { name: "Primary" }));
-    const item = nav.queryByRole("link", { name }) ?? nav.queryByRole("button", { name });
-    expect(item).not.toBeNull();
+describe("AppShell: primary navigation", () => {
+  it("has exactly the four destinations Today, Learn, Progress, Studio", () => {
+    renderAt("/");
+    const items = [...nav().queryAllByRole("link"), ...nav().queryAllByRole("button")];
+    expect(items.map((item) => item.textContent?.trim())).toEqual(destinations.map(([name]) => name));
   });
 
-  it("shows the current page title as the main h1, Today by default", () => {
-    render(<AppShell />);
-    const main = within(screen.getByRole("main"));
-    expect(main.getByRole("heading", { level: 1 }).textContent).toBe("Today");
+  it.each(destinations)("clicking %s pushes %s, marks it current and shows its h1", (name, path) => {
+    renderAt(name === "Today" ? "/studio" : "/");
+    const push = vi.spyOn(window.history, "pushState");
+    go(name);
+    expect(push).toHaveBeenCalledWith(expect.anything(), expect.anything(), path);
+    expect(window.location.pathname).toBe(path);
+    expect(navItem(name).getAttribute("aria-current")).toBe("page");
+    destinations.filter(([other]) => other !== name).forEach(([other]) => expect(navItem(other).getAttribute("aria-current")).toBeNull());
+    expect(main().getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(heading()).toBe(name);
   });
 
+  it.each([
+    ["/", "Today", "Today"],
+    ["/learn", "Learn", "Learn"],
+    ["/learn/review", "Learn", "Learn"],
+    ["/learn/practice", "Learn", "Learn"],
+    ["/learn/topics", "Learn", "Learn"],
+    ["/progress", "Progress", "Progress"],
+    ["/studio", "Studio", "Studio"],
+    ["/profile", "Today", "Today"],
+  ])("initial load at %s shows %s", (path, title, current) => {
+    renderAt(path);
+    expect(heading()).toBe(title);
+    expect(navItem(current).getAttribute("aria-current")).toBe("page");
+    expect(window.location.pathname).toBe(path);
+  });
+
+  it.each(["/nope", "/learn/nope", "/today", "/plan"])("unknown path %s shows Today and replaces the URL with /", (path) => {
+    const replace = vi.spyOn(window.history, "replaceState");
+    renderAt(path);
+    expect(heading()).toBe("Today");
+    expect(window.location.pathname).toBe("/");
+    expect(replace).toHaveBeenCalledWith(expect.anything(), expect.anything(), "/");
+  });
+
+  it.each([
+    ["/progress", "Progress"],
+    ["/studio", "Studio"],
+    ["/learn/practice", "Learn"],
+    ["/", "Today"],
+  ])("popstate to %s switches to %s", (path, title) => {
+    renderAt(path === "/" ? "/studio" : "/");
+    popTo(path);
+    expect(heading()).toBe(title);
+    expect(navItem(title).getAttribute("aria-current")).toBe("page");
+  });
+});
+
+describe("AppShell: destinations", () => {
+  it("Today shows the day view with a Day | Roadmap switch on Day", async () => {
+    renderAt("/");
+    expect(await main().findByText("Nothing planned today")).toBeDefined();
+    const view = segmented("Today view");
+    expect(isSelected(option(view, "Day"))).toBe(true);
+    expect(isSelected(option(view, "Roadmap"))).toBe(false);
+  });
+
+  it("Today Roadmap shows the plan board and roadmap", async () => {
+    renderAt("/");
+    fireEvent.click(option(segmented("Today view"), "Roadmap"));
+    expect(await main().findByRole("button", { name: "Load my 34-week roadmap" })).toBeDefined();
+    expect(isSelected(option(segmented("Today view"), "Roadmap"))).toBe(true);
+  });
+
+  it.each([
+    ["Review", "/learn/review", async () => {
+      expect(await main().findByText("All caught up")).toBeDefined();
+      expect(main().getByRole("form", { name: "Add card" })).toBeDefined();
+    }],
+    ["Practice", "/learn/practice", async () => {
+      expect(await main().findByRole("form", { name: "Start mock" })).toBeDefined();
+    }],
+    ["Topics", "/learn/topics", async () => {
+      expect(await main().findByRole("region", { name: "Roadmap" })).toBeDefined();
+    }],
+  ])("Learn section %s pushes %s and shows its content", async (name, path, expectContent) => {
+    renderAt(name === "Review" ? "/learn/practice" : "/learn");
+    const push = vi.spyOn(window.history, "pushState");
+    fireEvent.click(option(segmented("Learn section"), name));
+    expect(push).toHaveBeenCalledWith(expect.anything(), expect.anything(), path);
+    expect(window.location.pathname).toBe(path);
+    expect(isSelected(option(segmented("Learn section"), name))).toBe(true);
+    await expectContent();
+  });
+
+  it.each([
+    ["/learn", "Review"],
+    ["/learn/review", "Review"],
+    ["/learn/practice", "Practice"],
+    ["/learn/topics", "Topics"],
+  ])("loading %s selects the %s section", (path, name) => {
+    renderAt(path);
+    expect(isSelected(option(segmented("Learn section"), name))).toBe(true);
+  });
+
+  it("Progress shows insights followed by a Career region", async () => {
+    renderAt("/progress");
+    const forecast = await main().findByRole("region", { name: "Forecast" });
+    const career = await main().findByRole("region", { name: "Career" });
+    expect(await main().findByRole("heading", { name: "Activity" })).toBeDefined();
+    expect(within(career).getByRole("form", { name: "Add application" })).toBeDefined();
+    expect(forecast.compareDocumentPosition(career) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("Studio shows the guitar tools", async () => {
+    renderAt("/studio");
+    expect(await main().findByRole("heading", { level: 2, name: "Guitar" })).toBeDefined();
+  });
+
+  it("Chat and Agents are not pages anywhere", async () => {
+    renderAt("/");
+    go("Learn");
+    fireEvent.click(option(segmented("Learn section"), "Practice"));
+    fireEvent.click(option(segmented("Learn section"), "Topics"));
+    go("Progress");
+    go("Studio");
+    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Agent" })).toBeNull();
+    expect(screen.queryByText("Arriving in a later milestone.")).toBeNull();
+  });
+});
+
+describe("AppShell: pages stay mounted", () => {
+  it("Today -> Learn -> Today fetches /today once", async () => {
+    renderAt("/");
+    await main().findByText("Nothing planned today");
+    go("Learn");
+    await main().findByText("All caught up");
+    go("Today");
+    await main().findByText("Nothing planned today");
+    expect(callsTo(fetchMock, "GET", "/api/today")).toHaveLength(1);
+  });
+
+  it("a visited page that is not active is hidden, not removed", async () => {
+    renderAt("/");
+    go("Learn");
+    expect(segmented("Today view", true).closest("[hidden]")).not.toBeNull();
+    go("Today");
+    expect(segmented("Today view").closest("[hidden]")).toBeNull();
+    expect(segmented("Learn section", true).closest("[hidden]")).not.toBeNull();
+  });
+});
+
+describe("AppShell: profile sheet", () => {
+  it("the Profile button opens the Profile dialog and pushes /profile", () => {
+    renderAt("/learn");
+    const push = vi.spyOn(window.history, "pushState");
+    openProfile();
+    expect(profileDialog()).toBeDefined();
+    expect(push).toHaveBeenCalledWith(expect.anything(), expect.anything(), "/profile");
+  });
+
+  it.each([
+    ["Escape", () => fireEvent.keyDown(profileDialog(), { key: "Escape" })],
+    ["Close", () => fireEvent.click(within(profileDialog()).getByRole("button", { name: "Close" }))],
+  ])("%s closes the dialog and returns to the previous path", async (_how, close) => {
+    renderAt("/learn");
+    openProfile();
+    close();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Profile" })).toBeNull());
+    await waitFor(() => expect(window.location.pathname).toBe("/learn"));
+    expect(heading()).toBe("Learn");
+  });
+
+  it("opens on load at /profile over Today", () => {
+    renderAt("/profile");
+    expect(profileDialog()).toBeDefined();
+  });
+
+  it.each([
+    ["the Theme radiogroup", (dialog: ReturnType<typeof within>) => dialog.findByRole("radiogroup", { name: "Theme" })],
+    ["Tracks", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "Tracks" })],
+    ["AI usage", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "AI usage" })],
+    ["Passkeys", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "Passkeys" })],
+    ["Sign out", (dialog: ReturnType<typeof within>) => dialog.findByRole("button", { name: "Sign out" })],
+  ])("contains %s", async (_label, find) => {
+    renderWithProfile();
+    expect(await find(within(profileDialog()))).toBeDefined();
+  });
+
+  it("theme settings are not on the Today page", () => {
+    renderAt("/");
+    expect(screen.queryByRole("radiogroup", { name: "Theme" })).toBeNull();
+  });
+});
+
+describe("AppShell: command bar", () => {
+  it.each([
+    ["Meta+K", () => fireEvent.keyDown(document, { key: "k", metaKey: true })],
+    ["Ctrl+K", () => fireEvent.keyDown(document, { key: "k", ctrlKey: true })],
+    ["the Search and ask button", () => fireEvent.click(screen.getByRole("button", { name: "Search and ask" }))],
+  ])("%s opens the Command bar", (_how, open) => {
+    renderAt("/");
+    expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull();
+    open();
+    expect(commandBar()).toBeDefined();
+  });
+
+  it.each([
+    ["Ask AI", async () => expect(await within(commandBar()).findByRole("button", { name: "New chat" })).toBeDefined()],
+    ["Proposals", async () => expect(await within(commandBar()).findByRole("radiogroup", { name: "Agent" })).toBeDefined()],
+    ["Jump to", async () => expect(jumpItem("Studio")).toBeDefined()],
+  ])("the %s section shows its content", async (name, expectContent) => {
+    renderAt("/");
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    fireEvent.click(barSection(name));
+    await expectContent();
+  });
+
+  it.each([...destinations, ["Profile", "/profile"]] as const)("Jump to %s goes to %s and closes the bar", async (name, path) => {
+    renderAt(name === "Today" ? "/studio" : "/");
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    fireEvent.click(barSection("Jump to"));
+    fireEvent.click(jumpItem(name));
+    expect(window.location.pathname).toBe(path);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull());
+    if (name === "Profile") expect(profileDialog()).toBeDefined();
+    else expect(heading()).toBe(name);
+  });
+
+  it("Escape closes the bar and returns focus to the opener", async () => {
+    renderAt("/");
+    const opener = screen.getByRole("button", { name: "Search and ask" });
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.keyDown(commandBar(), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull());
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("AppShell: appearance in the profile sheet", () => {
   it.each([
     ...modes.map((name) => ["Theme", name]),
     ...accents.map((name) => ["Accent", name]),
     ...scenes.map((name) => ["Scene", name]),
     ...motions.map((name) => ["Motion", name]),
   ])("%s group offers %s", (group, name) => {
-    render(<AppShell />);
+    renderWithProfile();
     expect(within(groupOf(group)).getByRole("radio", { name: exact(name) })).toBeDefined();
   });
 
@@ -59,14 +351,13 @@ describe("AppShell", () => {
     ["Scene", scenes.length],
     ["Motion", motions.length],
   ] as const)("%s group has exactly %s options", (group, count) => {
-    render(<AppShell />);
+    renderWithProfile();
     expect(within(groupOf(group)).getAllByRole("radio")).toHaveLength(count);
   });
 
   it("starts with Graphite, Spruce, Calm and Full checked", () => {
-    render(<AppShell />);
-    const radio = (group: string, name: string) =>
-      within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
+    renderWithProfile();
+    const radio = (group: string, name: string) => within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
     expect(radio("Theme", "Graphite").checked).toBe(true);
     expect(radio("Accent", "Spruce").checked).toBe(true);
     expect(radio("Scene", "Calm").checked).toBe(true);
@@ -83,7 +374,7 @@ describe("AppShell", () => {
     ["Motion", ["Off"], "data-motion", "off"],
     ["Motion", ["Off", "Full"], "data-motion", "full"],
   ] as const)("%s choosing %j sets %s to %s", (group, labels, attribute, expected) => {
-    render(<AppShell />);
+    renderWithProfile();
     const radios = within(groupOf(group));
     labels.forEach((label) => fireEvent.click(radios.getByRole("radio", { name: exact(label) })));
     expect(document.documentElement.getAttribute(attribute)).toBe(expected);
@@ -91,9 +382,8 @@ describe("AppShell", () => {
   });
 
   it("keeps mode, accent and motion when the scene changes, and saves all four", () => {
-    render(<AppShell />);
-    const pick = (group: string, name: string) =>
-      fireEvent.click(within(groupOf(group)).getByRole("radio", { name: exact(name) }));
+    renderWithProfile();
+    const pick = (group: string, name: string) => fireEvent.click(within(groupOf(group)).getByRole("radio", { name: exact(name) }));
     pick("Theme", "Graphite");
     pick("Accent", "Ember");
     pick("Motion", "Reduced");
@@ -110,24 +400,20 @@ describe("AppShell", () => {
 
   it("restores a saved scene and motion on first render", () => {
     localStorage.setItem("pgt-theme", JSON.stringify({ look: "casefile", accent: "azure", scene: "ocean", motion: "off" }));
-    render(<AppShell />);
-    const radio = (group: string, name: string) =>
-      within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
+    renderWithProfile();
+    const radio = (group: string, name: string) => within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
     expect(radio("Scene", "Ocean").checked).toBe(true);
     expect(radio("Motion", "Off").checked).toBe(true);
   });
 
-  it.each(accents.map((name, i) => [accents[(i + 1) % accents.length] ?? name, name]))(
-    "choosing %s then %s sets data-accent to the latter",
-    (first, second) => {
-      render(<AppShell />);
-      const group = within(groupOf("Accent"));
-      fireEvent.click(group.getByRole("radio", { name: exact(first) }));
-      fireEvent.click(group.getByRole("radio", { name: exact(second) }));
-      expect(document.documentElement.getAttribute("data-accent")).toBe(second.toLowerCase());
-      expect((group.getByRole("radio", { name: exact(second) }) as HTMLInputElement).checked).toBe(true);
-    },
-  );
+  it.each(accents.map((name, i) => [accents[(i + 1) % accents.length] ?? name, name]))("choosing %s then %s sets data-accent to the latter", (first, second) => {
+    renderWithProfile();
+    const group = within(groupOf("Accent"));
+    fireEvent.click(group.getByRole("radio", { name: exact(first) }));
+    fireEvent.click(group.getByRole("radio", { name: exact(second) }));
+    expect(document.documentElement.getAttribute("data-accent")).toBe(second.toLowerCase());
+    expect((group.getByRole("radio", { name: exact(second) }) as HTMLInputElement).checked).toBe(true);
+  });
 
   it.each([
     [["Case File"], "light"],
@@ -136,7 +422,7 @@ describe("AppShell", () => {
     [["Case File", "System"], null],
     [["Graphite", "Case File"], "light"],
   ])("choosing %j sets data-mode to %s", (labels, expected) => {
-    render(<AppShell />);
+    renderWithProfile();
     const group = within(groupOf("Theme"));
     labels.forEach((label) => fireEvent.click(group.getByRole("radio", { name: exact(label) })));
     expect(document.documentElement.getAttribute("data-mode")).toBe(expected);
@@ -144,67 +430,15 @@ describe("AppShell", () => {
   });
 
   it("keeps the chosen accent when the mode changes", () => {
-    render(<AppShell />);
+    renderWithProfile();
     fireEvent.click(within(groupOf("Accent")).getByRole("radio", { name: exact("Violet") }));
     fireEvent.click(within(groupOf("Theme")).getByRole("radio", { name: exact("Case File") }));
     expect(document.documentElement.getAttribute("data-mode")).toBe("light");
     expect(document.documentElement.getAttribute("data-accent")).toBe("violet");
   });
-
-  it.each([
-    ["More", "the Tracks page", async (main: ReturnType<typeof within>) => {
-      expect(await main.findByRole("heading", { name: "Tracks" })).toBeDefined();
-      expect(main.getByRole("form", { name: "New track" })).toBeDefined();
-      expect(await main.findByRole("heading", { level: 2, name: "Chat" })).toBeDefined();
-      expect(await main.findByRole("button", { name: "New chat" })).toBeDefined();
-    }],
-    ["Plan", "the roadmap empty state", async (main: ReturnType<typeof within>) => {
-      expect(await main.findByRole("button", { name: "Load my 34-week roadmap" })).toBeDefined();
-    }],
-    ["Insights", "the insights page with the activity heatmap", async (main: ReturnType<typeof within>) => {
-      expect(await main.findByRole("heading", { name: "Activity" })).toBeDefined();
-      expect(await main.findByRole("region", { name: "Forecast" })).toBeDefined();
-      expect(await main.findByRole("region", { name: "Streak" })).toBeDefined();
-    }],
-    ["Revise", "the revision session", async (main: ReturnType<typeof within>) => {
-      expect(await main.findByText("All caught up")).toBeDefined();
-      expect(main.getByRole("form", { name: "Add card" })).toBeDefined();
-    }],
-    ["Revise", "the practice section", async (main: ReturnType<typeof within>) => {
-      expect(await main.findByRole("heading", { level: 2, name: "Practice" })).toBeDefined();
-      expect(await main.findByRole("form", { name: "Start mock" })).toBeDefined();
-    }],
-  ])("%s opens %s", async (tab, _label, expectPage) => {
-    stubFetch({
-      "GET /api/tracks": () => json([]),
-      "GET /api/chat": () => json([]),
-      "GET /api/plan": () => problem(404, "Not Found"),
-      [`GET /api/revision/due?date=${isoToday()}`]: () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
-      "GET /api/gaps": () => json([]),
-      "GET /api/interviews": () => json([]),
-      [`GET /api/insights/summary?date=${isoToday()}`]: () => json(insightsSummaryJson()),
-      [`GET /api/insights/charts?date=${isoToday()}`]: () => json(insightsChartsJson()),
-      [`GET /api/insights/report?week=${isoToday()}`]: () => json(sundayReportJson()),
-    });
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-    render(<AppShell />);
-    fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: tab }));
-    await expectPage(within(screen.getByRole("main")));
-    expect(screen.queryByText("Arriving in a later milestone.")).toBeNull();
-  });
 });
 
 describe("AppShell: route transitions", () => {
-  const heading = () => within(screen.getByRole("main")).getByRole("heading", { level: 1 }).textContent;
-  const openRevise = () => fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "Revise" }));
-
   const stubViewTransition = () => {
     const callbacks: (() => void)[] = [];
     const startViewTransition = vi.fn((callback: () => void) => {
@@ -225,20 +459,19 @@ describe("AppShell: route transitions", () => {
     ["unsupported", "reduced", false, false],
     ["unsupported", "full", true, false],
   ] as [string, Motion, boolean, boolean][])("view transitions %s, %s motion, prefers-reduced %s -> transition %s", (support, motion, prefersReduced, transitions) => {
-    stubFetch({});
     stubReducedMotion(prefersReduced);
     storeTheme({ motion });
     const stub = support === "supported" ? stubViewTransition() : null;
-    render(<AppShell />);
-    openRevise();
+    renderAt("/");
+    go("Learn");
     if (!transitions) {
-      expect(heading()).toBe("Revise");
+      expect(heading()).toBe("Learn");
       if (stub) expect(stub.startViewTransition).not.toHaveBeenCalled();
       return;
     }
     expect(stub!.startViewTransition).toHaveBeenCalledTimes(1);
     expect(heading()).toBe("Today");
     act(() => stub!.callbacks[0]!());
-    expect(heading()).toBe("Revise");
+    expect(heading()).toBe("Learn");
   });
 });

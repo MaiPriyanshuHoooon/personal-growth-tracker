@@ -75,6 +75,7 @@ describe("TodayPage: loading", () => {
   it("lists today's tasks in server order as checkboxes named by title with minutes", async () => {
     const fetchMock = await renderDay([RECALL, LESSON, NOTES]);
     expect(callsTo(fetchMock, "GET", "/api/today")).toHaveLength(1);
+    expect(screen.queryByRole("radio", { name: /graphite/i })).toBeNull();
     const boxes = screen.getAllByRole("checkbox");
     expect(boxes.map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);
     [

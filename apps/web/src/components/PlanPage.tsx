@@ -218,7 +218,7 @@ const RoadmapWeek = ({ week, today }: { week: PlanResponse["weeks"][number]; tod
 };
 
 const Overview = ({ plan, today }: { plan: PlanResponse; today: string }) => (
-  <GlassCard className="stack-lg span-2" label="Roadmap">
+  <GlassCard className="stack-lg" label="Roadmap">
     <h2 className="t-headline">Roadmap</h2>
     <ul aria-label="Phases" className="rows">
       {plan.phases.map((phase) => (
@@ -319,7 +319,7 @@ export const PlanPage = ({ today }: { today: string }) => {
   };
 
   const alert = error && (
-    <p role="alert" className="field-error t-subhead span-2">
+    <p role="alert" className="field-error t-subhead">
       {error}
     </p>
   );
@@ -328,7 +328,7 @@ export const PlanPage = ({ today }: { today: string }) => {
     return missing ? (
       <>
         {alert}
-        <GlassCard className="stack-lg span-2" label="Roadmap">
+        <GlassCard className="stack-lg" label="Roadmap">
           <h2 className="t-headline">Roadmap</h2>
           <p className="t-subhead c-2">Start from the 34-week plan and adjust it as you go.</p>
           <Button onClick={seed}>Load my 34-week roadmap</Button>
@@ -342,7 +342,7 @@ export const PlanPage = ({ today }: { today: string }) => {
   return (
     <>
       {alert}
-      <GlassCard className="stack-lg span-2" label="Week view">
+      <GlassCard className="stack-lg" label="Week view">
         <div className="card-head">
           <h3 className="t-headline">
             Week {selected}

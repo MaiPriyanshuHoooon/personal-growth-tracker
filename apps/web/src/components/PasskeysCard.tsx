@@ -41,7 +41,7 @@ export const PasskeysCard = () => {
   };
 
   return (
-    <GlassCard className="span-2 stack-lg" label="Passkeys">
+    <GlassCard className="stack-lg" label="Passkeys">
       <div className="card-head">
         <h2 className="t-headline">Passkeys</h2>
         <Button className="btn-quiet" disabled={busy} onClick={add}>

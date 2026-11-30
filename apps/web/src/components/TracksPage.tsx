@@ -153,7 +153,7 @@ export const TracksPage = () => {
 
   return (
     <>
-      <GlassCard className="span-2 stack-lg">
+      <GlassCard className="stack-lg">
         <h2 className="t-headline">Tracks</h2>
         {loadFailed && (
           <p role="alert" className="field-error t-subhead">
@@ -179,7 +179,7 @@ export const TracksPage = () => {
         )}
       </GlassCard>
 
-      <GlassCard className="span-2">
+      <GlassCard>
         <form aria-label="New track" onSubmit={submit} noValidate className="stack-lg">
           <h2 className="t-headline">New track</h2>
           <TextField

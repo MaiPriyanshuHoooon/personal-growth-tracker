@@ -45,10 +45,10 @@ const LoggedPractice = ({ onComplete }: { onComplete: (minutes: number) => void 
 
 export const GuitarPage = ({ onPracticeComplete = () => undefined }: { onPracticeComplete?: (minutes: number) => void }) => (
   <>
-    <header className="page-head span-2">
+    <header className="page-head">
       <h2 className="t-title1">Guitar</h2>
     </header>
-    <GlassCard label="Tuner" className="span-2 stack-lg">
+    <GlassCard label="Tuner" className="stack-lg">
       <h3 className="t-headline">Tuner</h3>
       <Tuner />
     </GlassCard>
@@ -68,11 +68,11 @@ export const GuitarPage = ({ onPracticeComplete = () => undefined }: { onPractic
       <h3 className="t-headline">Repertoire</h3>
       <RepertoireCard />
     </GlassCard>
-    <GlassCard label="Tab viewer" className="span-2 stack-lg">
+    <GlassCard label="Tab viewer" className="stack-lg">
       <h3 className="t-headline">Tab viewer</h3>
       <TabViewer />
     </GlassCard>
-    <GlassCard label="Guitar coach" className="span-2 stack-lg">
+    <GlassCard label="Guitar coach" className="stack-lg">
       <h3 className="t-headline">Guitar coach</h3>
       <CoachCard agent="guitar_coach" />
     </GlassCard>

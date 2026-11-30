@@ -253,11 +253,11 @@ export const RevisePage = ({ today }: { today: string }) => {
   return (
     <>
       {error && (
-        <p role="alert" className="field-error t-subhead span-2">
+        <p role="alert" className="field-error t-subhead">
           {error}
         </p>
       )}
-      <GlassCard className="span-2 stack-lg" label="Revision session">
+      <GlassCard className="stack-lg" label="Revision session">
         <h2 className="t-headline">Due today</h2>
         {current ? (
           <Session key={current.id} card={current} onGrade={(result) => grade(current, result)} />
@@ -267,14 +267,14 @@ export const RevisePage = ({ today }: { today: string }) => {
       </GlassCard>
 
       {upcoming.length > 0 && (
-        <GlassCard className="span-2 stack-lg" label="Upcoming">
+        <GlassCard className="stack-lg" label="Upcoming">
           <h2 className="t-headline">Next 7 days</h2>
           <Strip upcoming={upcoming} />
         </GlassCard>
       )}
 
       {cumulative.length > 0 && (
-        <GlassCard className="span-2 stack-lg" label="Cumulative">
+        <GlassCard className="stack-lg" label="Cumulative">
           <h2 className="t-headline">Cumulative review</h2>
           <ul className="revise-list">
             {cumulative.map((card) => (
@@ -287,14 +287,14 @@ export const RevisePage = ({ today }: { today: string }) => {
         </GlassCard>
       )}
 
-      <GlassCard className="span-2">
+      <GlassCard>
         <AddCardForm
           onCreated={refreshUpcoming}
           onFailed={() => setError("Couldn't save the card. Try again.")}
         />
       </GlassCard>
 
-      <GlassCard className="span-2 stack-lg" label="Gaps">
+      <GlassCard className="stack-lg" label="Gaps">
         <h2 className="t-headline">Gaps</h2>
         {gaps.length > 0 && (
           <ul aria-label="Gap list" className="revise-list">

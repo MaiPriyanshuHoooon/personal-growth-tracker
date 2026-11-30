@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { TaskCreate, type ActivityDay, type Card, type Task, type TodayResponse, type Track } from "@pgt/contracts";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { AppearanceCard } from "./AppearanceCard";
 import { Button } from "./Button";
 import { CountUp } from "./CountUp";
 import { GlassCard } from "./GlassCard";
@@ -39,7 +38,7 @@ const HeroCard = ({ totals, streak, animated }: { totals: Totals; streak: number
   const summary = rings.map((r) => `${r.label} ${r.value} of ${r.goal} ${r.unit}`).join(", ");
 
   return (
-    <GlassCard className="hero span-2" label="Daily progress">
+    <GlassCard className="hero" label="Daily progress">
       <div className="card-head">
         <h2 className="t-headline">Today&apos;s focus</h2>
         <StreakFlame days={streak} animated={animated} />
@@ -333,7 +332,7 @@ export const TodayPage = ({ today }: { today: string }) => {
   return (
     <>
       {error && (
-        <p role="alert" className="field-error t-subhead span-2">
+        <p role="alert" className="field-error t-subhead">
           {error}
         </p>
       )}
@@ -344,7 +343,6 @@ export const TodayPage = ({ today }: { today: string }) => {
         </>
       )}
       <RevisionCard cards={dueCards} today={today} />
-      <AppearanceCard />
       <div aria-live="polite" className="all-done-region">
         {allDone && <p className="t-subhead c-2">All done for today</p>}
       </div>

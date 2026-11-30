@@ -16,10 +16,11 @@ const root = new URL("./", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const load = (): VercelConfig => JSON.parse(read("vercel.json"));
 
-const allRoutesHeader = (name: string) => {
-  const entry = load().headers?.find((h) => h.source === "/(.*)");
+const headerFor = (source: string, name: string) => {
+  const entry = load().headers?.find((h) => h.source === source);
   return entry?.headers.find((h) => h.key.toLowerCase() === name.toLowerCase())?.value;
 };
+const allRoutesHeader = (name: string) => headerFor("/(.*)", name);
 
 const directives = (csp: string) =>
   new Map(
@@ -195,6 +196,12 @@ describe("vercel.json security headers for /(.*)", () => {
   });
 });
 
+describe("vercel.json caching headers", () => {
+  it.each([["/assets/(.*)", "Cache-Control", "public, max-age=31536000, immutable"]])("%s sends %s: %s", (source, name, value) => {
+    expect(headerFor(source, name)).toBe(value);
+  });
+});
+
 describe("vercel.json crons", () => {
   it("has at least one cron including /api/cron/daily", () => {
     const crons = load().crons ?? [];
@@ -255,4 +262,87 @@ describe("vercel function ESM output", () => {
       expect(offenders).toEqual([]);
     },
   );
+});
+
+const css = read("apps/web/src/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+
+const blockAfter = (source: string, prelude: RegExp) => {
+  const blocks: string[] = [];
+  let rest = source;
+  for (let found = prelude.exec(rest); found; found = prelude.exec(rest)) {
+    const open = found.index + found[0].length;
+    let depth = 1;
+    let i = open;
+    while (depth > 0 && i < rest.length) {
+      if (rest[i] === "{") depth += 1;
+      if (rest[i] === "}") depth -= 1;
+      i += 1;
+    }
+    blocks.push(rest.slice(open, i - 1));
+    rest = rest.slice(i);
+  }
+  return blocks;
+};
+
+const cssRules = (source: string) =>
+  [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selectors: m[1]!.split(",").map((s) => s.trim().replace(/\s+/g, " ")),
+    body: m[2]!,
+  }));
+
+const bodiesOf = (source: string, selector: string) =>
+  cssRules(source)
+    .filter((r) => r.selectors.includes(selector))
+    .map((r) => r.body);
+
+const declares = (body: string, property: string, value: RegExp) =>
+  body.split(";").some((d) => {
+    const [name, ...v] = d.split(":");
+    return name?.trim() === property && value.test(v.join(":").trim());
+  });
+
+describe("styles.css: opaque move menu", () => {
+  it("menu background is var(--mat-pop)", () => {
+    expect(bodiesOf(css, ".menu").some((b) => declares(b, "background", /^var\(--mat-pop\)$/))).toBe(true);
+  });
+
+  it("menu has no backdrop-filter", () => {
+    const menu = bodiesOf(css, ".menu");
+    expect(menu.length).toBeGreaterThan(0);
+    expect(menu.some((b) => /backdrop-filter/.test(b))).toBe(false);
+  });
+});
+
+describe("styles.css: layout system", () => {
+  it(".main is an inline-size container", () => {
+    expect(bodiesOf(css, ".main").some((b) => declares(b, "container-type", /^inline-size$/))).toBe(true);
+  });
+
+  it("a wrapper caps content at 1280px and centres it", () => {
+    expect(cssRules(css).some((r) => declares(r.body, "max-width", /^1280px$/) && declares(r.body, "margin-inline", /^auto$/))).toBe(true);
+  });
+
+  it("@container (min-width: 900px) defines a 12-column grid", () => {
+    const wide = blockAfter(css, /@container\s*(?:\w+\s*)?\(min-width:\s*900px\)\s*\{/);
+    expect(wide.length).toBeGreaterThan(0);
+    expect(wide.some((block) => cssRules(block).some((r) => declares(r.body, "grid-template-columns", /^repeat\(12,/)))).toBe(true);
+  });
+
+  it.each([4, 6, 8])(".span-%i spans that many columns inside the wide container", (n) => {
+    const wide = blockAfter(css, /@container\s*(?:\w+\s*)?\(min-width:\s*900px\)\s*\{/).join("\n");
+    const spans = cssRules(wide).filter((r) => r.selectors.some((s) => s.endsWith(`.span-${n}`)));
+    expect(spans.some((r) => declares(r.body, "grid-column", new RegExp(`^span ${n}$`)))).toBe(true);
+  });
+});
+
+describe("styles.css: heatmap cell hover", () => {
+  it.each([".heatmap-cell:hover", ".heatmap-cell:focus-visible"])("%s scales to 1.3 only when motion is allowed", (selector) => {
+    const allowed = blockAfter(css, /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{/).join("\n");
+    const reduced = blockAfter(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{/).join("\n");
+    const scalesWhenAllowed = bodiesOf(allowed, selector).some((b) => declares(b, "transform", /^scale\(1\.3\)$/));
+    const scalesAnywhere = bodiesOf(css, selector).some((b) => declares(b, "transform", /^scale\(1\.3\)$/));
+    const disabledWhenReduced = cssRules(reduced).some((r) => r.selectors.some((s) => s.startsWith(".heatmap-cell")) && declares(r.body, "transform", /^none$/));
+    expect(scalesAnywhere).toBe(true);
+    expect(scalesWhenAllowed || disabledWhenReduced).toBe(true);
+  });
 });

@@ -158,7 +158,7 @@ export const ChatPage = () => {
   };
 
   return (
-    <GlassCard className="span-2 stack-lg" label="Chat">
+    <GlassCard className="stack-lg" label="Chat">
       <div className="card-head">
         <h2 className="t-headline">Chat</h2>
         <Button onClick={() => void startConversation()}>New chat</Button>

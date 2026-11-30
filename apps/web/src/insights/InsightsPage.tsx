@@ -74,7 +74,7 @@ const StreakCard = ({ streak }: { streak: InsightsSummary["streak"] }) => (
 );
 
 const InsightList = ({ insights, goal }: { insights: AutoInsight[]; goal: string }) => (
-  <GlassCard className="stack-lg span-2" label="What needs attention">
+  <GlassCard className="stack-lg" label="What needs attention">
     <h2 className="t-headline">What needs attention</h2>
     {insights.length === 0 ? (
       <p className="t-subhead c-2">Nothing needs attention right now.</p>
@@ -91,7 +91,7 @@ const InsightList = ({ insights, goal }: { insights: AutoInsight[]; goal: string
 );
 
 const ReportCard = ({ report }: { report: SundayReport }) => (
-  <GlassCard className="stack-lg span-2" label="Sunday report">
+  <GlassCard className="stack-lg" label="Sunday report">
     <h2 className="t-headline">Sunday report</h2>
     <p className="t-callout num">
       {formatDayMonth(report.week.start)} – {formatDayMonth(report.week.end)}
@@ -157,7 +157,7 @@ export const InsightsPage = ({ today }: { today: string }) => {
   return (
     <>
       {error && (
-        <p role="alert" className="field-error t-subhead span-2">
+        <p role="alert" className="field-error t-subhead">
           {error}
         </p>
       )}
@@ -169,25 +169,25 @@ export const InsightsPage = ({ today }: { today: string }) => {
         </>
       )}
       {sunday.error && (
-        <p role="alert" className="field-error t-subhead span-2">
+        <p role="alert" className="field-error t-subhead">
           {sunday.error}
         </p>
       )}
       {sunday.report && <ReportCard report={sunday.report} />}
-      <div className="span-2 report-actions">
+      <div className="report-actions">
         <Button className="btn-quiet" onClick={sunday.lastWeek}>
           Last week
         </Button>
       </div>
       <Heatmap today={today} />
       {charts && (
-        <GlassCard className="stack-lg span-2" label="Topics">
+        <GlassCard className="stack-lg" label="Topics">
           <h2 className="t-headline">Topics</h2>
           <Constellation stars={charts.constellation} />
         </GlassCard>
       )}
       {charts && summary && (
-        <GlassCard className="stack-lg span-2" label="Charts">
+        <GlassCard className="stack-lg" label="Charts">
           <h2 className="t-headline">Trends</h2>
           <Suspense fallback={<p className="t-subhead c-2">Loading charts</p>}>
             <Charts charts={charts} revision={summary.revision} />

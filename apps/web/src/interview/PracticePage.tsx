@@ -38,7 +38,7 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "num
 const countLabel = (count: number) => `Add ${count} ${count === 1 ? "card" : "cards"}`;
 
 const ScorecardView = ({ scorecard }: { scorecard: Scorecard }) => (
-  <GlassCard className="span-2 stack-lg" label="Scorecard">
+  <GlassCard className="stack-lg" label="Scorecard">
     <h2 className="t-headline">Scorecard</h2>
     <span className="practice-signal t-callout" data-signal={scorecard.signal}>
       {SIGNAL_LABELS[scorecard.signal]}
@@ -267,16 +267,16 @@ export const PracticePage = () => {
   return (
     <>
       {error && (
-        <p role="alert" className="field-error t-subhead span-2">
+        <p role="alert" className="field-error t-subhead">
           {error}
         </p>
       )}
-      <GlassCard className="span-2">
+      <GlassCard>
         <StartForm onStarted={open} onFailed={fail} onRejected={() => setError("")} />
       </GlassCard>
 
       {recent.length > 0 && (
-        <GlassCard className="span-2 stack-lg" label="Recent mocks">
+        <GlassCard className="stack-lg" label="Recent mocks">
           <h2 className="t-headline">Recent mocks</h2>
           <ul className="revise-list">
             {recent.map((past) => (
@@ -292,7 +292,7 @@ export const PracticePage = () => {
       )}
 
       {session && (
-        <GlassCard className="span-2 stack-lg" label="Mock interview">
+        <GlassCard className="stack-lg" label="Mock interview">
           <h2 className="t-headline">
             {ROUND_LABELS[session.roundType]} · week {session.week}
           </h2>
