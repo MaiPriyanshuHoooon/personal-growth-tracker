@@ -24,7 +24,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ✅ App shell: floating tab bar (phone), inset sidebar (desktop), large titles
 - ✅ API `/healthz` + problem+json errors + security headers (PGlite moves to M1)
 - ✅ CI: typecheck, lint, test, build, gitleaks
-- ✅ Pre-commit hook (typecheck, lint, test)
+- ✅ Pre-commit hook (typecheck, lint, `vitest related` on staged sources; full suite when contracts, migrations, configs or lockfile change); CI runs the full suite on every push
 - Acceptance: `npm run dev` runs; CI green; theme switch works
 
 ## M1 — Sign-in, tracks, Today
