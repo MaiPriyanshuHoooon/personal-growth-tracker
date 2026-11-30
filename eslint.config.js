@@ -1,6 +1,6 @@
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/*.generated.*", ".vercel/**", ".neon/**"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/*.generated.*", ".vercel/**", ".neon/**", ".claude/worktrees/**"] },
   ...tseslint.configs.recommended,
 );

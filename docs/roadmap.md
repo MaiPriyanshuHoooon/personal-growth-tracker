@@ -30,7 +30,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 ## M1 — Sign-in, tracks, Today
 - 🟨 Better Auth: ✅ email + password (scrypt, Argon2id in tech-debt) + TOTP + DB rate limit; ⬜ passkeys
 - ✅ Authz middleware (requireUser) + authz matrix test
-- 🟨 Tracks CRUD + templates + metric definitions: ✅ API; ⬜ UI
+- 🟨 Tracks CRUD + templates + metric definitions: ✅ API; ✅ UI list, create, edit, delete; ⬜ metric definitions UI
 - ✅ Today view: time blocks, tick boxes, optimistic tick + undo, quick add (API + UI)
 - ✅ Deploy: Vercel (web + Hono function, mypersonalgrowth.vercel.app) + Neon Postgres + security headers in vercel.json
 - Acceptance: sign in on phone, create a track, tick a task; cross-user requests 404

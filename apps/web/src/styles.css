@@ -374,9 +374,12 @@
     display: flex;
     align-items: center;
     gap: var(--s3);
+    flex-wrap: wrap;
     min-height: 56px;
-    padding: 0 var(--s2);
+    padding: var(--s2);
   }
+  .track-panel { flex: 1 0 100%; }
+  .track-actions { display: flex; gap: var(--s2); }
   .track-row + .track-row { border-top: 1px solid var(--hairline); }
   .track-dot { flex: none; width: var(--s3); height: var(--s3); border-radius: var(--r-pill); }
   .track-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }

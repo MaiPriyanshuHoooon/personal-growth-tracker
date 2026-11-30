@@ -1,11 +1,113 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { TRACK_COLORS, TRACK_TEMPLATES, TrackCreate, type Track } from "@pgt/contracts";
+import { TRACK_COLORS, TRACK_TEMPLATES, TrackCreate, TrackUpdate, type Track } from "@pgt/contracts";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { TextField } from "./TextField";
-import { createTrack, listTracks } from "../lib/api";
+import { createTrack, deleteTrack, listTracks, updateTrack } from "../lib/api";
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+type ColorPickerProps = { name: string; value: Track["color"]; onChange: (color: Track["color"]) => void };
+
+const ColorPicker = ({ name, value, onChange }: ColorPickerProps) => (
+  <fieldset className="swatches">
+    <legend className="sr-only">Color</legend>
+    {TRACK_COLORS.map((option) => (
+      <label key={option} className="swatch">
+        <input type="radio" name={name} className="sr-only" checked={value === option} onChange={() => onChange(option)} />
+        <span aria-hidden="true" className="swatch-dot" style={{ background: `var(--swatch-${option})` }} />
+        <span className="swatch-name t-footnote">{capitalised(option)}</span>
+      </label>
+    ))}
+  </fieldset>
+);
+
+type TrackRowProps = { track: Track; onUpdated: (track: Track) => void; onDeleted: (id: string) => void };
+
+const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
+  const [panel, setPanel] = useState<"edit" | "delete" | null>(null);
+  const [name, setName] = useState(track.name);
+  const [color, setColor] = useState(track.color);
+  const [nameError, setNameError] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const open = (next: "edit" | "delete") => {
+    setName(track.name);
+    setColor(track.color);
+    setNameError("");
+    setFailed(false);
+    setPanel(next);
+  };
+
+  const run = async (action: () => Promise<void>) => {
+    setFailed(false);
+    setBusy(true);
+    try {
+      await action();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = TrackUpdate.safeParse({ name, color });
+    if (!parsed.success) {
+      setNameError("Give the track a name of up to 80 characters.");
+      return;
+    }
+    setNameError("");
+    void run(async () => {
+      onUpdated(await updateTrack(track.id, parsed.data));
+      setPanel(null);
+    });
+  };
+
+  return (
+    <li className="track-row">
+      <span aria-hidden="true" className="track-dot" style={{ background: `var(--swatch-${track.color})` }} />
+      <span className="t-body track-name">{track.name}</span>
+      <span className="t-subhead c-2">{capitalised(track.template)}</span>
+      <Button aria-label={`Edit ${track.name}`} onClick={() => open("edit")}>
+        Edit
+      </Button>
+      <Button aria-label={`Delete ${track.name}`} onClick={() => open("delete")}>
+        Delete
+      </Button>
+      {panel === "edit" && (
+        <form aria-label="Edit track" onSubmit={save} noValidate className="track-panel stack-lg">
+          <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} error={nameError} autoComplete="off" />
+          <ColorPicker name={`color-${track.id}`} value={color} onChange={setColor} />
+          <div className="track-actions">
+            <Button type="submit" disabled={busy}>
+              Save
+            </Button>
+            <Button onClick={() => setPanel(null)}>Cancel</Button>
+          </div>
+        </form>
+      )}
+      {panel === "delete" && (
+        <div className="track-panel stack-lg">
+          <p className="t-subhead">This removes the track from your list.</p>
+          <div className="track-actions">
+            <Button disabled={busy} onClick={() => run(async () => { await deleteTrack(track.id); onDeleted(track.id); })}>
+              Delete track
+            </Button>
+            <Button onClick={() => setPanel(null)}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {failed && (
+        <p role="alert" className="field-error t-subhead track-panel">
+          Couldn't save that change. Try again.
+        </p>
+      )}
+    </li>
+  );
+};
 
 export const TracksPage = () => {
   const [tracks, setTracks] = useState<Track[] | null>(null);
@@ -61,11 +163,12 @@ export const TracksPage = () => {
         {tracks && tracks.length > 0 && (
           <ul aria-label="Tracks" className="rows">
             {tracks.map((track) => (
-              <li key={track.id} className="track-row">
-                <span aria-hidden="true" className="track-dot" style={{ background: `var(--swatch-${track.color})` }} />
-                <span className="t-body track-name">{track.name}</span>
-                <span className="t-subhead c-2">{capitalised(track.template)}</span>
-              </li>
+              <TrackRow
+                key={track.id}
+                track={track}
+                onUpdated={(updated) => setTracks((current) => current?.map((t) => (t.id === updated.id ? updated : t)) ?? null)}
+                onDeleted={(id) => setTracks((current) => current?.filter((t) => t.id !== id) ?? null)}
+              />
             ))}
           </ul>
         )}
@@ -99,22 +202,7 @@ export const TracksPage = () => {
               ))}
             </select>
           </div>
-          <fieldset className="swatches">
-            <legend className="sr-only">Color</legend>
-            {TRACK_COLORS.map((value) => (
-              <label key={value} className="swatch">
-                <input
-                  type="radio"
-                  name="color"
-                  className="sr-only"
-                  checked={color === value}
-                  onChange={() => setColor(value)}
-                />
-                <span aria-hidden="true" className="swatch-dot" style={{ background: `var(--swatch-${value})` }} />
-                <span className="swatch-name t-footnote">{capitalised(value)}</span>
-              </label>
-            ))}
-          </fieldset>
+          <ColorPicker name="color" value={color} onChange={setColor} />
           {saveFailed && (
             <p role="alert" className="field-error t-subhead">
               Couldn't save the track. Try again.

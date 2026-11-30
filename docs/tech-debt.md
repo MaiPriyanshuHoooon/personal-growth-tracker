@@ -9,3 +9,4 @@
 - Today: Undo clicked while the original `completeTask` request is in flight can reach the server out of order; serialise per-task requests or send an expected-status precondition.
 - Web: a session that expires mid-use leaves AuthGate signed in while calls return 401; route 401 `ApiError`s back to sign-in.
 - Today: `RevisionCard` still shows static placeholder data until M3.
+- API tests boot a fresh PGlite per case (slow, needed `testTimeout: 20_000`); share one PGlite per file and truncate between cases if the suite gets slow.

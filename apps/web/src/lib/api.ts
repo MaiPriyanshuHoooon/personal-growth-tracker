@@ -1,4 +1,4 @@
-import { Task, TodayResponse, Track, type TaskCreate, type TrackCreate } from "@pgt/contracts";
+import { Task, TodayResponse, Track, type TaskCreate, type TrackCreate, type TrackUpdate } from "@pgt/contracts";
 
 export class ApiError extends Error {
   constructor(
@@ -51,6 +51,7 @@ export const getSession = async () => {
 };
 
 const payloadOf = async (response: Response) => {
+  if (response.status === 204) return undefined;
   if (response.ok) return response.json() as Promise<unknown>;
   const problem = (await response.json().catch(() => ({}))) as { title?: string };
   throw new ApiError(response.status, problem.title ?? "");
@@ -59,6 +60,13 @@ const payloadOf = async (response: Response) => {
 export const listTracks = async () => Track.array().parse(await payloadOf(await request("/tracks")));
 
 export const createTrack = async (input: TrackCreate) => Track.parse(await payloadOf(await request("/tracks", "POST", input)));
+
+export const updateTrack = async (id: string, input: TrackUpdate) =>
+  Track.parse(await payloadOf(await request(`/tracks/${id}`, "PATCH", input)));
+
+export const deleteTrack = async (id: string) => {
+  await payloadOf(await request(`/tracks/${id}`, "DELETE"));
+};
 
 export const getToday = async (date?: string) =>
   TodayResponse.parse(await payloadOf(await request(date ? `/today?date=${date}` : "/today")));
