@@ -110,7 +110,7 @@ def test_caps_from_env(monkeypatch, env, expected):
 @pytest.mark.parametrize(
     ("env", "model", "constructs"),
     [
-        ({"GEMINI_API_KEY": "test-key"}, "gemini-3.8-flash", True),
+        ({"GEMINI_API_KEY": "test-key"}, "gemini-3.5-flash", True),
         ({"GEMINI_API_KEY": "test-key", "GEMINI_MODEL": "gemini-x"}, "gemini-x", True),
         ({}, None, False),
     ],
