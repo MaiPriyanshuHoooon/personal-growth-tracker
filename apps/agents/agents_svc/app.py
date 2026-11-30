@@ -74,4 +74,6 @@ def create_app(gateway: Gateway, token: str | None = None) -> FastAPI:
 def app_from_env() -> FastAPI:
     from agents_svc.gateway.gemini import GeminiAdapter
 
+    if len(os.environ.get("INTERNAL_TOKEN", "")) < 32:
+        raise RuntimeError("INTERNAL_TOKEN must be at least 32 characters")
     return create_app(Gateway(GeminiAdapter(), Caps.from_env(), InMemoryUsageSink()))

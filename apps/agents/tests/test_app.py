@@ -445,13 +445,44 @@ def test_stream_emits_deltas_then_one_done(agent_id, reply, min_deltas):
     assert adapter.calls[0][0][-1].content == wrap_as_data(BODY["message"])
 
 
-def test_vercel_entrypoint_exposes_app_with_healthz_and_token_guard(monkeypatch):
+ENTRY_TOKEN = "e" * 32
+
+
+def load_entrypoint(monkeypatch, token):
     monkeypatch.setenv("GEMINI_API_KEY", "fake-key")
-    monkeypatch.setenv("INTERNAL_TOKEN", "entry-token")
+    monkeypatch.setenv("INTERNAL_TOKEN", token)
     import importlib
 
     import index
 
-    client = TestClient(importlib.reload(index).app)
-    assert client.get("/healthz").json() == {"ok": True}
-    assert client.post(URL, json=BODY).status_code == 401
+    return importlib.reload(index).app
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status"),
+    [
+        ("get", "/healthz", 200),
+        ("get", "/docs", 404),
+        ("get", "/redoc", 404),
+        ("get", "/openapi.json", 404),
+        ("post", URL, 401),
+        ("post", STREAM_URL, 401),
+    ],
+)
+def test_vercel_entrypoint_exposes_only_healthz(monkeypatch, method, path, status):
+    client = TestClient(load_entrypoint(monkeypatch, ENTRY_TOKEN))
+    kwargs = {"json": BODY} if method == "post" else {}
+    assert getattr(client, method)(path, **kwargs).status_code == status
+
+
+@pytest.mark.parametrize("token", ["", "short", "e" * 31])
+def test_entrypoint_refuses_weak_internal_token(monkeypatch, token):
+    with pytest.raises(RuntimeError, match="INTERNAL_TOKEN"):
+        load_entrypoint(monkeypatch, token)
+
+
+def test_vercelignore_keeps_env_files_out_of_the_deploy():
+    from pathlib import Path
+
+    patterns = (Path(__file__).parent.parent / ".vercelignore").read_text().split()
+    assert ".env*" in patterns

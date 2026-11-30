@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ApiEnv,
   InterviewCreate,
   InterviewDetail,
   MockMessage,
@@ -229,5 +230,15 @@ describe("TurnResponse", () => {
     ["missing dropped", { reply: messageJson, proposals: [] }, false],
   ])("%s -> valid %s", (_label, input, ok) => {
     expect(TurnResponse.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("ApiEnv INTERNAL_TOKEN", () => {
+  it.each([
+    ["a".repeat(31), false],
+    ["a".repeat(32), true],
+    [undefined, true],
+  ])("token %s accepted: %s", (token, ok) => {
+    expect(ApiEnv.safeParse({ INTERNAL_TOKEN: token }).success).toBe(ok);
   });
 });
