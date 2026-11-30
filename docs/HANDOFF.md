@@ -3,9 +3,9 @@
 Updated 30 Nov 2026 (end of session 2, cloud). Read this first in every new session (local or cloud), then `CLAUDE.md` and `docs/roadmap.md`.
 
 ## State
-- All work is on branch `claude/optimistic-brahmagupta-n9gl6z` (pushed). `main` does not have it yet.
-- Live: https://mypersonalgrowth.vercel.app still runs the session-1 build (M0–M2.5). Nothing from session 2 is deployed.
-- Neon prod DB: migrations 0000–0003 applied; **0004–0009 pending**: cards/review logs/gaps, mock sessions/agent_runs/proposals, guitar + coach messages, metric label + passkey, applications + new proposal kinds, conversations + chat messages. Run locally: `set -a && . ./.env.local && set +a && npm -w apps/api run db:migrate` (auto mode blocks Claude from writing to the live DB).
+- Session 2 merged into `main` and deployed on 1 Dec 2026 (session 3). Vercel has no git integration: deploy with `npx vercel@latest deploy --prod --yes` from the repo root (CLI is logged in on Priyanshu's laptop).
+- Live: https://mypersonalgrowth.vercel.app runs M0–M6. AI routes return 503 until `AGENTS_URL` + `INTERNAL_TOKEN` are set.
+- Neon prod DB: migrations 0000–0003 applied; 0004–0009 applied 1 Dec 2026: cards/review logs/gaps, mock sessions/agent_runs/proposals, guitar + coach messages, metric label + passkey, applications + new proposal kinds, conversations + chat messages. Run locally: `set -a && . ./.env.local && set +a && npm -w apps/api run db:migrate` (auto mode blocks Claude from writing to the live DB).
 - Vercel env (Production, Sensitive): `DATABASE_URL`, `CRON_SECRET`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`. New optional: `AGENTS_URL`, `INTERNAL_TOKEN` (without them AI routes return 503 "AI is not configured"), `AI_DAILY_REQUESTS` (default 40), `AI_DAILY_TOKENS` (default 200000). Required for sign-up: `ALLOWED_EMAILS` (comma list; unset = nobody can sign up, existing accounts still sign in).
 - Local only, gitignored: `.env.local` (Neon), `apps/agents/.env` (`GEMINI_API_KEY`, `INTERNAL_TOKEN`).
 - Tests: `npm test` → 3865 green; `cd apps/agents && uv run pytest` → 196 green. All AI calls in tests use fakes.
