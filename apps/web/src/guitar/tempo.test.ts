@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beatTimes, clampTempo, tapTempo } from "./metronome";
+import { beatTimes, clampTempo, tapTempo } from "./tempo";
 
 describe("clampTempo", () => {
   it.each([
