@@ -20,3 +20,4 @@ test-results/
 !.env.example
 .claude/worktrees/
 apps/web/public/alphatab/
+.vitest/
