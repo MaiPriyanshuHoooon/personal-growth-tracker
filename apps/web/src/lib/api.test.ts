@@ -61,6 +61,12 @@ import {
   updateApplication,
   deleteApplication,
   getAiUsage,
+  createConversation,
+  listConversations,
+  getConversation,
+  updateConversation,
+  deleteConversation,
+  streamChat,
 } from "./api";
 import {
   PROPOSAL_ID,
@@ -101,6 +107,12 @@ import {
   APPLICATION_ID,
   applicationJson,
   aiUsageJson,
+  CONVERSATION_ID,
+  chatMessageJson,
+  chatThreadJson,
+  conversationJson,
+  sseChunk,
+  sseResponse,
 } from "./fetch-stub.fixture";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
@@ -201,6 +213,13 @@ describe("api client requests", () => {
     ["getAiUsage", () => getAiUsage(), "GET", "/api/ai/usage", undefined],
     ["getAiUsage with days", () => getAiUsage(30), "GET", "/api/ai/usage?days=30", undefined],
     ["getCoach for a new agent", () => getCoach("career_coach"), "GET", "/api/coach/career_coach", undefined],
+    ["createConversation", () => createConversation(), "POST", "/api/chat", {}],
+    ["createConversation with a title", () => createConversation("Rust"), "POST", "/api/chat", { title: "Rust" }],
+    ["listConversations", () => listConversations(), "GET", "/api/chat", undefined],
+    ["getConversation", () => getConversation(CONVERSATION_ID), "GET", `/api/chat/${CONVERSATION_ID}`, undefined],
+    ["updateConversation", () => updateConversation(CONVERSATION_ID, { useMyData: true }), "PATCH", `/api/chat/${CONVERSATION_ID}`, { useMyData: true }],
+    ["deleteConversation", () => deleteConversation(CONVERSATION_ID), "DELETE", `/api/chat/${CONVERSATION_ID}`, undefined],
+    ["streamChat", () => streamChat(CONVERSATION_ID, "Hi", () => undefined), "POST", `/api/chat/${CONVERSATION_ID}/messages`, { text: "Hi" }],
   ] as const)("%s sends %s %s with cookies and JSON", async (_name, call, method, url, body) => {
     const fetchMock = respondWith(json(null));
     await Promise.resolve(call()).catch(() => undefined);
@@ -351,6 +370,12 @@ describe("tracks and tasks mapping", () => {
     ["updateApplication of another user's application", () => updateApplication(APPLICATION_ID, { stage: "offer" }), problem(404, "Not Found"), 404, "Not Found"],
     ["deleteApplication of another user's application", () => deleteApplication(APPLICATION_ID), problem(404, "Not Found"), 404, "Not Found"],
     ["getAiUsage days out of range", () => getAiUsage(91), problem(400, "Bad Request"), 400, "Bad Request"],
+    ["getConversation of another user's conversation", () => getConversation(CONVERSATION_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["updateConversation of another user's conversation", () => updateConversation(CONVERSATION_ID, { title: "x" }), problem(404, "Not Found"), 404, "Not Found"],
+    ["deleteConversation of another user's conversation", () => deleteConversation(CONVERSATION_ID), problem(404, "Not Found"), 404, "Not Found"],
+    ["streamChat over the daily AI limit", () => streamChat(CONVERSATION_ID, "Hi", () => undefined), problem(429, "Daily AI limit reached"), 429, "Daily AI limit reached"],
+    ["streamChat without AI configured", () => streamChat(CONVERSATION_ID, "Hi", () => undefined), problem(503, "AI is not configured"), 503, "AI is not configured"],
+    ["streamChat in another user's conversation", () => streamChat(CONVERSATION_ID, "Hi", () => undefined), problem(404, "Not Found"), 404, "Not Found"],
   ])("%s rejects with a typed ApiError", async (_label, call, response, status, title) => {
     respondWith(response);
     const error = await call().catch((e: unknown) => e);
@@ -365,6 +390,9 @@ describe("tracks and tasks mapping", () => {
     ["createMetric", () => createMetric(TRACK_ID, metricInput), json({ ...metricJson(), type: "percent" })],
     ["listApplications", () => listApplications(), json([{ ...applicationJson(), stage: "ghosted" }])],
     ["getAiUsage", () => getAiUsage(30), json({ today: { requests: 0, tokens: 0 } })],
+    ["listConversations", () => listConversations(), json([{ ...conversationJson(), useMyData: "no" }])],
+    ["getConversation", () => getConversation(CONVERSATION_ID), json({ messages: [] })],
+    ["createConversation", () => createConversation(), json({ id: "nope" }, 201)],
   ])("%s rejects a malformed payload", async (_label, call, response) => {
     respondWith(response);
     await expect(call()).rejects.toBeDefined();
@@ -658,5 +686,40 @@ describe("career and usage mapping", () => {
     expect(usage.today).toEqual({ requests: 3, tokens: 265, limits: { requests: 40, tokens: 200000 } });
     expect(usage.byDay).toHaveLength(30);
     expect(usage.byAgent.map((a) => a.agent)).toEqual(["guitar_coach", "interviewer"]);
+  });
+});
+
+describe("chat mapping", () => {
+  it("getConversation parses the conversation and messages", async () => {
+    const conversation = conversationJson({ id: CONVERSATION_ID, useMyData: true });
+    respondWith(json(chatThreadJson(conversation, [chatMessageJson("user", "Hi"), chatMessageJson("model", "**Hello**")])));
+    const thread = await getConversation(CONVERSATION_ID);
+    expect(thread.conversation).toMatchObject({ id: CONVERSATION_ID, useMyData: true });
+    expect(thread.messages.map((m) => [m.role, m.text])).toEqual([["user", "Hi"], ["model", "**Hello**"]]);
+  });
+
+  it("deleteConversation resolves on 204", async () => {
+    respondWith(new Response(null, { status: 204 }));
+    await expect(deleteConversation(CONVERSATION_ID)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ["one chunk", [sseChunk("delta", { text: "Hel" }) + sseChunk("delta", { text: "lo" }) + sseChunk("done", { messageId: "m-1" })]],
+    ["events split across chunks", ["event: delta\ndata: {\"te", 'xt":"Hel"}\n\n' + sseChunk("delta", { text: "lo" }), sseChunk("done", { messageId: "m-1" })]],
+  ])("streamChat calls onDelta per delta and resolves the done payload for %s", async (_label, chunks) => {
+    respondWith(sseResponse(...chunks));
+    const deltas: string[] = [];
+    await expect(streamChat(CONVERSATION_ID, "Hi", (text) => deltas.push(text))).resolves.toEqual({ messageId: "m-1" });
+    expect(deltas).toEqual(["Hel", "lo"]);
+  });
+
+  it.each([
+    ["an error event", sseResponse(sseChunk("delta", { text: "Hel" }), sseChunk("error", { title: "The assistant is unavailable" })), "The assistant is unavailable"],
+    ["a stream that ends without done", sseResponse(sseChunk("delta", { text: "Hel" })), expect.any(String)],
+  ])("streamChat rejects with an ApiError on %s", async (_label, response, title) => {
+    respondWith(response);
+    const error = await streamChat(CONVERSATION_ID, "Hi", () => undefined).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ title });
   });
 });

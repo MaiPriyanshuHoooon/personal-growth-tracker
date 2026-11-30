@@ -151,6 +151,8 @@ describe("AppShell", () => {
     ["More", "the Tracks page", async (main: ReturnType<typeof within>) => {
       expect(await main.findByRole("heading", { name: "Tracks" })).toBeDefined();
       expect(main.getByRole("form", { name: "New track" })).toBeDefined();
+      expect(await main.findByRole("heading", { level: 2, name: "Chat" })).toBeDefined();
+      expect(await main.findByRole("button", { name: "New chat" })).toBeDefined();
     }],
     ["Plan", "the roadmap empty state", async (main: ReturnType<typeof within>) => {
       expect(await main.findByRole("button", { name: "Load my 34-week roadmap" })).toBeDefined();
@@ -171,6 +173,7 @@ describe("AppShell", () => {
   ])("%s opens %s", async (tab, _label, expectPage) => {
     stubFetch({
       "GET /api/tracks": () => json([]),
+      "GET /api/chat": () => json([]),
       "GET /api/plan": () => problem(404, "Not Found"),
       [`GET /api/revision/due?date=${isoToday()}`]: () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
       "GET /api/gaps": () => json([]),

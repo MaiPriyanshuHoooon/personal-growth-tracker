@@ -64,6 +64,13 @@
       "when": 1796056520248,
       "tag": "0008_m6b_career_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796060694681,
+      "tag": "0009_m6c_chat",
+      "breakpoints": true
     }
   ]
 }

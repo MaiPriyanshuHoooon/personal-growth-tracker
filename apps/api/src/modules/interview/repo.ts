@@ -314,6 +314,8 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
   };
 
   return {
+    assertUnderCaps,
+
     async startInterview(userId: string, input: unknown) {
       const { roundType, week } = InterviewCreate.parse(input);
       const sessionId = randomUUID();

@@ -439,3 +439,51 @@ export const agentCardsProposalJson = (overrides: Record<string, unknown> = {}) 
 
 export const applicationProposalJson = (overrides: Record<string, unknown> = {}) =>
   agentProposalJson("career_coach", "application", { company: "Stripe", role: "Backend engineer", stage: "applied" }, overrides);
+
+export const CONVERSATION_ID = "efefefef-efef-4fef-8fef-efefefefefef";
+
+let conversationCount = 0;
+
+export const conversationJson = (overrides: Record<string, unknown> = {}) => {
+  conversationCount += 1;
+  return {
+    id: `efefefef-efef-4fef-8fef-${String(conversationCount).padStart(12, "0")}`,
+    title: "New chat",
+    useMyData: false,
+    createdAt: "2026-11-30T04:00:00.000Z",
+    updatedAt: "2026-11-30T04:00:00.000Z",
+    ...overrides,
+  };
+};
+
+let chatMessageCount = 0;
+
+export const chatMessageJson = (role: "user" | "model", text: string) => {
+  chatMessageCount += 1;
+  return { id: `dededede-dede-4ede-8ede-${String(chatMessageCount).padStart(12, "0")}`, role, text, createdAt: "2026-11-30T04:00:00.000Z" };
+};
+
+export const chatThreadJson = (conversation: Record<string, unknown>, messages: unknown[] = []) => ({ conversation, messages });
+
+export const sseChunk = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+export const sseStream = () => {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  return {
+    response: () => new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } }),
+    push: (chunk: string) => controller.enqueue(new TextEncoder().encode(chunk)),
+    close: () => controller.close(),
+  };
+};
+
+export const sseResponse = (...chunks: string[]) => {
+  const stream = sseStream();
+  chunks.forEach(stream.push);
+  stream.close();
+  return stream.response();
+};

@@ -11,7 +11,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 | M3 | Revision + interview practice + Interviewer agent | 🟨 (agents service only) |
 | M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | ✅ (agents hosting pending) |
 | M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ✅ |
-| M6 | Chatbot + remaining agents + career board + usage dashboard | ⬜ |
+| M6 | Chatbot + remaining agents + career board + usage dashboard | ✅ (live Gemini evals + hosting pending) |
 | M7 | Hardening: offline sync, reminders, backups, security, performance | ⬜ |
 
 ## M0 — Foundation
@@ -73,7 +73,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - Acceptance: each chart answers its question and drills down
 
 ## M6 — Chat and agents
-- ⬜ Chatbot (streaming, saved, sanitized markdown, "use my data" off by default)
+- ✅ Chatbot (SSE relay of agents NDJSON stream, saved conversations, react-markdown + rehype-sanitize, https-only links, "use my data" off by default)
 - ✅ Planner, Skill architect, Revision coach, Insights analyst, Career coach (registry + allowlists + proposal kinds reschedule/track/cards/application; Agents page under More)
 - ✅ Career board (stages, keyboard Move menu); AI usage dashboard (`/ai/usage`)
 - Acceptance: proposals flow; caps refuse at limit; evals in CI

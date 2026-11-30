@@ -5,7 +5,9 @@ import {
   MetricCreate,
   MetricDefinition,
   Card,
+  ChatThread,
   CoachThread,
+  Conversation,
   CoachTurnResponse,
   DueResponse,
   GuitarExercise,
@@ -32,6 +34,7 @@ import {
   type ApplicationUpdate,
   type CardCreate,
   type CoachAgent,
+  type ConversationUpdate,
   type ExerciseCreate,
   type RepertoireCreate,
   type RepertoireUpdate,
@@ -244,3 +247,49 @@ export const deleteApplication = async (id: string) => {
 
 export const getAiUsage = async (days?: number) =>
   AiUsage.parse(await payloadOf(await request(withQuery("/ai/usage", "days", days === undefined ? undefined : String(days)))));
+
+export const createConversation = async (title?: string) =>
+  Conversation.parse(await payloadOf(await request("/chat", "POST", title === undefined ? {} : { title })));
+
+export const listConversations = async () => Conversation.array().parse(await payloadOf(await request("/chat")));
+
+export const getConversation = async (id: string) => ChatThread.parse(await payloadOf(await request(`/chat/${id}`)));
+
+export const updateConversation = async (id: string, input: ConversationUpdate) =>
+  Conversation.parse(await payloadOf(await request(`/chat/${id}`, "PATCH", input)));
+
+export const deleteConversation = async (id: string) => {
+  await payloadOf(await request(`/chat/${id}`, "DELETE"));
+};
+
+const STREAM_INTERRUPTED = "The reply was interrupted";
+
+type ChatDone = { messageId: string };
+
+const parseSseBlock = (block: string) => {
+  const fields = block.split("\n");
+  const event = fields.find((field) => field.startsWith("event: "))?.slice(7);
+  const data = fields.find((field) => field.startsWith("data: "))?.slice(6);
+  return event && data ? { event, data: JSON.parse(data) as unknown } : undefined;
+};
+
+export const streamChat = async (id: string, text: string, onDelta: (text: string) => void) => {
+  const response = await request(`/chat/${id}/messages`, "POST", { text });
+  if (!response.ok || !response.body) return (await payloadOf(response)) as ChatDone;
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const blocks = buffer.split("\n\n");
+    buffer = blocks.pop() ?? "";
+    for (const block of blocks) {
+      const parsed = parseSseBlock(block);
+      if (parsed?.event === "delta") onDelta((parsed.data as { text: string }).text);
+      if (parsed?.event === "done") return parsed.data as ChatDone;
+      if (parsed?.event === "error") throw new ApiError(502, (parsed.data as { title: string }).title);
+    }
+  }
+  throw new ApiError(502, STREAM_INTERRUPTED);
+};

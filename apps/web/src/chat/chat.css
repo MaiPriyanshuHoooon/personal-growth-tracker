@@ -1,0 +1,24 @@
+.chat-layout { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) { .chat-layout { grid-template-columns: 220px minmax(0, 1fr); } }
+.chat-conversations { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); align-content: start; }
+.chat-conversation { display: block; width: 100%; min-height: 44px; padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-row); background: transparent; color: var(--label-1); text-align: left; overflow-wrap: anywhere; }
+.chat-conversation[aria-current="true"] { background: var(--tint-fill); color: var(--tint); }
+.chat-main { display: grid; gap: var(--s3); align-content: start; min-width: 0; }
+.chat-thread { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.chat-message { max-width: 85%; padding: var(--s3) var(--s4); border-radius: var(--r-row); overflow-wrap: anywhere; }
+.chat-message[data-role="model"] { justify-self: start; background: var(--fill-3); }
+.chat-message[data-role="user"] { justify-self: end; background: var(--tint-fill); color: var(--tint); }
+.chat-plain { white-space: pre-wrap; }
+.chat-markdown { display: grid; gap: var(--s2); }
+.chat-markdown > * { margin: 0; }
+.chat-markdown a { color: var(--tint); text-decoration: underline; }
+.chat-markdown pre { overflow-x: auto; padding: var(--s3); border-radius: var(--r-row); background: var(--fill-2); }
+.chat-composer { display: grid; gap: var(--s2); justify-items: end; }
+.chat-input { min-height: 96px; padding: var(--s3); resize: vertical; }
+.chat-error { color: var(--bad); }
+.chat-switch { display: inline-flex; align-items: center; gap: var(--s3); justify-self: start; min-height: 44px; padding: 0 var(--s2); border: 0; background: transparent; color: var(--label-1); }
+.chat-switch-track { display: inline-flex; align-items: center; width: 40px; height: 24px; padding: 2px; box-sizing: border-box; border-radius: var(--r-pill); background: var(--fill-3); }
+.chat-switch-knob { width: 20px; height: 20px; border-radius: var(--r-pill); background: var(--label-1); transition: transform 200ms ease; }
+.chat-switch[aria-checked="true"] .chat-switch-track { background: var(--tint); }
+.chat-switch[aria-checked="true"] .chat-switch-knob { transform: translateX(16px); }
+@media (prefers-reduced-motion: reduce) { .chat-switch-knob { transition: none; } }

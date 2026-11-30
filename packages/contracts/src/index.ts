@@ -562,3 +562,34 @@ export type RestDayCreate = z.infer<typeof RestDayCreate>;
 
 export const RestDay = z.object({ date: IsoDate });
 export type RestDay = z.infer<typeof RestDay>;
+
+const ConversationTitle = z.string().trim().min(1).max(120);
+
+export const Conversation = z.object({
+  id: z.uuid(),
+  title: ConversationTitle,
+  useMyData: z.boolean(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Conversation = z.infer<typeof Conversation>;
+
+export const ConversationCreate = z.object({ title: ConversationTitle.optional() });
+export type ConversationCreate = z.infer<typeof ConversationCreate>;
+
+export const ConversationUpdate = z.object({ title: ConversationTitle, useMyData: z.boolean() }).partial();
+export type ConversationUpdate = z.infer<typeof ConversationUpdate>;
+
+export const ChatMessage = z.object({
+  id: z.uuid(),
+  role: z.enum(["user", "model"]),
+  text: z.string(),
+  createdAt: z.coerce.date(),
+});
+export type ChatMessage = z.infer<typeof ChatMessage>;
+
+export const ChatThread = z.object({ conversation: Conversation, messages: z.array(ChatMessage) });
+export type ChatThread = z.infer<typeof ChatThread>;
+
+export const ChatSend = z.object({ text: z.string().trim().min(1).max(4000) });
+export type ChatSend = z.infer<typeof ChatSend>;

@@ -149,3 +149,71 @@ describe("createHttpAgentsClient: response", () => {
     expect(error.message).not.toContain(TOKEN);
   });
 });
+
+const streamInput = { ...turnInput, agentId: "chat" };
+const doneLine = { type: "done", text: "Hello there", proposals: [], refused_tools: [], usage: { tokens_in: 30, tokens_out: 12, model: "gemini-2.5-flash" } };
+const ndjson = (lines: unknown[]) => lines.map((line) => `${typeof line === "string" ? line : JSON.stringify(line)}\n`).join("");
+
+const chunked = (chunks: string[], status = 200) =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        chunks.forEach((chunk) => controller.enqueue(new TextEncoder().encode(chunk)));
+        controller.close();
+      },
+    }),
+    { status, headers: { "content-type": "application/x-ndjson" } },
+  );
+
+const collect = async (events: AsyncIterable<unknown>) => {
+  const seen: unknown[] = [];
+  for await (const event of events) seen.push(event);
+  return seen;
+};
+
+describe("createHttpAgentsClient: stream", () => {
+  it("posts to the agent stream endpoint with the token and a snake_case body", async () => {
+    const { client, fetch } = clientWith(async () => chunked([ndjson([doneLine])]));
+    await collect(client.stream(streamInput));
+    const request = sentRequest(fetch);
+    expect(request.url).toBe(`${URL_BASE}/internal/agents/chat/stream`);
+    expect(request.method).toBe("POST");
+    expect(request.headers.get("x-internal-token")).toBe(TOKEN);
+    expect(request.body).toEqual({ user_id: "user-1", session_id: streamInput.sessionId, message: "Use BFS", history: streamInput.history });
+  });
+
+  it.each([
+    ["one chunk", [ndjson([{ type: "delta", text: "Hel" }, { type: "delta", text: "lo there" }, doneLine])]],
+    ["lines split across chunks", ['{"type":"delta","te', 'xt":"Hel"}\n{"type":"delta","text":"lo there"}\n', JSON.stringify(doneLine), "\n"]],
+    ["no trailing newline", [ndjson([{ type: "delta", text: "Hel" }, { type: "delta", text: "lo there" }]) + JSON.stringify(doneLine)]],
+    ["blank lines between events", [`\n${ndjson([{ type: "delta", text: "Hel" }])}\n${ndjson([{ type: "delta", text: "lo there" }, doneLine])}`]],
+  ])("yields deltas then a camelCase done for %s", async (_label, chunks) => {
+    const { client } = clientWith(async () => chunked(chunks));
+    expect(await collect(client.stream(streamInput))).toEqual([
+      { type: "delta", text: "Hel" },
+      { type: "delta", text: "lo there" },
+      { type: "done", text: "Hello there", proposals: [], usage: { tokensIn: 30, tokensOut: 12, model: "gemini-2.5-flash" } },
+    ]);
+  });
+
+  it("429 throws AgentsCapError before yielding", async () => {
+    const { client } = clientWith(async () => jsonResponse({ detail: "daily AI cap reached" }, 429));
+    const error = await collect(client.stream(streamInput)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AgentsCapError);
+  });
+
+  it.each([
+    ["500", () => jsonResponse({ detail: "boom" }, 500)],
+    ["401 wrong token", () => jsonResponse({ detail: "unauthorized" }, 401)],
+    ["a malformed line", () => chunked([ndjson([{ type: "delta", text: "Hi" }, "<html>"])])],
+    ["an unknown event type", () => chunked([ndjson([{ type: "proposal_x" }])])],
+    ["a done with negative tokens", () => chunked([ndjson([{ ...doneLine, usage: { ...doneLine.usage, tokens_in: -1 } }])])],
+    ["a stream that ends without done", () => chunked([ndjson([{ type: "delta", text: "Hi" }])])],
+    ["a network failure", () => Promise.reject(new TypeError("fetch failed"))],
+  ])("%s throws AgentsUnavailableError", async (_label, reply) => {
+    const { client } = clientWith(async () => reply());
+    const error = await collect(client.stream(streamInput)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AgentsUnavailableError);
+    expect((error as Error).message).not.toContain(TOKEN);
+  });
+});

@@ -9,6 +9,7 @@ import { InsightsPage } from "../insights/InsightsPage";
 import { PlanPage } from "./PlanPage";
 import { PasskeysCard } from "./PasskeysCard";
 import { TracksPage } from "./TracksPage";
+import { ChatPage } from "../chat/ChatPage";
 import { AgentsPage } from "../agents/AgentsPage";
 import { CareerBoard } from "../career/CareerBoard";
 import { AiUsageCard } from "../settings/AiUsageCard";
@@ -164,6 +165,7 @@ export const AppShell = () => {
           ) : current === "More" ? (
             <>
               <TracksPage />
+              <ChatPage />
               <GuitarPage />
               <GlassCard className="span-2 stack-lg" label="Career board">
                 <h2 className="t-headline">Career board</h2>

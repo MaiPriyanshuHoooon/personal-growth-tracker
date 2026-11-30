@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { STATUS_CODES } from "node:http";
 import { Hono, type Context } from "hono";
+import { streamSSE } from "hono/streaming";
 import { secureHeaders } from "hono/secure-headers";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
@@ -18,6 +19,7 @@ import { createPlanningService } from "./modules/planning/index.js";
 import { createGuitarService } from "./modules/guitar/index.js";
 import { createRevisionService } from "./modules/revision/index.js";
 import { createCareerService } from "./modules/career/index.js";
+import { createChatService } from "./modules/chat/index.js";
 import { createInsightsService } from "./modules/insights/index.js";
 import {
   AgentsCapError,
@@ -90,7 +92,8 @@ const buildServices = (basePath: string, options: AppOptions) => {
   const planning = createPlanningService(db);
   const guitar = createGuitarService(db, clock);
   const insights = createInsightsService(db, clock, { tasks, planning, revision, guitar, interview });
-  return { auth, clock, tracks, tasks, planning, revision, interview, guitar, insights, career };
+  const chat = createChatService(db, clock, { agents, interview, tasks, revision, insights });
+  return { auth, clock, tracks, tasks, planning, revision, interview, guitar, insights, career, chat };
 };
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
@@ -295,6 +298,26 @@ export const createApp = (options: AppOptions = {}) => {
     return agent.success
       ? c.json(await getServices().interview.sendCoachTurn(c.get("userId"), agent.data, await readJson(c.req.raw)))
       : problem(404, "Not Found");
+  });
+
+  api.use("/chat", requireUser);
+  api.use("/chat/*", requireUser);
+
+  api.get("/chat", async (c) => c.json(await getServices().chat.listConversations(c.get("userId"))));
+  api.post("/chat", async (c) => c.json(await getServices().chat.createConversation(c.get("userId"), await readJson(c.req.raw)), 201));
+  api.get("/chat/:id", async (c) => orNotFound(c, await getServices().chat.getThread(c.get("userId"), c.req.param("id"))));
+  api.patch("/chat/:id", async (c) =>
+    orNotFound(c, await getServices().chat.updateConversation(c.get("userId"), c.req.param("id"), await readJson(c.req.raw))),
+  );
+  api.delete("/chat/:id", async (c) =>
+    (await getServices().chat.deleteConversation(c.get("userId"), c.req.param("id"))) ? c.body(null, 204) : problem(404, "Not Found"),
+  );
+  api.post("/chat/:id/messages", async (c) => {
+    const events = await getServices().chat.sendMessage(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
+    if (!events) return problem(404, "Not Found");
+    return streamSSE(c, async (stream) => {
+      for await (const { event, data } of events) await stream.writeSSE({ event, data: JSON.stringify(data) });
+    });
   });
 
   api.use("/career/*", requireUser);
