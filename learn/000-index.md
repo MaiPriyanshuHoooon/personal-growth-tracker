@@ -75,3 +75,4 @@ flowchart LR
 | 034 | Reschedule bin-filling | Missed tasks fill forward under the 120-min cap, skip rest days, cascade in order, keep `originalDate`; rerun = no-op | [034](034-reschedule-capacity-bin-filling.md) |
 | 035 | Idempotent seeding | Second `POST /plan/seed` returns 200 and the same plan; unique `(user_id, name)` stops a racing duplicate | [035](035-idempotent-seeding.md) |
 | 036 | Batched `UPDATE … FROM (VALUES …)` | One statement per 1000 moved tasks instead of N round trips; typed casts; still `user_id`-scoped | [036](036-batched-update-from-values.md) |
+| 037 | Tool allowlist + proposals | Runner refuses tools not on the agent allowlist; write tools return proposals; user text escaped inside `<data>` | [037](037-tool-allowlist-and-proposals.md) |
