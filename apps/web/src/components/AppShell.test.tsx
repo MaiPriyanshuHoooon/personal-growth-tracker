@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
 import { json, problem, stubFetch } from "../lib/fetch-stub.fixture";
+import { storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
+import type { Motion } from "../lib/theme";
 
 const tabs = ["Today", "Plan", "Revise", "Insights", "More"];
 const modes = ["System", "Light", "Dark"];
@@ -12,6 +14,7 @@ const exact = (name: string) => new RegExp(`^${name}$`, "i");
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(document, "startViewTransition");
   vi.unstubAllGlobals();
   localStorage.clear();
   document.documentElement.removeAttribute("data-mode");
@@ -160,5 +163,47 @@ describe("AppShell", () => {
     fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: tab }));
     await expectPage(within(screen.getByRole("main")));
     expect(screen.queryByText("Arriving in a later milestone.")).toBeNull();
+  });
+});
+
+describe("AppShell: route transitions", () => {
+  const heading = () => within(screen.getByRole("main")).getByRole("heading", { level: 1 }).textContent;
+  const openRevise = () => fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "Revise" }));
+
+  const stubViewTransition = () => {
+    const callbacks: (() => void)[] = [];
+    const startViewTransition = vi.fn((callback: () => void) => {
+      callbacks.push(callback);
+      const done = Promise.resolve();
+      return { finished: done, ready: done, updateCallbackDone: done, skipTransition: () => undefined };
+    });
+    Object.defineProperty(document, "startViewTransition", { value: startViewTransition, configurable: true, writable: true });
+    return { startViewTransition, callbacks };
+  };
+
+  it.each([
+    ["supported", "full", false, true],
+    ["supported", "reduced", false, false],
+    ["supported", "off", false, false],
+    ["supported", "full", true, false],
+    ["unsupported", "full", false, false],
+    ["unsupported", "reduced", false, false],
+    ["unsupported", "full", true, false],
+  ] as [string, Motion, boolean, boolean][])("view transitions %s, %s motion, prefers-reduced %s -> transition %s", (support, motion, prefersReduced, transitions) => {
+    stubFetch({});
+    stubReducedMotion(prefersReduced);
+    storeTheme({ motion });
+    const stub = support === "supported" ? stubViewTransition() : null;
+    render(<AppShell />);
+    openRevise();
+    if (!transitions) {
+      expect(heading()).toBe("Revise");
+      if (stub) expect(stub.startViewTransition).not.toHaveBeenCalled();
+      return;
+    }
+    expect(stub!.startViewTransition).toHaveBeenCalledTimes(1);
+    expect(heading()).toBe("Today");
+    act(() => stub!.callbacks[0]!());
+    expect(heading()).toBe("Revise");
   });
 });

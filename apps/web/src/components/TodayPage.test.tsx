@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TodayPage } from "./TodayPage";
-import { callsTo, json, never, problem, stubFetch, taskJson, todayJson, trackJson, type TaskJson } from "../lib/fetch-stub.fixture";
+import { activityDayJson, addDays, callsTo, json, never, problem, stubFetch, taskJson, todayJson, trackJson, type TaskJson } from "../lib/fetch-stub.fixture";
+import { animatesOnlyTransformAndOpacity, resetDelight, storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
+import type { Motion, Scene } from "../lib/theme";
 
 const RECALL = taskJson({ id: "44444444-4444-4444-8444-444444444444", title: "Active recall", minutes: 10, startLocal: "07:00" });
 const LESSON = taskJson({ id: "55555555-5555-4555-8555-555555555555", title: "Course lesson", minutes: 75, startLocal: "08:00", position: 1 });
 const NOTES = taskJson({ id: "66666666-6666-4666-8666-666666666666", title: "Write notes", minutes: 15, position: 2 });
 const DONE_NOTES: TaskJson = { ...NOTES, status: "done", completedAt: "2026-11-30T03:00:00.000Z" };
+
+const TODAY = "2026-11-30";
+const ACTIVITY_URL = `/api/activity?from=${addDays(TODAY, -59)}&to=${TODAY}`;
 
 const completeUrl = (id: string) => `/api/tasks/${id}/complete`;
 const uncompleteUrl = (id: string) => `/api/tasks/${id}/uncomplete`;
@@ -20,6 +25,7 @@ const renderDay = async (tasks: TaskJson[], routes: Parameters<typeof stubFetch>
   const fetchMock = stubFetch({
     "GET /api/today": () => json(todayJson(tasks)),
     "GET /api/tracks": () => json([trackJson()]),
+    [`GET ${ACTIVITY_URL}`]: () => json([]),
     ...routes,
   });
   render(<TodayPage />);
@@ -32,7 +38,18 @@ afterEach(() => {
   vi.useRealTimers();
   cleanup();
   vi.unstubAllGlobals();
+  resetDelight();
 });
+
+const burst = () => document.querySelector<HTMLElement>('[data-testid="tick-burst"]');
+const confetti = () => document.querySelector<HTMLElement>('[data-testid="confetti"]');
+const anyStreak = () => screen.queryByRole("img", { name: /-day streak$/ });
+const flushPromises = () =>
+  act(async () => {
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  });
+const doneJson = (task: TaskJson): TaskJson => ({ ...task, status: "done", completedAt: "2026-11-30T03:00:00.000Z" });
+const activeDays = (...offsets: number[]) => offsets.map((offset) => activityDayJson(addDays(TODAY, offset), 30));
 
 describe("TodayPage: loading", () => {
   it("lists today's tasks in server order as checkboxes named by title with minutes", async () => {
@@ -231,5 +248,192 @@ describe("TodayPage: undo toast", () => {
     vi.useRealTimers();
     await waitFor(() => expect(toast()).toBeNull());
     expect(checked(RECALL.title)).toBe("true");
+  });
+});
+
+type MotionCase = [label: string, scene: Scene, motion: Motion, prefersReduced: boolean, variant: string | null];
+
+const motionCases: MotionCase[] = [
+  ["calm scene, full motion", "calm", "full", false, "burst"],
+  ["seasons scene, full motion", "seasons", "full", false, "burst"],
+  ["cosmos scene, full motion", "cosmos", "full", false, "shooting-star"],
+  ["reduced motion setting", "calm", "reduced", false, null],
+  ["motion off", "cosmos", "off", false, null],
+  ["prefers-reduced-motion", "cosmos", "full", true, null],
+];
+
+describe("TodayPage: tick burst", () => {
+  it.each(motionCases)("%s: ticking renders the expected burst variant or none", async (_label, scene, motion, prefersReduced, variant) => {
+    stubReducedMotion(prefersReduced);
+    storeTheme({ scene, motion });
+    await renderDay([RECALL, LESSON], { [`POST ${completeUrl(LESSON.id)}`]: never });
+    expect(burst()).toBeNull();
+    fireEvent.click(box(LESSON.title));
+    if (variant === null) {
+      expect(burst()).toBeNull();
+      return;
+    }
+    const element = burst()!;
+    expect(element).not.toBeNull();
+    expect(element.getAttribute("aria-hidden")).toBe("true");
+    expect(element.getAttribute("data-variant")).toBe(variant);
+    expect(box(LESSON.title).closest("li")!.contains(element)).toBe(true);
+    expect(element.querySelectorAll("*").length).toBeGreaterThan(0);
+    expect(animatesOnlyTransformAndOpacity(element)).toBe(true);
+  });
+
+  it("unticking does not burst", async () => {
+    stubReducedMotion(false);
+    await renderDay([RECALL, DONE_NOTES], { [`POST ${uncompleteUrl(NOTES.id)}`]: never });
+    fireEvent.click(box(NOTES.title));
+    expect(burst()).toBeNull();
+  });
+
+  it("the burst unmounts within a second", async () => {
+    stubReducedMotion(false);
+    await renderDay([RECALL, LESSON], { [`POST ${completeUrl(LESSON.id)}`]: never });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.click(box(LESSON.title));
+    expect(burst()).not.toBeNull();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(burst()).toBeNull();
+  });
+});
+
+describe("TodayPage: streak flame", () => {
+  it("asks for the last 60 days of activity once", async () => {
+    const fetchMock = await renderDay([RECALL]);
+    await waitFor(() => expect(callsTo(fetchMock, "GET", ACTIVITY_URL)).toHaveLength(1));
+  });
+
+  it.each([
+    ["three days ending yesterday", activeDays(-3, -2, -1), [RECALL], 3],
+    ["today already done extends the run", activeDays(-2, -1), [DONE_NOTES], 3],
+    ["gap before yesterday", activeDays(-4, -1), [RECALL], 1],
+  ])("%s shows the expected streak", async (_label, activity, tasks, expected) => {
+    await renderDay(tasks, { [`GET ${ACTIVITY_URL}`]: () => json(activity) });
+    expect(await screen.findByRole("img", { name: `${expected}-day streak` })).toBeDefined();
+  });
+
+  it("ticking the first task today grows the streak, unticking shrinks it back", async () => {
+    await renderDay([RECALL, LESSON], {
+      [`GET ${ACTIVITY_URL}`]: () => json(activeDays(-3, -2, -1)),
+      [`POST ${completeUrl(LESSON.id)}`]: () => json(doneJson(LESSON)),
+      [`POST ${uncompleteUrl(LESSON.id)}`]: () => json(LESSON),
+    });
+    await screen.findByRole("img", { name: "3-day streak" });
+    fireEvent.click(box(LESSON.title));
+    expect(await screen.findByRole("img", { name: "4-day streak" })).toBeDefined();
+    fireEvent.click(box(LESSON.title));
+    expect(await screen.findByRole("img", { name: "3-day streak" })).toBeDefined();
+  });
+
+  it.each([
+    ["no recent activity", () => json(activeDays(-5, -4))],
+    ["empty activity", () => json([])],
+    ["server error", () => problem(500, "Internal Server Error")],
+    ["not found for this user", () => problem(404, "Not Found")],
+    ["malformed payload", () => json([{ date: "nope" }])],
+  ])("%s hides the flame without an alert", async (_label, reply) => {
+    await renderDay([RECALL], { [`GET ${ACTIVITY_URL}`]: reply });
+    await flushPromises();
+    expect(anyStreak()).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["full motion", "full", false, "true"],
+    ["reduced setting", "reduced", false, "false"],
+    ["motion off", "off", false, "false"],
+    ["prefers-reduced-motion", "full", true, "false"],
+  ] as const)("%s: the flame data-animated matches", async (_label, motion, prefersReduced, animated) => {
+    stubReducedMotion(prefersReduced);
+    storeTheme({ motion });
+    await renderDay([RECALL], { [`GET ${ACTIVITY_URL}`]: () => json(activeDays(-2, -1)) });
+    expect((await screen.findByRole("img", { name: "2-day streak" })).getAttribute("data-animated")).toBe(animated);
+  });
+});
+
+describe("TodayPage: all-done milestone", () => {
+  const announcement = () => screen.queryByText("All done for today");
+  const lastTick = (routes: Parameters<typeof stubFetch>[0] = {}) =>
+    renderDay([DONE_NOTES, RECALL], { [`POST ${completeUrl(RECALL.id)}`]: () => json(doneJson(RECALL)), [`POST ${uncompleteUrl(RECALL.id)}`]: () => json(RECALL), ...routes });
+
+  it.each(motionCases.map(([label, scene, motion, prefersReduced, variant]) => [label, scene, motion, prefersReduced, variant && (scene === "cosmos" ? "supernova" : "confetti")] as MotionCase))(
+    "%s: finishing the last task plays the expected celebration and announces it",
+    async (_label, scene, motion, prefersReduced, variant) => {
+      stubReducedMotion(prefersReduced);
+      storeTheme({ scene, motion });
+      await lastTick();
+      expect(confetti()).toBeNull();
+      fireEvent.click(box(RECALL.title));
+      const message = await screen.findByText("All done for today");
+      expect(message.closest('[aria-live="polite"]')).not.toBeNull();
+      if (variant === null) {
+        expect(confetti()).toBeNull();
+        return;
+      }
+      const element = confetti()!;
+      expect(element).not.toBeNull();
+      expect(element.getAttribute("aria-hidden")).toBe("true");
+      expect(element.getAttribute("data-variant")).toBe(variant);
+      const pieces = element.querySelectorAll("*").length;
+      expect(pieces).toBeGreaterThan(0);
+      expect(pieces).toBeLessThanOrEqual(60);
+      expect(element.querySelector("canvas")).toBeNull();
+      expect(animatesOnlyTransformAndOpacity(element)).toBe(true);
+    },
+  );
+
+  it("remembers the celebration for the day in sessionStorage", async () => {
+    stubReducedMotion(false);
+    await lastTick();
+    fireEvent.click(box(RECALL.title));
+    await waitFor(() => expect(confetti()).not.toBeNull());
+    expect(sessionStorage.getItem(`pgt-confetti:${TODAY}`)).not.toBeNull();
+  });
+
+  it("does not replay when the day was already celebrated this session", async () => {
+    stubReducedMotion(false);
+    sessionStorage.setItem(`pgt-confetti:${TODAY}`, "1");
+    await lastTick();
+    fireEvent.click(box(RECALL.title));
+    await flushPromises();
+    expect(confetti()).toBeNull();
+  });
+
+  it("a celebration from another day does not block today", async () => {
+    stubReducedMotion(false);
+    sessionStorage.setItem(`pgt-confetti:${addDays(TODAY, -1)}`, "1");
+    await lastTick();
+    fireEvent.click(box(RECALL.title));
+    await waitFor(() => expect(confetti()).not.toBeNull());
+  });
+
+  it("plays once: untick and re-tick the last task does not replay", async () => {
+    stubReducedMotion(false);
+    await lastTick();
+    fireEvent.click(box(RECALL.title));
+    await waitFor(() => expect(confetti()).not.toBeNull());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    act(() => vi.advanceTimersByTime(3000));
+    expect(confetti()).toBeNull();
+    fireEvent.click(box(RECALL.title));
+    fireEvent.click(box(RECALL.title));
+    expect(checked(RECALL.title)).toBe("true");
+    expect(confetti()).toBeNull();
+  });
+
+  it.each([
+    ["loading an already finished day", [DONE_NOTES], null],
+    ["ticking with tasks still open", [RECALL, LESSON], RECALL.title],
+    ["an empty day", [], null],
+  ])("%s does not celebrate", async (_label, tasks, toTick) => {
+    stubReducedMotion(false);
+    await renderDay(tasks, { [`POST ${completeUrl(RECALL.id)}`]: never });
+    if (toTick) fireEvent.click(box(toTick));
+    await flushPromises();
+    expect(confetti()).toBeNull();
+    expect(announcement()).toBeNull();
   });
 });
