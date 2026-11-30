@@ -33,3 +33,4 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E027 | `_agent` never used when omitting a key | Same family as E023; `_` exempts nothing here; spread into `Record<string, unknown>` then `delete` | [E027](E027-underscore-unused-destructure-omit.md) |
 | E028 | `Tests 64 failed` in pre-commit, `HEAD` unchanged | RED tests written while the hook ran; piping `git commit` into `tail` hid the exit code | [E028](E028-red-tests-written-during-precommit-hook.md) |
 | E029 | `column "label" … contains null values` | drizzle-kit wrote `ADD COLUMN … NOT NULL` on a table with rows; hand-edit to nullable → backfill → `SET NOT NULL` | [E029](E029-drizzle-not-null-column-on-existing-rows.md) |
+| E030 | Streak freeze fixtures wrong twice | A 7th active day after a miss still earns a freeze; check hand-computed fixtures with a throwaway reference implementation (family of E025) | [E030](E030-streak-freeze-fixture-miscount.md) |

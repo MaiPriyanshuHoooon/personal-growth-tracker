@@ -56,6 +56,14 @@ flowchart LR
   DZ --> BF[051 Safe backfill migration]
   BF --> SLUG[052 Slugs as keys]
   PAR -.0 rows → 409.-> SLUG
+  MM --> COR[055 Compute-on-read]
+  EV -.later.-> COR
+  COR --> FC[053 EWMA forecast]
+  COR --> STK[054 Streak state machine]
+  TZ --> STK
+  FC & STK --> RBI[057 Rule-based insights]
+  PO -.bpmFlat.-> RBI
+  LZ --> AC[056 Accessible charts]
 ```
 
 | # | Concept | One-line why | Link |
@@ -112,3 +120,8 @@ flowchart LR
 | 050 | Passkeys with Better Auth | `rpID` = hostname of `BETTER_AUTH_URL`; register needs a session, authenticate doesn't; origin + challenge make it phishing-proof | [050](050-passkeys-webauthn-better-auth.md) |
 | 051 | Safe backfill migration | Add nullable → `UPDATE` backfill → `SET NOT NULL`; unique `(track_id, key)` keeps 409 true under races | [051](051-safe-backfill-migration.md) |
 | 052 | Slugs as keys | Label "Deep work" → key `deep-work`; same slug on a track → 409; empty slug → 409 | [052](052-slugs-as-keys.md) |
+| 053 | EWMA pace + percentile forecast | α = 2/15 over 14 available days; finish = ceil(remaining/pace) skipping rest days; p75 early, p25 late; pace 0 → `null` (no infinite loop) | [053](053-ewma-pace-percentile-forecast.md) |
+| 054 | Streak state machine | active / rest / frozen / missed; every 7th active day earns a freeze (max 2); misses consume oldest-first; only missed breaks | [054](054-streak-state-machine-freezes.md) |
+| 055 | Compute-on-read vs projections | Insights read via module `index.ts` and run pure functions; add projection tables only after a measured slow read | [055](055-compute-on-read-vs-projections.md) |
+| 056 | Accessible charts | Title = the question; SVG `aria-hidden` + `<details>` "Show data" table; Recharts lazy-loaded as its own chunk | [056](056-accessible-charts.md) |
+| 057 | Rule-based insights | Rules return `{type, severity, data}`; web owns the English templates; AI may phrase later, never decides | [057](057-rule-based-insights.md) |
