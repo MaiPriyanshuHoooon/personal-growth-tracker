@@ -16,7 +16,8 @@ Updated 30 Nov 2026 (end of session 2, cloud). Read this first in every new sess
 - UI overhaul specs: `docs/specs/m7-room-themes.md`, `docs/specs/m7-ui-overhaul.md` (Lane A data/topics, Lane B themes, Lane C new IA option A: Today · Learn · Progress · Studio + ⌘K command bar + profile sheet).
 - Lane B (themes) GREEN, Lane A web GREEN, Lane A API being implemented. Not yet committed at time of writing — check `git status` / `git log`.
 - Done 1 Dec: lane B themes (`f9c7bdf`), lane A topics + `GET /tasks` + roadmap weeks + GET cache (`0d2f12f`), Neon 0010 applied, resources per task and roadmap week from `RESOURCES`/`resourceForTask`/`resourcesForPhase` in contracts (`daffb1c`). All pushed.
-- Next: Lane C (spec items 1–15) RED → GREEN with a commit per piece: C1 shell (4 destinations + URLs, ⌘K command bar with Ask AI/Proposals/Jump to, profile sheet, mounted + lazy pages, 1280 container grid, plain Button, opaque menu, heatmap hover, assets cache header); C2 Today home (week strip, Next up, timeline, Move sheet); C3 Learn Topics path, Studio tiles, Progress bento; C4 polish + skeletons. Then deploy `npx vercel@latest deploy --prod --yes` (approved) and curl-check `/api/healthz`, 401 on `/api/tracks`, 403 stranger sign-up.
+- Done 1 Dec: Lane C1–C3 (`0456d38`, `32ef393`, `a251c32`), learn 065–070, deployed to prod (CLI) and curl-checked (healthz 200, /api/tracks and /api/tasks 401, /learn/topics and /studio 200, assets immutable cache).
+- Next: M7 hardening — full review + security audit and fixes test-first, PWA offline + queued ticks, reminders, backups, Lighthouse budget (CLS/LCP on live). Small UI leftovers: Studio tile live stats, close open Studio tool on page hide (tech-debt), sidebar Proposals (n)/Career shortcuts, sheet drag-to-dismiss, charts before Topics on Progress.
 - Progress tables must include a % column and an overall %.
 
 ## Done

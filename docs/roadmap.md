@@ -79,6 +79,9 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - Acceptance: proposals flow; caps refuse at limit; evals in CI
 
 ## M7 — Hardening
+- ✅ Room themes (Spruce, Ember, Violet, Crimson, Graphite, Case File) — `f9c7bdf`
+- ✅ Topics and resources on every task, `GET /tasks`, roadmap weeks, GET cache — `0d2f12f`, `daffb1c`
+- ✅ UI overhaul: 4 destinations + URLs, ⌘K command bar (Ask AI, Proposals, Jump to, Quick add), profile sheet, Today home, Topics path, Studio tiles, Progress bento, skeletons, entry chunk 24 kB gzip — `0456d38`, `32ef393`, `a251c32`; deployed 1 Dec 2026
 - ⬜ Full-codebase review (reviewer) and security audit (security-auditor), fixes test-first
 - ⬜ PWA offline reads + queued ticks
 - ⬜ Web push, Telegram, email reminders
