@@ -62,16 +62,7 @@ export class ApiError extends Error {
 export type AuthResult = { status: "ok" } | { status: "totp" } | { status: "error"; message: string };
 
 const CACHE_MS = 30_000;
-const LINKED = ["today", "tasks", "plan"];
 const cache = new Map<string, { at: number; response: Promise<Response> }>();
-
-const segmentOf = (path: string) => path.split(/[/?]/)[1] ?? "";
-
-const invalidate = (path: string) => {
-  const segment = segmentOf(path);
-  const group = LINKED.includes(segment) ? LINKED : [segment];
-  for (const key of [...cache.keys()]) if (group.includes(segmentOf(key))) cache.delete(key);
-};
 
 export const TASKS_CHANGED = "pgt:tasks-changed";
 
@@ -88,8 +79,10 @@ const send = (path: string, method: string, body?: unknown) =>
 
 const request = (path: string, method = "GET", body?: unknown) => {
   if (method !== "GET") {
-    invalidate(path);
-    return send(path, method, body).finally(() => invalidate(path));
+    return send(path, method, body).then((response) => {
+      if (response.ok) cache.clear();
+      return response;
+    });
   }
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at <= CACHE_MS) return hit.response.then((response) => response.clone());

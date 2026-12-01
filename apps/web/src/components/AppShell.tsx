@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { CalendarDays, GraduationCap, LineChart, Music2, Search, Sprout, UserRound, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
@@ -244,8 +244,23 @@ export const AppShell = () => {
   if (!profileOpen) lastPath.current = path;
   if (path.startsWith("/learn")) learnPath.current = path;
   const page = pageOf(profileOpen ? lastPath.current : path);
-  const today = useMemo(() => dateFormat.format(new Date()), []);
-  const isoToday = useMemo(() => isoFormat.format(new Date()), []);
+  const [today, setToday] = useState(() => dateFormat.format(new Date()));
+  const [isoToday, setIsoToday] = useState(() => isoFormat.format(new Date()));
+
+  useEffect(() => {
+    const refresh = () => {
+      const now = new Date();
+      setToday(dateFormat.format(now));
+      setIsoToday(isoFormat.format(now));
+    };
+    const onVisible = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
 
   useEffect(() => {
     const onPop = () => setPath(readPath());

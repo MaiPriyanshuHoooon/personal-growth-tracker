@@ -3,7 +3,7 @@ import { InterviewCreate, ROUND_TYPES, TurnRequest, type InterviewDetail, type M
 import { Button } from "../components/Button";
 import { GlassCard } from "../components/GlassCard";
 import { TextField } from "../components/TextField";
-import { ApiError, approveProposal, askHint, finishInterview, getInterview, listInterviews, rejectProposal, sendTurn, startInterview } from "../lib/api";
+import { ApiError, approveProposal, askHint, notifyTasksChanged, finishInterview, getInterview, listInterviews, rejectProposal, sendTurn, startInterview } from "../lib/api";
 import "./practice.css";
 
 const GENERIC_FAILURE = "Something went wrong. Try again.";
@@ -259,6 +259,7 @@ export const PracticePage = () => {
   const decide = (proposal: Proposal, approve: boolean) =>
     run(async () => {
       const updated = await (approve ? approveProposal(proposal.id) : rejectProposal(proposal.id));
+      if (approve) notifyTasksChanged();
       setProposals((current) => current.map((candidate) => (candidate.id === updated.id ? updated : candidate)));
     });
 

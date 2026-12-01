@@ -8,6 +8,7 @@ import {
   cardsProposalJson,
   interviewDetailJson,
   json,
+  listenForTasksChanged,
   mockMessageJson,
   problem,
   scorecardProposalJson,
@@ -165,9 +166,10 @@ describe("PracticePage: proposals", () => {
   });
 
   it.each([
-    ["Approve", APPROVE_URL, "approved"],
-    ["Dismiss", REJECT_URL, "rejected"],
-  ])("%s posts to %s and the proposal stops offering actions", async (label, url, status) => {
+    ["Approve", APPROVE_URL, "approved", 1],
+    ["Dismiss", REJECT_URL, "rejected", 0],
+  ])("%s posts to %s, the proposal stops offering actions and Today hears of %s changes", async (label, url, status, todayRefreshes) => {
+    const changed = listenForTasksChanged();
     const fetchMock = await startMock({
       [`POST ${TURN_URL}`]: () => json(turnResponseJson("Here are cards.", [cardsProposalJson(cards)])),
       [`POST ${url}`]: () => json(cardsProposalJson(cards, { status, decidedAt: "2026-11-30T05:00:00.000Z" })),
@@ -178,6 +180,7 @@ describe("PracticePage: proposals", () => {
     await waitFor(() => expect(callsTo(fetchMock, "POST", url)).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Approve" })).toBeNull());
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(todayRefreshes);
   });
 
   it("approving a scorecard shows the five criteria and the signal", async () => {
@@ -201,11 +204,13 @@ describe("PracticePage: proposals", () => {
       [`POST ${TURN_URL}`]: () => json(turnResponseJson("Here are cards.", [cardsProposalJson(cards)])),
       [`POST ${APPROVE_URL}`]: () => problem(409, "Conflict"),
     });
+    const changed = listenForTasksChanged();
     answer("Done");
     await screen.findByText("Add 3 cards");
     fireEvent.click(button("Approve"));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(button("Approve")).toBeDefined();
+    expect(changed).not.toHaveBeenCalled();
   });
 });
 

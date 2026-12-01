@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PlanPage } from "./PlanPage";
-import { addDays, callsTo, json, never, planJson, problem, stubFetch, taskJson, type TaskJson } from "../lib/fetch-stub.fixture";
+import { addDays, callsTo, json, listenForTasksChanged, never, planJson, problem, stubFetch, taskJson, type TaskJson } from "../lib/fetch-stub.fixture";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const MON = "2026-11-30";
@@ -260,20 +260,23 @@ describe("PlanPage: moving tasks", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("keeps the task on the new day once the server agrees", async () => {
+  it("keeps the task on the new day once the server agrees and tells Today the tasks changed", async () => {
     await renderPlan({ routes: { [`PATCH ${moveUrl(RECALL.id)}`]: () => json({ ...RECALL, plannedDate: "2026-12-02", originalDate: MON }) } });
+    const changed = listenForTasksChanged();
     await column("Monday").findByText("Active recall");
     openMenu("Active recall");
     fireEvent.click(screen.getByRole("menuitem", { name: "Move to Wednesday" }));
     await waitFor(() => expect(column("Wednesday").getByText("Active recall")).toBeDefined());
     expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
   });
 
   it.each([
     ["a full day", () => problem(409, "Day is full"), "Day is full"],
     ["a server error", () => problem(500, "Internal Server Error"), null],
-  ])("on %s shows an alert and puts the task back", async (_label, reply, message) => {
+  ])("on %s shows an alert, puts the task back and does not tell Today", async (_label, reply, message) => {
     await renderPlan({ routes: { [`PATCH ${moveUrl(RECALL.id)}`]: reply } });
+    const changed = listenForTasksChanged();
     await column("Monday").findByText("Active recall");
     openMenu("Active recall");
     fireEvent.click(screen.getByRole("menuitem", { name: "Move to Tuesday" }));
@@ -281,6 +284,7 @@ describe("PlanPage: moving tasks", () => {
     if (message) expect(alert.textContent).toContain(message);
     await waitFor(() => expect(column("Monday").getByText("Active recall")).toBeDefined());
     expect(column("Tuesday").queryByText("Active recall")).toBeNull();
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it("dragging a task onto another day column moves it", async () => {
@@ -317,6 +321,7 @@ describe("PlanPage: catch up", () => {
         return json({ moved: 3 });
       },
     });
+    const changed = listenForTasksChanged();
     render(<PlanPage today="2026-12-01" />);
     await screen.findByRole("region", { name: "Week view" });
     await column("Monday").findByText("Active recall");
@@ -327,14 +332,17 @@ describe("PlanPage: catch up", () => {
     await waitFor(() => expect(column("Tuesday").getByText("Active recall")).toBeDefined());
     expect(column("Monday").queryByText("Active recall")).toBeNull();
     expect(callsTo(fetchMock, "GET", "/api/plan").length).toBeGreaterThanOrEqual(2);
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 
-  it("a failed catch up shows an alert and keeps the week", async () => {
+  it("a failed catch up shows an alert, keeps the week and does not tell Today", async () => {
     await renderPlan({ routes: { "POST /api/plan/reschedule": () => problem(500, "Internal Server Error") } });
+    const changed = listenForTasksChanged();
     await column("Monday").findByText("Active recall");
     fireEvent.click(screen.getByRole("button", { name: "Catch up missed days" }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(column("Monday").getByText("Active recall")).toBeDefined();
+    expect(changed).not.toHaveBeenCalled();
   });
 });
 

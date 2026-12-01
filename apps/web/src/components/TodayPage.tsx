@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { TaskCreate, resourceForTask, type ActivityDay, type Card, type Task, type TodayResponse, type Track } from "@pgt/contracts";
+import { TaskCreate, resourceForTask, type Card, type Task, type TodayResponse, type Track } from "@pgt/contracts";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "./Button";
@@ -10,8 +10,7 @@ import { TextField } from "./TextField";
 import { UndoToast } from "./UndoToast";
 import { Celebration, TickBurst } from "../delight/Celebrations";
 import { StreakFlame } from "../delight/StreakFlame";
-import { currentStreak } from "../delight/streak";
-import { TASKS_CHANGED, completeTask, createTask, getActivity, getDue, getTasks, getToday, listTracks, uncompleteTask } from "../lib/api";
+import { TASKS_CHANGED, completeTask, createTask, getDue, getInsightsSummary, getTasks, getToday, listTracks, uncompleteTask } from "../lib/api";
 import { addDays, dayLabel, diffDays, mondayIndex } from "../lib/dates";
 import { useMotionAllowed } from "../lib/useMotionAllowed";
 import { useTheme } from "../lib/useTheme";
@@ -315,7 +314,7 @@ export const TodayPage = ({ today }: { today: string }) => {
   const [dueCards, setDueCards] = useState<Card[]>([]);
   const [error, setError] = useState("");
   const [toastTaskId, setToastTaskId] = useState<string | null>(null);
-  const [activity, setActivity] = useState<ActivityDay[] | null>(null);
+  const [streak, setStreak] = useState(0);
   const [burst, setBurst] = useState<{ taskId: string; seed: number } | null>(null);
   const [selected, setSelected] = useState(today);
   const [celebration, setCelebration] = useState<number | null>(null);
@@ -336,9 +335,11 @@ export const TodayPage = ({ today }: { today: string }) => {
     return () => clearTimeout(handle);
   }, [celebration]);
 
+  const refreshStreak = () => void getInsightsSummary(today).then((summary) => setStreak(summary.streak.current), () => undefined);
+
   useEffect(() => {
     getToday().then(setDay, () => setError("Couldn't load today. Try again in a moment."));
-    getActivity(addDays(today, -59), today).then(setActivity, () => undefined);
+    refreshStreak();
     listTracks().then(setTracks, () => undefined);
     getDue(today).then(
       (response) => setDueCards([...response.due].sort((a, b) => a.dueOn.localeCompare(b.dueOn)).slice(0, 3)),
@@ -387,6 +388,7 @@ export const TodayPage = ({ today }: { today: string }) => {
     }
     try {
       await (ticking ? completeTask(task.id) : uncompleteTask(task.id));
+      refreshStreak();
     } catch {
       setStatus(task.id, task.status);
       closeToast();
@@ -416,12 +418,6 @@ export const TodayPage = ({ today }: { today: string }) => {
     });
   };
 
-  const streak = day
-    ? currentStreak(
-        [...(activity ?? []).filter((entry) => entry.date !== day.date).map((entry) => ({ date: entry.date, active: entry.doneCount > 0 })), { date: day.date, active: day.totals.doneCount > 0 }],
-        day.date,
-      )
-    : 0;
   const allDone = announced && !!day && day.totals.totalCount > 0 && day.totals.doneCount === day.totals.totalCount;
 
   return (
@@ -437,7 +433,7 @@ export const TodayPage = ({ today }: { today: string }) => {
       {day && selected === today && (
         <>
           <NextUp task={day.tasks.find((task) => task.status !== "done")} onDone={(task) => void toggle(task)} />
-          <HeroCard totals={day.totals} streak={activity ? streak : 0} animated={motionAllowed()} />
+          <HeroCard totals={day.totals} streak={streak} animated={motionAllowed()} />
           <BlocksCard day={day} tracks={tracks} burst={burst} cosmos={cosmos} onToggle={(task) => void toggle(task)} onCreated={created} onFailed={() => setError("Couldn't add that task. Try again.")} />
         </>
       )}

@@ -6,7 +6,7 @@ import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { UndoToast } from "./UndoToast";
 import { ResourceName, topicChips } from "./planParts";
-import { ApiError, getPlan, getTasks, moveTask, reschedule, seedPlan } from "../lib/api";
+import { ApiError, getPlan, getTasks, moveTask, notifyTasksChanged, reschedule, seedPlan } from "../lib/api";
 import { WEEKDAYS, addDays, dayLabel, diffDays } from "../lib/dates";
 import { snappy } from "../lib/motion";
 
@@ -331,7 +331,7 @@ export const PlanPage = ({ today }: { today: string }) => {
     clearTimeout(toastTimer.current);
     setToast(quiet ? null : { message: `Moved to ${dayLabel(date)}`, undo: () => (setToast(null), move(id, task.plannedDate, true)) });
     if (!quiet) toastTimer.current = setTimeout(() => setToast(null), 5000);
-    moveTask(id, { plannedDate: date }).catch((failure: unknown) => {
+    moveTask(id, { plannedDate: date }).then(notifyTasksChanged, (failure: unknown) => {
       setDays((current) => withTaskOn(current, task, task.plannedDate));
       setToast(null);
       setError(failure instanceof ApiError && failure.status === 409 ? failure.title : GENERIC_FAILURE);
@@ -345,6 +345,7 @@ export const PlanPage = ({ today }: { today: string }) => {
       ({ moved }) => {
         setNotice(`Moved ${moved} ${moved === 1 ? "task" : "tasks"}`);
         setRefresh((value) => value + 1);
+        notifyTasksChanged();
       },
       () => setError("Couldn't catch up. Try again."),
     );

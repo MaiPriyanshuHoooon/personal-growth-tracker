@@ -769,6 +769,10 @@ describe("GET cache", () => {
       [`POST /api/tasks/${TASK_ID}/complete`]: () => json(taskJson({ status: "done", completedAt: "2026-11-30T03:00:00.000Z" })),
       [`PATCH /api/tasks/${TASK_ID}/move`]: () => json(taskJson({ plannedDate: "2026-12-01", originalDate: "2026-11-30" })),
       "POST /api/plan/seed": () => json(planJson(), 201),
+      [`POST /api/proposals/${PROPOSAL_ID}/approve`]: () => json(cardsProposalJson([{ front: "Q", back: "A" }], { status: "approved", decidedAt: "2026-11-30T05:00:00.000Z" })),
+      "GET /api/coach/guitar_coach": () => json(coachThreadJson()),
+      "GET /api/revision/due": () => json({ date: "2026-11-30", due: [], cumulative: [], upcoming: [] }),
+      [`GET /api/interviews/${SESSION_ID}`]: () => json(interviewDetailJson([])),
     });
 
   beforeEach(() => {
@@ -817,14 +821,19 @@ describe("GET cache", () => {
 
   it.each([
     ["POST /tracks clears /tracks", () => createTrack(input), () => listTracks(), "/api/tracks", 2],
-    ["POST /cards leaves /tracks cached", () => createCard(cardInput), () => listTracks(), "/api/tracks", 1],
-    ["POST /cards leaves /gaps cached", () => createCard(cardInput), () => listGaps(), "/api/gaps", 1],
+    ["POST /cards clears /tracks", () => createCard(cardInput), () => listTracks(), "/api/tracks", 2],
+    ["POST /cards clears /gaps", () => createCard(cardInput), () => listGaps(), "/api/gaps", 2],
     ["completing a task clears /today", () => completeTask(TASK_ID), () => getToday(), "/api/today", 2],
     ["completing a task clears /tasks", () => completeTask(TASK_ID), () => getTasks("2026-11-30", "2026-12-06"), WEEK, 2],
     ["moving a task clears /today", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), () => getToday(), "/api/today", 2],
     ["moving a task clears /today for another date", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), () => getToday("2026-12-01"), "/api/today?date=2026-12-01", 2],
     ["moving a task clears /tasks", () => moveTask(TASK_ID, { plannedDate: "2026-12-01" }), () => getTasks("2026-11-30", "2026-12-06"), WEEK, 2],
-    ["POST /plan/seed leaves /tracks cached", () => seedPlan(), () => listTracks(), "/api/tracks", 1],
+    ["POST /plan/seed clears /tracks", () => seedPlan(), () => listTracks(), "/api/tracks", 2],
+    ["approving a proposal clears /today", () => approveProposal(PROPOSAL_ID), () => getToday(), "/api/today", 2],
+    ["approving a proposal clears /coach", () => approveProposal(PROPOSAL_ID), () => getCoach("guitar_coach"), "/api/coach/guitar_coach", 2],
+    ["approving a proposal clears /revision/due", () => approveProposal(PROPOSAL_ID), () => getDue(), "/api/revision/due", 2],
+    ["approving a proposal clears /interviews", () => approveProposal(PROPOSAL_ID), () => getInterview(SESSION_ID), `/api/interviews/${SESSION_ID}`, 2],
+    ["completing a task clears /tracks", () => completeTask(TASK_ID), () => listTracks(), "/api/tracks", 2],
   ] as const)("%s", async (_label, mutate, read, url, fetches) => {
     const fetchMock = routes();
     await read();

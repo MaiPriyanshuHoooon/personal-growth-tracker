@@ -28,9 +28,12 @@ const isHttps = (href: string | undefined) => {
 const markdownComponents: Components = {
   a: ({ href, children }) =>
     isHttps(href) ? (
-      <a href={href} target="_blank" rel="noopener noreferrer">
-        {children}
-      </a>
+      <>
+        <a href={href} target="_blank" rel="noopener noreferrer">
+          {children}
+        </a>
+        <span className="chat-host t-footnote"> {new URL(href as string).hostname}</span>
+      </>
     ) : (
       <span>{children}</span>
     ),
@@ -171,6 +174,7 @@ export const ChatPage = () => {
                 type="button"
                 className="chat-conversation t-callout"
                 aria-current={conversation.id === activeId ? "true" : undefined}
+                disabled={busy}
                 onClick={() => setActiveId(conversation.id)}
               >
                 {conversation.title}

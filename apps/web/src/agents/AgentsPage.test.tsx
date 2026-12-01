@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AgentsPage } from "./AgentsPage";
-import { callsTo, coachMessageJson, coachThreadJson, coachTurnJson, json, stubFetch } from "../lib/fetch-stub.fixture";
+import { PLAN_PROPOSAL_ID, callsTo, coachMessageJson, coachThreadJson, coachTurnJson, json, listenForTasksChanged, rescheduleProposalJson, stubFetch } from "../lib/fetch-stub.fixture";
 
 const AGENTS = [
   ["Guitar coach", "guitar_coach"],
@@ -56,5 +56,18 @@ describe("AgentsPage", () => {
     expect(await screen.findByText("Which company?")).toBeDefined();
     await waitFor(() => expect(callsTo(fetchMock, "POST", turnUrl)[0]).toMatchObject({ body: { message: "Help me apply" } }));
     expect(callsTo(fetchMock, "POST", "/api/coach/guitar_coach/turn")).toHaveLength(0);
+  });
+
+  it("approving the planner's reschedule tells Today the tasks changed", async () => {
+    const approveUrl = `/api/proposals/${PLAN_PROPOSAL_ID}/approve`;
+    const fetchMock = await renderPage({
+      "GET /api/coach/planner": () => json(coachThreadJson([coachMessageJson("model", "Hello from Planner")], [rescheduleProposalJson()])),
+      [`POST ${approveUrl}`]: () => json(rescheduleProposalJson({ status: "approved", decidedAt: "2026-11-30T05:00:00.000Z" })),
+    });
+    const changed = listenForTasksChanged();
+    fireEvent.click(picker().getByRole("radio", { name: "Planner" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve reschedule" }));
+    await waitFor(() => expect(callsTo(fetchMock, "POST", approveUrl)).toHaveLength(1));
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
   });
 });

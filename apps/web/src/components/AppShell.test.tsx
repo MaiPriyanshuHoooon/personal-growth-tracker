@@ -558,3 +558,45 @@ describe("AppShell: route transitions", () => {
     expect(heading()).toBe("Learn");
   });
 });
+
+describe("AppShell: day rollover", () => {
+  const BEFORE_MIDNIGHT_IST = new Date("2026-12-01T18:29:00.000Z");
+  const AFTER_MIDNIGHT_IST = new Date("2026-12-01T18:31:00.000Z");
+  const week = () => within(main().getByRole("list", { name: "Week" }));
+  const fireVisible = () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const fireFocus = () => window.dispatchEvent(new Event("focus"));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(BEFORE_MIDNIGHT_IST);
+    fetchMock = stubFetch({ ...routes(), "GET /api/revision/due?date=2026-12-02": () => json({ date: "2026-12-02", due: [], cumulative: [], upcoming: [] }) });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["the tab becomes visible", fireVisible],
+    ["the window regains focus", fireFocus],
+  ])("moves today to the new IST day once %s after midnight", async (_label, wake) => {
+    renderAt("/");
+    expect(week().getByRole("button", { name: "Tuesday 1 December" }).getAttribute("aria-current")).toBe("date");
+    vi.setSystemTime(AFTER_MIDNIGHT_IST);
+    act(() => wake());
+    await waitFor(() => expect(week().getByRole("button", { name: "Wednesday 2 December" }).getAttribute("aria-current")).toBe("date"));
+    expect(week().getByRole("button", { name: "Tuesday 1 December" }).getAttribute("aria-current")).toBeNull();
+    await waitFor(() => expect(callsTo(fetchMock, "GET", "/api/revision/due?date=2026-12-02")).toHaveLength(1));
+  });
+
+  it("keeps today when focus returns on the same day", async () => {
+    renderAt("/");
+    vi.setSystemTime(new Date("2026-12-01T18:29:50.000Z"));
+    act(() => fireFocus());
+    expect(week().getByRole("button", { name: "Tuesday 1 December" }).getAttribute("aria-current")).toBe("date");
+    expect(callsTo(fetchMock, "GET", "/api/revision/due?date=2026-12-02")).toHaveLength(0);
+  });
+});

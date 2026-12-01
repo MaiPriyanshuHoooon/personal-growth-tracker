@@ -22,3 +22,4 @@
 .chat-switch[aria-checked="true"] .chat-switch-track { background: var(--tint); }
 .chat-switch[aria-checked="true"] .chat-switch-knob { transform: translateX(16px); }
 @media (prefers-reduced-motion: reduce) { .chat-switch-knob { transition: none; } }
+.chat-host { color: var(--label-2); }

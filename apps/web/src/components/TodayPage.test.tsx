@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TodayPage } from "./TodayPage";
-import { activityDayJson, addDays, callsTo, json, never, problem, stubFetch, taskJson, todayJson, trackJson, type TaskJson } from "../lib/fetch-stub.fixture";
+import { addDays, callsTo, insightsSummaryJson, json, never, problem, requestOf, streakJson, stubFetch, taskJson, todayJson, trackJson, type TaskJson } from "../lib/fetch-stub.fixture";
 import { animatesOnlyTransformAndOpacity, resetDelight, storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
 import type { Motion, Scene } from "../lib/theme";
 
@@ -11,7 +11,7 @@ const NOTES = taskJson({ id: "66666666-6666-4666-8666-666666666666", title: "Wri
 const DONE_NOTES: TaskJson = { ...NOTES, status: "done", completedAt: "2026-11-30T03:00:00.000Z" };
 
 const TODAY = "2026-11-30";
-const ACTIVITY_URL = `/api/activity?from=${addDays(TODAY, -59)}&to=${TODAY}`;
+const SUMMARY_URL = `/api/insights/summary?date=${TODAY}`;
 const DUE_URL = `/api/revision/due?date=${TODAY}`;
 
 let cardCount = 0;
@@ -31,6 +31,7 @@ const cardJson = (topic: string, dueOn: string) => {
   };
 };
 const dueJson = (due: unknown[]) => ({ date: TODAY, due, cumulative: [], upcoming: [] });
+const streakOf = (current: number) => insightsSummaryJson({ streak: streakJson({ current }) });
 
 const completeUrl = (id: string) => `/api/tasks/${id}/complete`;
 const uncompleteUrl = (id: string) => `/api/tasks/${id}/uncomplete`;
@@ -44,7 +45,7 @@ const renderDay = async (tasks: TaskJson[], routes: Parameters<typeof stubFetch>
   const fetchMock = stubFetch({
     "GET /api/today": () => json(todayJson(tasks)),
     "GET /api/tracks": () => json([trackJson()]),
-    [`GET ${ACTIVITY_URL}`]: () => json([]),
+    [`GET ${SUMMARY_URL}`]: () => json(streakOf(0)),
     [`GET ${DUE_URL}`]: () => json(dueJson([])),
     ...routes,
   });
@@ -69,7 +70,7 @@ const flushPromises = () =>
     for (let i = 0; i < 10; i += 1) await Promise.resolve();
   });
 const doneJson = (task: TaskJson): TaskJson => ({ ...task, status: "done", completedAt: "2026-11-30T03:00:00.000Z" });
-const activeDays = (...offsets: number[]) => offsets.map((offset) => activityDayJson(addDays(TODAY, offset), 30));
+const activityCalls = (fetchMock: ReturnType<typeof stubFetch>) => fetchMock.mock.calls.map(requestOf).filter((call) => call.url.startsWith("/api/activity"));
 
 describe("TodayPage: loading", () => {
   it("lists today's tasks in server order as checkboxes named by title with minutes", async () => {
@@ -325,25 +326,33 @@ describe("TodayPage: tick burst", () => {
 });
 
 describe("TodayPage: streak flame", () => {
-  it("asks for the last 60 days of activity once", async () => {
+  it("asks the server for the streak summary of today once and never for /activity", async () => {
     const fetchMock = await renderDay([RECALL]);
-    await waitFor(() => expect(callsTo(fetchMock, "GET", ACTIVITY_URL)).toHaveLength(1));
+    await waitFor(() => expect(callsTo(fetchMock, "GET", SUMMARY_URL)).toHaveLength(1));
+    expect(activityCalls(fetchMock)).toHaveLength(0);
   });
 
   it.each([
-    ["three days ending yesterday", activeDays(-3, -2, -1), [RECALL], 3],
-    ["today already done extends the run", activeDays(-2, -1), [DONE_NOTES], 3],
-    ["gap before yesterday", activeDays(-4, -1), [RECALL], 1],
-  ])("%s shows the expected streak", async (_label, activity, tasks, expected) => {
-    await renderDay(tasks, { [`GET ${ACTIVITY_URL}`]: () => json(activity) });
-    expect(await screen.findByRole("img", { name: `${expected}-day streak` })).toBeDefined();
+    ["a three-day run", [RECALL], 3],
+    ["a one-day run", [RECALL], 1],
+    ["today already done", [DONE_NOTES], 12],
+  ])("%s shows the server's current streak", async (_label, tasks, current) => {
+    await renderDay(tasks, { [`GET ${SUMMARY_URL}`]: () => json(streakOf(current)) });
+    expect(await screen.findByRole("img", { name: `${current}-day streak` })).toBeDefined();
   });
 
-  it("ticking the first task today grows the streak, unticking shrinks it back", async () => {
+  it("ticking and unticking a task shows the server's updated streak", async () => {
+    let current = 3;
     await renderDay([RECALL, LESSON], {
-      [`GET ${ACTIVITY_URL}`]: () => json(activeDays(-3, -2, -1)),
-      [`POST ${completeUrl(LESSON.id)}`]: () => json(doneJson(LESSON)),
-      [`POST ${uncompleteUrl(LESSON.id)}`]: () => json(LESSON),
+      [`GET ${SUMMARY_URL}`]: () => json(streakOf(current)),
+      [`POST ${completeUrl(LESSON.id)}`]: () => {
+        current = 4;
+        return json(doneJson(LESSON));
+      },
+      [`POST ${uncompleteUrl(LESSON.id)}`]: () => {
+        current = 3;
+        return json(LESSON);
+      },
     });
     await screen.findByRole("img", { name: "3-day streak" });
     fireEvent.click(box(LESSON.title));
@@ -353,13 +362,12 @@ describe("TodayPage: streak flame", () => {
   });
 
   it.each([
-    ["no recent activity", () => json(activeDays(-5, -4))],
-    ["empty activity", () => json([])],
+    ["a zero streak", () => json(streakOf(0))],
     ["server error", () => problem(500, "Internal Server Error")],
     ["not found for this user", () => problem(404, "Not Found")],
-    ["malformed payload", () => json([{ date: "nope" }])],
+    ["malformed payload", () => json({ streak: { current: "many" } })],
   ])("%s hides the flame without an alert", async (_label, reply) => {
-    await renderDay([RECALL], { [`GET ${ACTIVITY_URL}`]: reply });
+    await renderDay([RECALL], { [`GET ${SUMMARY_URL}`]: reply });
     await flushPromises();
     expect(anyStreak()).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -373,7 +381,7 @@ describe("TodayPage: streak flame", () => {
   ] as const)("%s: the flame data-animated matches", async (_label, motion, prefersReduced, animated) => {
     stubReducedMotion(prefersReduced);
     storeTheme({ motion });
-    await renderDay([RECALL], { [`GET ${ACTIVITY_URL}`]: () => json(activeDays(-2, -1)) });
+    await renderDay([RECALL], { [`GET ${SUMMARY_URL}`]: () => json(streakOf(2)) });
     expect((await screen.findByRole("img", { name: "2-day streak" })).getAttribute("data-animated")).toBe(animated);
   });
 });
@@ -465,17 +473,17 @@ describe("TodayPage: all-done milestone", () => {
 const revisionCard = () => within(screen.getByRole("region", { name: "Due for revision" }));
 
 describe("TodayPage: parallel loading", () => {
-  it("requests /today, /activity and /tracks together while /today is still pending", async () => {
+  it("requests /today, /insights/summary and /tracks together while /today is still pending", async () => {
     const fetchMock = stubFetch({
       "GET /api/today": never,
       "GET /api/tracks": () => json([trackJson()]),
-      [`GET ${ACTIVITY_URL}`]: () => json([]),
+      [`GET ${SUMMARY_URL}`]: () => json(streakOf(0)),
       [`GET ${DUE_URL}`]: () => json(dueJson([])),
     });
     render(<TodayPage today={TODAY} />);
     await waitFor(() => {
       expect(callsTo(fetchMock, "GET", "/api/today")).toHaveLength(1);
-      expect(callsTo(fetchMock, "GET", ACTIVITY_URL)).toHaveLength(1);
+      expect(callsTo(fetchMock, "GET", SUMMARY_URL)).toHaveLength(1);
       expect(callsTo(fetchMock, "GET", "/api/tracks")).toHaveLength(1);
     });
   });
@@ -484,7 +492,7 @@ describe("TodayPage: parallel loading", () => {
     stubFetch({
       "GET /api/today": never,
       "GET /api/tracks": () => json([trackJson()]),
-      [`GET ${ACTIVITY_URL}`]: () => json([]),
+      [`GET ${SUMMARY_URL}`]: () => json(streakOf(0)),
       [`GET ${DUE_URL}`]: () => json(dueJson([])),
     });
     render(<TodayPage today={TODAY} />);
@@ -497,10 +505,10 @@ describe("TodayPage: parallel loading", () => {
     expect(document.querySelector('.card[aria-busy="true"]')).toBeNull();
   });
 
-  it("takes the activity range from the today prop", async () => {
+  it("takes the streak summary date from the today prop", async () => {
     const fetchMock = stubFetch({ "GET /api/today": never });
     render(<TodayPage today="2026-12-15" />);
-    await waitFor(() => expect(callsTo(fetchMock, "GET", `/api/activity?from=${addDays("2026-12-15", -59)}&to=2026-12-15`)).toHaveLength(1));
+    await waitFor(() => expect(callsTo(fetchMock, "GET", "/api/insights/summary?date=2026-12-15")).toHaveLength(1));
   });
 });
 
@@ -572,7 +580,7 @@ const renderOn = async (today: string, tasks: TaskJson[], routes: Parameters<typ
   const fetchMock = stubFetch({
     "GET /api/today": () => json(todayJson(tasks, today)),
     "GET /api/tracks": () => json([trackJson()]),
-    [`GET /api/activity?from=${addDays(today, -59)}&to=${today}`]: () => json([]),
+    [`GET /api/insights/summary?date=${today}`]: () => json(streakOf(0)),
     [`GET /api/revision/due?date=${today}`]: () => json({ date: today, due: [], cumulative: [], upcoming: [] }),
     ...routes,
   });

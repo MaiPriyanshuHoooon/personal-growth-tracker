@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { APPLICATION_STAGES, TurnRequest, type CoachAgent, type CoachMessage, type Proposal } from "@pgt/contracts";
 import { Button } from "../components/Button";
-import { ApiError, approveProposal, getCoach, rejectProposal, sendCoachTurn } from "../lib/api";
+import { ApiError, approveProposal, notifyTasksChanged, getCoach, rejectProposal, sendCoachTurn } from "../lib/api";
 import "../interview/practice.css";
 
 const GENERIC_FAILURE = "Something went wrong. Try again.";
@@ -170,6 +170,7 @@ export const CoachCard = ({ agent }: { agent: CoachAgent }) => {
   const decide = (proposal: Proposal, approve: boolean) =>
     run(async () => {
       const updated = await (approve ? approveProposal(proposal.id) : rejectProposal(proposal.id));
+      if (approve) notifyTasksChanged();
       setProposals((current) => current.map((candidate) => (candidate.id === updated.id ? updated : candidate)));
     });
 

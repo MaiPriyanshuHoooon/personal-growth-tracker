@@ -85,6 +85,21 @@ describe("ChatPage: streaming", () => {
     expect(callsTo(fetchMock, "POST", sendUrl(first.id))[0]).toMatchObject({ body: { text: "How do lifetimes work?" }, credentials: "include" });
   });
 
+  it("disables switching conversations while a reply streams and enables it once done", async () => {
+    const stream = sseStream();
+    const fetchMock = await renderChat([], { [`POST ${sendUrl(first.id)}`]: () => stream.response() });
+    const switches = () => within(screen.getByRole("list", { name: "Conversations" })).getAllByRole("button") as HTMLButtonElement[];
+    send("How do lifetimes work?");
+    stream.push(sseChunk("delta", { text: "Lifetimes " }));
+    await thread().findByText(/Lifetimes/);
+    switches().forEach((button) => expect(button.disabled).toBe(true));
+    fireEvent.click(within(screen.getByRole("list", { name: "Conversations" })).getByText("Guitar goals"));
+    expect(callsTo(fetchMock, "GET", threadUrl(second.id))).toHaveLength(0);
+    stream.push(sseChunk("done", { messageId: "dededede-dede-4ede-8ede-ffffffffffff" }));
+    stream.close();
+    await waitFor(() => switches().forEach((button) => expect(button.disabled).toBe(false)));
+  });
+
   it.each([["empty", ""], ["whitespace only", "   "], ["over 4000 characters", "a".repeat(4001)]])("does not send an %s message", async (_label, text) => {
     const fetchMock = await renderChat();
     send(text);
@@ -126,6 +141,19 @@ describe("ChatPage: markdown", () => {
     const link = within(reply).getByRole("link", { name: "the docs" });
     expect(link.getAttribute("href")).toBe("https://doc.rust-lang.org/book/");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it.each([
+    ["a plain link", "See [the docs](https://doc.rust-lang.org/book/)", "the docs", "https://doc.rust-lang.org/book/", "doc.rust-lang.org"],
+    ["a link disguised as another site", "Log in at [https://bank.example](https://evil.example/login)", "https://bank.example", "https://evil.example/login", "evil.example"],
+    ["a link hiding its host behind userinfo", "[bank](https://bank.example@evil.example/login)", "bank", "https://bank.example@evil.example/login", "evil.example"],
+  ])("shows the real host right after %s, outside the link", async (_label, text, name, href, host) => {
+    const reply = await modelSays(text);
+    const link = within(reply).getByRole("link", { name });
+    expect(link.getAttribute("href")).toBe(href);
+    const hostLabel = within(reply).getByText(host);
+    expect(link.contains(hostLabel)).toBe(false);
+    expect(link.compareDocumentPosition(hostLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each([

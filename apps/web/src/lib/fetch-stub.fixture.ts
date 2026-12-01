@@ -1,5 +1,5 @@
-import { vi } from "vitest";
-import { clearApiCache } from "./api";
+import { onTestFinished, vi } from "vitest";
+import { TASKS_CHANGED, clearApiCache } from "./api";
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -34,6 +34,13 @@ export const stubFetch = (routes: Record<string, Handler>) => {
   clearApiCache();
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+};
+
+export const listenForTasksChanged = () => {
+  const listener = vi.fn();
+  window.addEventListener(TASKS_CHANGED, listener);
+  onTestFinished(() => window.removeEventListener(TASKS_CHANGED, listener));
+  return listener;
 };
 
 export const callsTo = (fetchMock: ReturnType<typeof stubFetch>, method: string, url: string) =>

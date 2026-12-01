@@ -10,6 +10,7 @@ import {
   coachThreadJson,
   coachTurnJson,
   json,
+  listenForTasksChanged,
   planProposalJson,
   problem,
   rescheduleProposalJson,
@@ -106,23 +107,27 @@ describe("CoachCard: plan proposals", () => {
   });
 
   it.each([
-    ["Approve plan", APPROVE_URL, "approved"],
-    ["Dismiss", REJECT_URL, "rejected"],
-  ])("%s posts to %s and the plan stops offering actions", async (label, url, status) => {
+    ["Approve plan", APPROVE_URL, "approved", 1],
+    ["Dismiss", REJECT_URL, "rejected", 0],
+  ])("%s posts to %s, the plan stops offering actions and Today hears of %s changes", async (label, url, status, todayRefreshes) => {
     const fetchMock = await withPlan({ [`POST ${url}`]: () => json(planProposalJson({ status, decidedAt: "2026-11-30T05:00:00.000Z" })) });
+    const changed = listenForTasksChanged();
     send("20 minutes a day");
     fireEvent.click(await screen.findByRole("button", { name: label }));
     await waitFor(() => expect(callsTo(fetchMock, "POST", url)).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Approve plan" })).toBeNull());
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(todayRefreshes);
   });
 
   it("a failed approval shows an alert and keeps the actions", async () => {
     await withPlan({ [`POST ${APPROVE_URL}`]: () => problem(409, "Conflict") });
+    const changed = listenForTasksChanged();
     send("20 minutes a day");
     fireEvent.click(await screen.findByRole("button", { name: "Approve plan" }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(button("Approve plan")).toBeDefined();
+    expect(changed).not.toHaveBeenCalled();
   });
 });
 
@@ -150,15 +155,17 @@ describe("CoachCard: proposals from the other agents", () => {
   });
 
   it.each(AGENT_PROPOSALS.flatMap(([agent, kind, proposal, region, approve]) => [
-    [agent, kind, approve, APPROVE_URL, "approved", region, proposal],
-    [agent, kind, "Dismiss", REJECT_URL, "rejected", region, proposal],
-  ] as const))("%s %s: %s posts to %s, marks it %s and stops offering actions", async (agent, kind, label, url, status, region, proposal) => {
+    [agent, kind, approve, APPROVE_URL, "approved", region, proposal, 1],
+    [agent, kind, "Dismiss", REJECT_URL, "rejected", region, proposal, 0],
+  ] as const))("%s %s: %s posts to %s, marks it %s and stops offering actions", async (agent, kind, label, url, status, region, proposal, todayRefreshes) => {
     const fetchMock = renderAgent(agent, proposal(), { [`POST ${url}`]: () => json(proposal({ status, decidedAt: "2026-11-30T05:00:00.000Z" })) });
+    const changed = listenForTasksChanged();
     const view = within(await screen.findByRole("region", { name: region }));
     fireEvent.click(view.getByRole("button", { name: label }));
     await waitFor(() => expect(callsTo(fetchMock, "POST", url)).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("button", { name: `Approve ${kind}` })).toBeNull());
     expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(todayRefreshes);
   });
 
   it("a proposal arriving in a turn is shown for that agent", async () => {
