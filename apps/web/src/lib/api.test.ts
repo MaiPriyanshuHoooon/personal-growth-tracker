@@ -5,6 +5,8 @@ import {
   clearApiCache,
   getTasks,
   completeTask,
+  flushTickQueue,
+  startTickSync,
   createTask,
   createTrack,
   deleteTrack,
@@ -75,6 +77,7 @@ import {
   SESSION_ID,
   activityDayJson,
   callsTo,
+  listenForTasksChanged,
   stubFetch,
   cardsProposalJson,
   interviewDetailJson,
@@ -118,6 +121,7 @@ import {
   sseChunk,
   sseResponse,
 } from "./fetch-stub.fixture";
+import { API_CACHE_NAME } from "./sw-routes";
 
 const input: TrackCreate = { name: "Rust", template: "skill", color: "ember" };
 const TRACK_ID = "11111111-1111-4111-8111-111111111111";
@@ -424,7 +428,7 @@ describe("tasks mapping", () => {
     respondWith(response);
     const task = await call();
     expect(task).toMatchObject({ id: TASK_ID, title: "Active recall", ...expected });
-    expect(task.createdAt).toBeInstanceOf(Date);
+    expect(task?.createdAt).toBeInstanceOf(Date);
   });
 
   it.each([
@@ -869,5 +873,158 @@ describe("GET cache", () => {
     await completeTask(TASK_ID);
     await completeTask(TASK_ID);
     expect(callsTo(fetchMock, "POST", `/api/tasks/${TASK_ID}/complete`)).toHaveLength(2);
+  });
+});
+
+const OTHER_TASK_ID = "55555555-5555-4555-8555-555555555555";
+const QUEUE_KEY = "pgt-tick-queue";
+const queued = () => JSON.parse(localStorage.getItem(QUEUE_KEY) ?? "[]") as unknown[];
+const seedQueue = (items: unknown) => localStorage.setItem(QUEUE_KEY, typeof items === "string" ? items : JSON.stringify(items));
+const offline = () => {
+  throw new TypeError("Failed to fetch");
+};
+const tickUrl = (id: string, action: string) => `/api/tasks/${id}/${action}`;
+
+describe("offline ticks", () => {
+  beforeEach(() => localStorage.removeItem(QUEUE_KEY));
+  afterEach(() => {
+    localStorage.removeItem(QUEUE_KEY);
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["completeTask with the network down", () => completeTask(TASK_ID), "complete", false],
+    ["uncompleteTask with the network down", () => uncompleteTask(TASK_ID), "uncomplete", false],
+    ["completeTask while the browser is offline", () => completeTask(TASK_ID), "complete", true],
+    ["uncompleteTask while the browser is offline", () => uncompleteTask(TASK_ID), "uncomplete", true],
+  ] as const)("%s queues the tick and resolves null", async (_label, call, action, browserOffline) => {
+    if (browserOffline) vi.spyOn(Navigator.prototype, "onLine", "get").mockReturnValue(false);
+    const fetchMock = stubFetch({ [`POST ${tickUrl(TASK_ID, action)}`]: offline });
+    await expect(call()).resolves.toBeNull();
+    expect(queued()).toEqual([{ id: TASK_ID, action, at: expect.any(Number) }]);
+    if (browserOffline) expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["another user's task", problem(404, "Not Found")],
+    ["a server error", problem(500, "Internal Server Error")],
+  ])("does not queue a tick the server refused for %s", async (_label, response) => {
+    respondWith(response);
+    await expect(completeTask(TASK_ID)).rejects.toBeInstanceOf(ApiError);
+    expect(queued()).toEqual([]);
+  });
+
+  it("keeps only the latest action per task, in the order of the latest actions", async () => {
+    stubFetch({
+      [`POST ${tickUrl(TASK_ID, "complete")}`]: offline,
+      [`POST ${tickUrl(TASK_ID, "uncomplete")}`]: offline,
+      [`POST ${tickUrl(OTHER_TASK_ID, "complete")}`]: offline,
+    });
+    await completeTask(TASK_ID);
+    await completeTask(OTHER_TASK_ID);
+    await uncompleteTask(TASK_ID);
+    expect(queued()).toEqual([
+      { id: OTHER_TASK_ID, action: "complete", at: expect.any(Number) },
+      { id: TASK_ID, action: "uncomplete", at: expect.any(Number) },
+    ]);
+  });
+
+  const ok = () => json(taskJson());
+  const statusOf = (status: number) => () => problem(status, "x");
+
+  it.each([
+    ["both succeed", ok, ok, [], 1],
+    ["the first task is gone", statusOf(404), ok, [], 1],
+    ["the first hits a server error", statusOf(500), ok, [], 1],
+    ["the first hits a network error", offline, ok, [TASK_ID, OTHER_TASK_ID], 0],
+    ["the second hits a network error", ok, offline, [OTHER_TASK_ID], 1],
+  ] as const)("flushTickQueue when %s", async (_label, first, second, remaining, events) => {
+    seedQueue([
+      { id: TASK_ID, action: "complete", at: 1 },
+      { id: OTHER_TASK_ID, action: "uncomplete", at: 2 },
+    ]);
+    const fetchMock = stubFetch({
+      [`POST ${tickUrl(TASK_ID, "complete")}`]: first,
+      [`POST ${tickUrl(OTHER_TASK_ID, "uncomplete")}`]: second,
+    });
+    const changed = listenForTasksChanged();
+    const logs = (["log", "info", "warn", "error", "debug"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    await expect(flushTickQueue()).resolves.toBeUndefined();
+    expect(queued().map((item) => (item as { id: string }).id)).toEqual(remaining);
+    expect(changed).toHaveBeenCalledTimes(events);
+    expect(fetchMock.mock.calls.map(requestOf).map((r) => `${r.method} ${r.url}`)[0]).toBe(`POST ${tickUrl(TASK_ID, "complete")}`);
+    logs.forEach((spy) => expect(spy).not.toHaveBeenCalled());
+  });
+
+  it("flushTickQueue with nothing queued sends nothing and announces nothing", async () => {
+    const fetchMock = stubFetch({});
+    const changed = listenForTasksChanged();
+    await flushTickQueue();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["not JSON", "{oops"],
+    ["not a list", { id: TASK_ID, action: "complete", at: 1 }],
+    ["a path in place of an id", [{ id: "../auth/sign-out", action: "complete", at: 1 }]],
+    ["an unknown action", [{ id: TASK_ID, action: "delete", at: 1 }]],
+  ])("flushTickQueue ignores a stored queue that is %s", async (_label, stored) => {
+    seedQueue(stored);
+    const fetchMock = stubFetch({});
+    await expect(flushTickQueue()).resolves.toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("concurrent flushes send each queued tick once", async () => {
+    seedQueue([{ id: TASK_ID, action: "complete", at: 1 }]);
+    const fetchMock = stubFetch({ [`POST ${tickUrl(TASK_ID, "complete")}`]: ok });
+    await Promise.all([flushTickQueue(), flushTickQueue()]);
+    expect(callsTo(fetchMock, "POST", tickUrl(TASK_ID, "complete"))).toHaveLength(1);
+  });
+
+  it("startTickSync flushes on start and on every online event until stopped", async () => {
+    seedQueue([{ id: TASK_ID, action: "complete", at: 1 }]);
+    const fetchMock = stubFetch({
+      [`POST ${tickUrl(TASK_ID, "complete")}`]: ok,
+      [`POST ${tickUrl(OTHER_TASK_ID, "complete")}`]: ok,
+      [`POST ${tickUrl(TASK_ID, "uncomplete")}`]: ok,
+    });
+    const stop = startTickSync();
+    await vi.waitFor(() => expect(callsTo(fetchMock, "POST", tickUrl(TASK_ID, "complete"))).toHaveLength(1));
+    seedQueue([{ id: OTHER_TASK_ID, action: "complete", at: 2 }]);
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(callsTo(fetchMock, "POST", tickUrl(OTHER_TASK_ID, "complete"))).toHaveLength(1));
+    await vi.waitFor(() => expect(queued()).toEqual([]));
+    stop();
+    seedQueue([{ id: TASK_ID, action: "uncomplete", at: 3 }]);
+    window.dispatchEvent(new Event("online"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(callsTo(fetchMock, "POST", tickUrl(TASK_ID, "uncomplete"))).toHaveLength(0);
+  });
+});
+
+describe("signOut clears offline data", () => {
+  afterEach(() => localStorage.removeItem(QUEUE_KEY));
+
+  it.each([
+    ["the server signs out", () => json({ success: true })],
+    ["the network is down", offline],
+  ])("deletes the API cache and the tick queue when %s", async (_label, answer) => {
+    seedQueue([{ id: TASK_ID, action: "complete", at: 1 }]);
+    const deleteCache = vi.fn(async () => true);
+    vi.stubGlobal("caches", { delete: deleteCache });
+    stubFetch({ "POST /api/auth/sign-out": answer });
+    await signOut().catch(() => undefined);
+    expect(deleteCache).toHaveBeenCalledWith(API_CACHE_NAME);
+    expect(localStorage.getItem(QUEUE_KEY)).toBeNull();
+  });
+
+  it("still clears the tick queue where the Cache API is missing", async () => {
+    seedQueue([{ id: TASK_ID, action: "complete", at: 1 }]);
+    vi.stubGlobal("caches", undefined);
+    stubFetch({ "POST /api/auth/sign-out": () => json({ success: true }) });
+    await expect(signOut()).resolves.toBeUndefined();
+    expect(localStorage.getItem(QUEUE_KEY)).toBeNull();
   });
 });

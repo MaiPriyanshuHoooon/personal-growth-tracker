@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { API_CACHE_NAME, API_READ_PATTERN } from "./apps/web/src/lib/sw-routes";
 
 type Header = { key: string; value: string };
 type VercelConfig = {
@@ -116,7 +117,7 @@ describe("vercel.json SPA rewrite", () => {
     expect(spa().test(path)).toBe(true);
   });
 
-  it.each(["/api", "/api/healthz", "/api/cron/daily", "/assets/index-abc123.js", "/favicon.ico", "/manifest.webmanifest"])(
+  it.each(["/api", "/api/healthz", "/api/cron/daily", "/assets/index-abc123.js", "/favicon.ico", "/manifest.webmanifest", "/sw.js", "/icon.svg"])(
     "does not rewrite %s",
     (path) => {
       expect(spa().test(path)).toBe(false);
@@ -152,6 +153,8 @@ describe("vercel.json security headers for /(.*)", () => {
     ["object-src", "'none'"],
     ["base-uri", "'self'"],
     ["form-action", "'self'"],
+    ["manifest-src", "'self'"],
+    ["worker-src", "'self'"],
   ])("Content-Security-Policy %s includes %s", (directive, value) => {
     const csp = directives(allRoutesHeader("Content-Security-Policy") ?? "");
     expect(csp.get(directive)).toContain(value);
@@ -198,7 +201,10 @@ describe("vercel.json security headers for /(.*)", () => {
 });
 
 describe("vercel.json caching headers", () => {
-  it.each([["/assets/(.*)", "Cache-Control", "public, max-age=31536000, immutable"]])("%s sends %s: %s", (source, name, value) => {
+  it.each([
+    ["/assets/(.*)", "Cache-Control", "public, max-age=31536000, immutable"],
+    ["/sw.js", "Cache-Control", "no-cache"],
+  ])("%s sends %s: %s", (source, name, value) => {
     expect(headerFor(source, name)).toBe(value);
   });
 });
@@ -342,5 +348,143 @@ describe("styles.css: heatmap cell hover", () => {
     const disabledWhenReduced = cssRules(reduced).some((r) => r.selectors.some((s) => s.startsWith(".heatmap-cell")) && declares(r.body, "transform", /^none$/));
     expect(scalesAnywhere).toBe(true);
     expect(scalesWhenAllowed || disabledWhenReduced).toBe(true);
+  });
+});
+
+type Manifest = {
+  name?: string;
+  short_name?: string;
+  start_url?: string;
+  display?: string;
+  theme_color?: string;
+  background_color?: string;
+  icons?: { src: string; sizes: string; type: string; purpose: string }[];
+};
+
+const VIOLET_CANVAS = "#0b0a18";
+
+describe("PWA manifest", () => {
+  const manifest = () => JSON.parse(read("apps/web/public/manifest.webmanifest")) as Manifest;
+
+  it.each([
+    ["name", "Growth"],
+    ["start_url", "/"],
+    ["display", "standalone"],
+    ["theme_color", VIOLET_CANVAS],
+    ["background_color", VIOLET_CANVAS],
+  ] as const)("%s is %s", (field, value) => {
+    expect(manifest()[field]).toBe(value);
+  });
+
+  it("has a short_name of at most 12 characters", () => {
+    const shortName = manifest().short_name ?? "";
+    expect(shortName.length).toBeGreaterThan(0);
+    expect(shortName.length).toBeLessThanOrEqual(12);
+  });
+
+  it("declares /icon.svg as an any-size maskable SVG icon that exists", () => {
+    expect(manifest().icons).toContainEqual({ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" });
+    expect(read("apps/web/public/icon.svg")).toMatch(/^\s*<svg[\s>]/);
+  });
+
+  it.each([
+    ["links the manifest", /<link\s+rel="manifest"\s+href="\/manifest\.webmanifest"\s*\/?>/],
+    ["sets the theme colour", new RegExp(`<meta\\s+name="theme-color"\\s+content="${VIOLET_CANVAS}"\\s*/?>`)],
+  ])("index.html %s", (_label, tag) => {
+    expect(read("apps/web/index.html")).toMatch(tag);
+  });
+});
+
+describe("main.tsx offline wiring", () => {
+  it.each([
+    ["registers the service worker with the build env", /registerServiceWorker\(import\.meta\.env\)/],
+    ["starts syncing queued ticks", /startTickSync\(\)/],
+  ])("%s", (_label, call) => {
+    expect(read("apps/web/src/main.tsx")).toMatch(call);
+  });
+});
+
+const SW_ORIGIN = "https://growth.example";
+
+const loadServiceWorker = (cached: Record<string, string>, network: (input: RequestInfo | URL) => Promise<Response>) => {
+  const listeners = new Map<string, ((event: unknown) => void)[]>();
+  const keyOf = (key: RequestInfo | URL) => (typeof key === "string" ? new URL(key, SW_ORIGIN).href : key instanceof URL ? key.href : key.url);
+  const store = new Map(Object.entries(cached).map(([path, body]) => [keyOf(path), new Response(body)]));
+  const match = async (key: RequestInfo | URL) => store.get(keyOf(key))?.clone();
+  const cache = {
+    match,
+    put: async (key: RequestInfo | URL, response: Response) => void store.set(keyOf(key), response),
+    add: async () => undefined,
+    addAll: async () => undefined,
+    delete: async (key: RequestInfo | URL) => store.delete(keyOf(key)),
+    keys: async () => [],
+  };
+  const caches = { open: async () => cache, match, has: async () => true, delete: async () => true, keys: async () => [] };
+  const addEventListener = (type: string, listener: (event: unknown) => void) => listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+  const location = new URL("/sw.js", SW_ORIGIN);
+  const clients = { claim: async () => undefined };
+  const self = { location, addEventListener, caches, clients, skipWaiting: async () => undefined, registration: { scope: `${SW_ORIGIN}/` } };
+  const fetchMock = vi.fn(network);
+  new Function("self", "caches", "fetch", "location", "addEventListener", "clients", read("apps/web/public/sw.js"))(self, caches, fetchMock, location, addEventListener, clients);
+  const dispatchFetch = (path: string, method = "GET") => {
+    let responded: Promise<Response> | undefined;
+    const event = {
+      request: new Request(new URL(path, SW_ORIGIN), { method }),
+      respondWith: (response: Response | Promise<Response>) => {
+        responded = Promise.resolve(response);
+      },
+      waitUntil: () => undefined,
+      preloadResponse: Promise.resolve(undefined),
+    };
+    (listeners.get("fetch") ?? []).forEach((listener) => listener(event));
+    return responded;
+  };
+  return { listeners, fetchMock, dispatchFetch };
+};
+
+const networkDown = async (): Promise<Response> => {
+  throw new TypeError("Failed to fetch");
+};
+
+describe("sw.js", () => {
+  it("mirrors the API read allow-list and cache name from sw-routes.ts", () => {
+    const source = read("apps/web/public/sw.js");
+    expect(source).toContain(API_READ_PATTERN.source);
+    expect(source).toContain(API_CACHE_NAME);
+  });
+
+  it.each(["install", "activate", "fetch"])("listens for %s", (type) => {
+    expect(loadServiceWorker({}, networkDown).listeners.get(type)?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["/api/tasks/44444444-4444-4444-8444-444444444444/complete", "POST"],
+    ["/api/tracks/11111111-1111-4111-8111-111111111111", "DELETE"],
+    ["/api/auth/get-session", "GET"],
+    ["/api/chat/conversations", "GET"],
+    ["https://other.example/api/today", "GET"],
+  ])("leaves %s %s to the browser", (path, method) => {
+    expect(loadServiceWorker({}, networkDown).dispatchFetch(path, method)).toBeUndefined();
+  });
+
+  it.each([
+    ["an allow-listed API read", "/api/today", "/api/today", "cached today"],
+    ["a navigation", "/learn", "/index.html", "cached shell"],
+  ])("answers %s from the cache when the network is down", async (_label, path, cachedPath, body) => {
+    const responded = loadServiceWorker({ [cachedPath]: body }, networkDown).dispatchFetch(path);
+    expect(responded).toBeDefined();
+    expect(await (await responded!).text()).toBe(body);
+  });
+
+  it("answers an allow-listed API read from the network when it is up", async () => {
+    const responded = loadServiceWorker({ "/api/today": "stale" }, async () => new Response("fresh")).dispatchFetch("/api/today");
+    expect(await (await responded!).text()).toBe("fresh");
+  });
+
+  it("answers a hashed asset from the cache without touching the network", async () => {
+    const worker = loadServiceWorker({ "/assets/index-abc123.js": "cached js" }, networkDown);
+    const responded = worker.dispatchFetch("/assets/index-abc123.js");
+    expect(await (await responded!).text()).toBe("cached js");
+    expect(worker.fetchMock).not.toHaveBeenCalled();
   });
 });

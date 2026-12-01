@@ -228,6 +228,38 @@ describe("TodayPage: optimistic tick", () => {
   });
 });
 
+describe("TodayPage: offline tick", () => {
+  const offline = () => {
+    throw new TypeError("Failed to fetch");
+  };
+  const savedOffline = () => screen.queryByText("Saved offline — will sync");
+
+  afterEach(() => localStorage.removeItem("pgt-tick-queue"));
+
+  it.each([
+    ["tick", [RECALL, NOTES], completeUrl(NOTES.id), "true", "Tasks 1 of 2 done"],
+    ["untick", [RECALL, DONE_NOTES], uncompleteUrl(NOTES.id), "false", "Tasks 0 of 2 done"],
+  ])("an offline %s keeps the optimistic state and politely says it will sync", async (_label, tasks, url, state, count) => {
+    await renderDay(tasks, { [`POST ${url}`]: offline });
+    fireEvent.click(box(NOTES.title));
+    const note = await screen.findByText("Saved offline — will sync");
+    expect(note.closest('[aria-live="polite"]')).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(checked(NOTES.title)).toBe(state);
+    expect(progress()).toContain(count);
+  });
+
+  it("drops the offline note once the queued ticks sync", async () => {
+    await renderDay([RECALL, NOTES], { [`POST ${completeUrl(NOTES.id)}`]: offline });
+    fireEvent.click(box(NOTES.title));
+    await screen.findByText("Saved offline — will sync");
+    act(() => {
+      window.dispatchEvent(new Event("pgt:tasks-changed"));
+    });
+    await waitFor(() => expect(savedOffline()).toBeNull());
+  });
+});
+
 describe("TodayPage: undo toast", () => {
   const tickRecall = async () => {
     const fetchMock = await renderDay([RECALL, NOTES], {

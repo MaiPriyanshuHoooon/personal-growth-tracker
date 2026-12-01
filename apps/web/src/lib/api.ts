@@ -49,6 +49,8 @@ import {
   type TrackCreate,
   type TrackUpdate,
 } from "@pgt/contracts";
+import { z } from "zod";
+import { API_CACHE_NAME } from "./sw-routes";
 
 export class ApiError extends Error {
   constructor(
@@ -119,7 +121,12 @@ export const signUp = (name: string, email: string, password: string) =>
   authCall("/auth/sign-up/email", { name, email, password }, "Couldn't create the account.");
 
 export const signOut = async () => {
-  await request("/auth/sign-out", "POST", {});
+  try {
+    await request("/auth/sign-out", "POST", {});
+  } finally {
+    localStorage.removeItem(TICK_QUEUE_KEY);
+    await globalThis.caches?.delete(API_CACHE_NAME).catch(() => undefined);
+  }
 };
 
 export const getSession = async () => {
@@ -164,9 +171,76 @@ export const getTasks = async (from: string, to: string) =>
 
 export const createTask = async (input: TaskCreate) => Task.parse(await payloadOf(await request("/tasks", "POST", input)));
 
-export const completeTask = async (id: string) => Task.parse(await payloadOf(await request(`/tasks/${id}/complete`, "POST")));
+const TICK_QUEUE_KEY = "pgt-tick-queue";
 
-export const uncompleteTask = async (id: string) => Task.parse(await payloadOf(await request(`/tasks/${id}/uncomplete`, "POST")));
+const QueuedTick = z.object({ id: z.uuid(), action: z.enum(["complete", "uncomplete"]), at: z.number() });
+type QueuedTick = z.infer<typeof QueuedTick>;
+
+const readTickQueue = (): QueuedTick[] => {
+  try {
+    const parsed = z.array(QueuedTick).safeParse(JSON.parse(localStorage.getItem(TICK_QUEUE_KEY) ?? "[]"));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeTickQueue = (queue: QueuedTick[]) =>
+  queue.length ? localStorage.setItem(TICK_QUEUE_KEY, JSON.stringify(queue)) : localStorage.removeItem(TICK_QUEUE_KEY);
+
+const queueTick = (id: string, action: QueuedTick["action"]) => {
+  writeTickQueue([...readTickQueue().filter((item) => item.id !== id), { id, action, at: Date.now() }]);
+  return null;
+};
+
+const tick = async (id: string, action: QueuedTick["action"]) => {
+  if (navigator.onLine === false) return queueTick(id, action);
+  let response: Response;
+  try {
+    response = await request(`/tasks/${id}/${action}`, "POST");
+  } catch {
+    return queueTick(id, action);
+  }
+  return Task.parse(await payloadOf(response));
+};
+
+export const completeTask = (id: string) => tick(id, "complete");
+
+export const uncompleteTask = (id: string) => tick(id, "uncomplete");
+
+const SETTLED_STATUSES = [404, 500];
+
+let flushing: Promise<void> | undefined;
+
+const flushQueuedTicks = async () => {
+  const settled: QueuedTick[] = [];
+  for (const item of readTickQueue()) {
+    try {
+      const response = await request(`/tasks/${item.id}/${item.action}`, "POST");
+      if (!response.ok && !SETTLED_STATUSES.includes(response.status)) break;
+      settled.push(item);
+    } catch {
+      break;
+    }
+  }
+  if (!settled.length) return;
+  writeTickQueue(readTickQueue().filter((item) => !settled.some((done) => done.id === item.id && done.at === item.at)));
+  notifyTasksChanged();
+};
+
+export const flushTickQueue = () => {
+  flushing ??= flushQueuedTicks().finally(() => {
+    flushing = undefined;
+  });
+  return flushing;
+};
+
+export const startTickSync = () => {
+  const flushAgain = () => void flushTickQueue().then(flushTickQueue);
+  void flushTickQueue();
+  window.addEventListener("online", flushAgain);
+  return () => window.removeEventListener("online", flushAgain);
+};
 
 export const seedPlan = async () => PlanResponse.parse(await payloadOf(await request("/plan/seed", "POST")));
 

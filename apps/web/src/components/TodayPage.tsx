@@ -313,6 +313,7 @@ export const TodayPage = ({ today }: { today: string }) => {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [dueCards, setDueCards] = useState<Card[]>([]);
   const [error, setError] = useState("");
+  const [savedOffline, setSavedOffline] = useState(false);
   const [toastTaskId, setToastTaskId] = useState<string | null>(null);
   const [streak, setStreak] = useState(0);
   const [burst, setBurst] = useState<{ taskId: string; seed: number } | null>(null);
@@ -349,7 +350,10 @@ export const TodayPage = ({ today }: { today: string }) => {
   }, [today]);
 
   useEffect(() => {
-    const refresh = () => void getToday().then(setDay, () => undefined);
+    const refresh = () => {
+      setSavedOffline(false);
+      void getToday().then(setDay, () => undefined);
+    };
     window.addEventListener(TASKS_CHANGED, refresh);
     return () => window.removeEventListener(TASKS_CHANGED, refresh);
   }, []);
@@ -387,8 +391,9 @@ export const TodayPage = ({ today }: { today: string }) => {
       timer.current = setTimeout(() => setToastTaskId(null), 5000);
     }
     try {
-      await (ticking ? completeTask(task.id) : uncompleteTask(task.id));
-      refreshStreak();
+      const saved = await (ticking ? completeTask(task.id) : uncompleteTask(task.id));
+      if (saved) refreshStreak();
+      else setSavedOffline(true);
     } catch {
       setStatus(task.id, task.status);
       closeToast();
@@ -402,7 +407,7 @@ export const TodayPage = ({ today }: { today: string }) => {
     if (!id) return;
     setStatus(id, "open");
     try {
-      await uncompleteTask(id);
+      if (!(await uncompleteTask(id))) setSavedOffline(true);
     } catch {
       setStatus(id, "done");
       setError("Couldn't undo that. Try again.");
@@ -440,6 +445,7 @@ export const TodayPage = ({ today }: { today: string }) => {
       {selected === today && <RevisionCard cards={dueCards} today={today} />}
       <div aria-live="polite" className="all-done-region">
         {allDone && <p className="t-subhead c-2">All done for today</p>}
+        {savedOffline && <p className="t-subhead c-2">Saved offline — will sync</p>}
       </div>
       {celebration !== null && <Celebration seed={celebration} cosmos={cosmos} />}
       <UndoToast message={toastTaskId !== null ? "Marked done" : null} onUndo={() => void undo()} />

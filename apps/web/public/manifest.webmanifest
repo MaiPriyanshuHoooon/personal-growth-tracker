@@ -1,0 +1,9 @@
+{
+  "name": "Growth",
+  "short_name": "Growth",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0b0a18",
+  "background_color": "#0b0a18",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
