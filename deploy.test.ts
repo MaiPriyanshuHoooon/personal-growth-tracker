@@ -151,6 +151,7 @@ describe("vercel.json security headers for /(.*)", () => {
     ["frame-ancestors", "'none'"],
     ["object-src", "'none'"],
     ["base-uri", "'self'"],
+    ["form-action", "'self'"],
   ])("Content-Security-Policy %s includes %s", (directive, value) => {
     const csp = directives(allRoutesHeader("Content-Security-Policy") ?? "");
     expect(csp.get(directive)).toContain(value);
@@ -203,15 +204,12 @@ describe("vercel.json caching headers", () => {
 });
 
 describe("vercel.json crons", () => {
-  it("has at least one cron including /api/cron/daily", () => {
-    const crons = load().crons ?? [];
-    expect(crons.length).toBeGreaterThan(0);
-    expect(crons.map((c) => c.path)).toContain("/api/cron/daily");
+  it("does not schedule the removed /api/cron/daily route", () => {
+    expect((load().crons ?? []).map((c) => c.path)).not.toContain("/api/cron/daily");
   });
 
   it("every cron runs on a daily schedule", () => {
     const crons = load().crons ?? [];
-    expect(crons.length).toBeGreaterThan(0);
     for (const { path, schedule } of crons) {
       expect(path).toMatch(/^\/api\//);
       expect(schedule).toMatch(/^([0-5]?\d) ([01]?\d|2[0-3]) \* \* \*$/);

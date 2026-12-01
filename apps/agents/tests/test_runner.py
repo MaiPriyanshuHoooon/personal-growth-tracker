@@ -12,12 +12,12 @@ from agents_svc.gateway import (
     ToolCall,
 )
 from agents_svc.registry import REGISTRY, AgentDefinition
-from agents_svc.runner import run_turn, wrap_as_data
+from agents_svc.runner import MAX_MODEL_CALLS, run_turn, wrap_as_data
 from agents_svc.tools import TOOLS
 
 INTERVIEWER = REGISTRY["interviewer"]
 PLAN = {"weeks": [{"week": 1, "days": [{"offset": 0, "title": "Open chords", "minutes": 20}]}]}
-MOVES = {"moves": [{"task_id": "t1", "date": "2026-12-01"}]}
+MOVES = {"moves": [{"taskId": "t1", "date": "2026-12-01"}]}
 TRACK = {"name": "Rust", "template": "skill", "metrics": [{"label": "Hours", "type": "number"}]}
 APPLICATION = {"company": "Acme", "role": "SDE 2", "stage": "applied"}
 ANY_ARGS = {"cards": [{"front": "q", "back": "a"}], **PLAN, **MOVES, **TRACK, **APPLICATION}
@@ -300,8 +300,9 @@ def test_propose_reschedule_parameters_schema():
     assert moves["type"] == "array"
     move = moves["items"]
     assert move["type"] == "object"
-    assert set(move["required"]) == {"task_id", "date"}
-    assert move["properties"]["task_id"]["type"] == "string"
+    assert set(move["required"]) == {"taskId", "date"}
+    assert set(move["properties"]) == {"taskId", "date"}
+    assert move["properties"]["taskId"]["type"] == "string"
     date = move["properties"]["date"]
     assert date["type"] == "string"
     assert re.fullmatch(date["pattern"], "2026-12-01")
@@ -369,9 +370,28 @@ def test_wrap_as_data(raw, wrapped):
     assert wrap_as_data(raw) == wrapped
 
 
-def test_tool_loop_is_bounded():
+@pytest.mark.parametrize(
+    ("agent_id", "tool_call"),
+    [
+        ("interviewer", ToolCall(name="get_week_topics", args={"week": 1})),
+        ("planner", ToolCall(name="propose_reschedule", args=MOVES)),
+        ("chat", ToolCall(name="delete_plan", args={})),
+    ],
+)
+def test_tool_loop_is_bounded_and_ends_with_a_toolless_answer(agent_id, tool_call):
+    scripted = [calls(tool_call)] * MAX_MODEL_CALLS + [say("Wrapping up here.")]
+    gateway, adapter = gateway_with(scripted)
+    result = run_turn(REGISTRY[agent_id], gateway, "u1", [], "loop")
+    assert len(adapter.calls) == MAX_MODEL_CALLS + 1
+    assert adapter.calls[-1][1] == []
+    assert result.text == "Wrapping up here."
+    assert result.tokens_in == MAX_MODEL_CALLS + 1
+
+
+def test_tool_loop_skips_the_final_call_when_the_model_answers_in_time():
     gateway, adapter = gateway_with(
-        [calls(ToolCall(name="get_week_topics", args={"week": 1}))] * 20
+        [calls(ToolCall(name="get_week_topics", args={"week": 1})), say("Question 1")]
     )
-    run_turn(INTERVIEWER, gateway, "u1", [], "loop")
-    assert len(adapter.calls) <= 5
+    result = run_turn(INTERVIEWER, gateway, "u1", [], "start")
+    assert len(adapter.calls) == 2
+    assert result.text == "Question 1"

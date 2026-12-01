@@ -8,7 +8,13 @@ export const ApiEnv = z.object({
   HOST: z.string().min(1).default("127.0.0.1"),
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
   BETTER_AUTH_URL: z.url().optional(),
-  AGENTS_URL: z.url().optional(),
+  AGENTS_URL: z
+    .url()
+    .refine((value) => {
+      const { protocol, hostname } = new URL(value);
+      return protocol === "https:" || (protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname));
+    })
+    .optional(),
   INTERNAL_TOKEN: z.string().min(32).optional(),
   ALLOWED_EMAILS: z.string().optional(),
 });
@@ -413,7 +419,8 @@ export const GuitarPlanPayload = z.object({
               minutes: z.number().int().min(5).max(120),
             }),
           )
-          .min(1),
+          .min(1)
+          .max(28),
       }),
     )
     .min(1)

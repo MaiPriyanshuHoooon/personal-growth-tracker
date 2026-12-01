@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { Card, InterviewDetail, MockSession, Proposal, TurnResponse } from "@pgt/contracts";
-import { agentRuns, mockSessions } from "./db/schema";
+import { agentRuns, mockMessages, mockSessions } from "./db/schema";
 import { createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 import { AgentsCapError, AgentsUnavailableError, type AgentsClient } from "./modules/interview/index.js";
 
@@ -479,19 +479,50 @@ describe("daily AI caps", () => {
     expect(fake.calls).toHaveLength(2);
   });
 
-  it("a failed run counts toward the request cap", async () => {
+  it("a failed run does not count toward the request cap", async () => {
     await setup({ requests: 2, tokens: 1_000_000 });
     const { session } = await start();
-    fake.script.push(new AgentsUnavailableError("down"));
+    fake.script.push(new AgentsUnavailableError("down"), new AgentsUnavailableError("down"));
     await expectProblem(await owner.send("POST", `/interviews/${session.id}/turn`, { message: "Answer" }), 502);
-    await expectProblem(await owner.send("POST", `/interviews/${session.id}/turn`, { message: "Answer" }), 429);
-    expect(fake.calls).toHaveLength(2);
+    await expectProblem(await owner.send("POST", `/interviews/${session.id}/turn`, { message: "Answer" }), 502);
+    await turn(session.id, "Answer");
+    await expectProblem(await owner.send("POST", `/interviews/${session.id}/turn`, { message: "Again" }), 429);
+    expect(fake.calls).toHaveLength(4);
   });
 
-  it("an AgentsCapError from the service returns 429", async () => {
+  it("an AgentsCapError from the service returns 429 and records no run", async () => {
     const { session } = await start();
+    const runsBefore = await ctx.db.select().from(agentRuns);
     fake.script.push(new AgentsCapError("daily AI cap reached"));
     expect(await expectProblem(await owner.send("POST", `/interviews/${session.id}/turn`, { message: "Answer" }), 429)).toMatchObject(capped);
+    expect(await ctx.db.select().from(agentRuns)).toEqual(runsBefore);
+    expect(await ctx.db.select().from(agentRuns).where(eq(agentRuns.status, "error"))).toEqual([]);
+  });
+});
+
+describe("interview history sent to the agent", () => {
+  it("with 61 prior messages, sends at most the latest 60 in order and the turn succeeds", async () => {
+    const { session } = await start();
+    const userId = await userIdOf(owner);
+    const base = clock.getTime();
+    await ctx.db.insert(mockMessages).values(
+      Array.from({ length: 60 }, (_, i) => ({
+        userId,
+        sessionId: session.id,
+        role: i % 2 === 0 ? ("user" as const) : ("model" as const),
+        text: `Prior ${i + 1}`,
+        createdAt: new Date(base + (i + 1) * 1000),
+      })),
+    );
+    const prior = (await detailOf(session.id)).messages.map(({ role, text }) => ({ role, text }));
+    expect(prior).toHaveLength(61);
+    await turn(session.id, "Latest answer");
+    const { history, message } = fake.calls.at(-1)!;
+    expect(message).toBe("Latest answer");
+    expect(history.length).toBeGreaterThan(0);
+    expect(history.length).toBeLessThanOrEqual(60);
+    expect(history).toEqual(prior.slice(-history.length));
+    expect(history.at(-1)).toEqual({ role: "model", text: "Prior 60" });
   });
 });
 

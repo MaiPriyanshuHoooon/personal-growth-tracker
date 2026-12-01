@@ -20,7 +20,8 @@ describe("checkCaps", () => {
     ["exactly at the token cap", [ok(600, 400)], { allowed: false, reason: "tokens" }],
     ["over the token cap across runs", [ok(500, 100), ok(300, 200)], { allowed: false, reason: "tokens" }],
     ["tokens in and out both count", [ok(0, 1000)], { allowed: false, reason: "tokens" }],
-    ["error runs count toward requests", [ok(10), failed(), failed()], { allowed: false, reason: "requests" }],
+    ["error runs never count toward requests", [ok(10), failed(), failed()], { allowed: true }],
+    ["only ok runs reach the request cap", [ok(10), failed(), ok(10), failed(), ok(10)], { allowed: false, reason: "requests" }],
     ["error runs never count tokens", [failed(5000, 5000)], { allowed: true }],
     ["requests reached before tokens", repeat(3, ok(400)), { allowed: false, reason: "requests" }],
   ] as [string, Run[], { allowed: boolean; reason?: string }][])("%s -> %j", (_label, runs, expected) => {
@@ -56,6 +57,12 @@ describe("limitsFromEnv", () => {
     ["tokens only", { AI_DAILY_TOKENS: "1234" }, { requests: 40, tokens: 1234 }],
     ["both", { AI_DAILY_REQUESTS: "0", AI_DAILY_TOKENS: "10" }, { requests: 0, tokens: 10 }],
     ["empty strings", { AI_DAILY_REQUESTS: "", AI_DAILY_TOKENS: "" }, { requests: 40, tokens: 200000 }],
+    ["letters", { AI_DAILY_REQUESTS: "abc", AI_DAILY_TOKENS: "abc" }, { requests: 40, tokens: 200000 }],
+    ["number with a suffix", { AI_DAILY_REQUESTS: "40/day", AI_DAILY_TOKENS: "200000/day" }, { requests: 40, tokens: 200000 }],
+    ["negative", { AI_DAILY_REQUESTS: "-1", AI_DAILY_TOKENS: "-1" }, { requests: 40, tokens: 200000 }],
+    ["fractional", { AI_DAILY_REQUESTS: "2.5", AI_DAILY_TOKENS: "10.5" }, { requests: 40, tokens: 200000 }],
+    ["infinity", { AI_DAILY_REQUESTS: "Infinity", AI_DAILY_TOKENS: "Infinity" }, { requests: 40, tokens: 200000 }],
+    ["garbage requests keeps valid tokens", { AI_DAILY_REQUESTS: "abc", AI_DAILY_TOKENS: "500" }, { requests: 40, tokens: 500 }],
   ])("%s", (_label, env, expected) => {
     expect(limitsFromEnv(env)).toEqual(expected);
   });

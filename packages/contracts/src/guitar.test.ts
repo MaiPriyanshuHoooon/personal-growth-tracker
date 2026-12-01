@@ -214,6 +214,8 @@ describe("GuitarPlanPayload", () => {
     ["5 minutes", { weeks: [{ ...week, days: [{ ...day, minutes: 5 }] }] }, true],
     ["120 minutes", { weeks: [{ ...week, days: [{ ...day, minutes: 120 }] }] }, true],
     ["seven days in a week", { weeks: [{ week: 1, days: Array.from({ length: 7 }, (_, offset) => ({ ...day, offset })) }] }, true],
+    ["28 days in a week", { weeks: [{ week: 1, days: Array.from({ length: 28 }, (_, offset) => ({ ...day, offset })) }] }, true],
+    ["29 days in a week", { weeks: [{ week: 1, days: Array.from({ length: 29 }, (_, offset) => ({ ...day, offset: offset % 28 })) }] }, false],
     ["no weeks", { weeks: [] }, false],
     ["five weeks", { weeks: [1, 2, 3, 4, 4].map((n) => ({ week: n, days: [day] })) }, false],
     ["week 0", { weeks: [{ ...week, week: 0 }] }, false],

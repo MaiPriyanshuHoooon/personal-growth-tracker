@@ -12,7 +12,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 | M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | ✅ (agents hosting pending) |
 | M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ✅ |
 | M6 | Chatbot + remaining agents + career board + usage dashboard | ✅ (live Gemini evals + hosting pending) |
-| M7 | Hardening: offline sync, reminders, backups, security, performance | ⬜ |
+| M7 | Hardening: offline sync, backups, security, performance | ⬜ |
 
 ## M0 — Foundation
 - ✅ Public GitHub repo, plan in `docs/plan.md`
@@ -84,7 +84,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ✅ UI overhaul: 4 destinations + URLs, ⌘K command bar (Ask AI, Proposals, Jump to, Quick add), profile sheet, Today home, Topics path, Studio tiles, Progress bento, skeletons, entry chunk 24 kB gzip — `0456d38`, `32ef393`, `a251c32`; deployed 1 Dec 2026
 - ⬜ Full-codebase review (reviewer) and security audit (security-auditor), fixes test-first
 - ⬜ PWA offline reads + queued ticks
-- ⬜ Web push, Telegram, email reminders
+- ➖ Reminders dropped by Priyanshu (2 Dec 2026): no push, Telegram or email
 - ⬜ Backups (Neon history + encrypted nightly pg_dump artifact) + restore test, export, account delete
 - ⬜ Security headers test, Lighthouse budget, signed images
 - Acceptance: LCP < 2.5 s, API p95 < 300 ms, checklist all ✅

@@ -67,9 +67,9 @@ export const createTasksRepo = (db: Db, clock: Clock) => {
   };
 
   return {
-    async moveTask(userId: string, id: string, input: unknown) {
+    async moveTask(userId: string, id: string, input: unknown, executor: Db = db) {
       if (!isUuid(id)) return null;
-      const [current] = await db
+      const [current] = await executor
         .select()
         .from(tasks)
         .where(and(eq(tasks.id, id), eq(tasks.userId, userId)));
@@ -78,25 +78,25 @@ export const createTasksRepo = (db: Db, clock: Clock) => {
       const sameDay = plannedDate === current.plannedDate;
       const others = and(eq(tasks.userId, userId), eq(tasks.plannedDate, plannedDate), ne(tasks.id, id), ne(tasks.status, "skipped"));
       if (!sameDay) {
-        const [plan] = await db.select({ capacity: plans.dailyCapacityMin }).from(plans).where(eq(plans.userId, userId)).orderBy(asc(plans.createdAt)).limit(1);
-        const [usage] = await db
+        const [plan] = await executor.select({ capacity: plans.dailyCapacityMin }).from(plans).where(eq(plans.userId, userId)).orderBy(asc(plans.createdAt)).limit(1);
+        const [usage] = await executor
           .select({ minutes: sql<number>`coalesce(sum(${tasks.minutes}), 0)`.mapWith(Number) })
           .from(tasks)
           .where(others);
         const used = usage!.minutes;
         if (used > 0 && used + current.minutes > (plan?.capacity ?? DEFAULT_CAPACITY_MIN)) throw new DayFullError();
       }
-      const [last] = await db
+      const [last] = await executor
         .select({ value: max(tasks.position) })
         .from(tasks)
         .where(and(eq(tasks.userId, userId), eq(tasks.plannedDate, plannedDate), ne(tasks.id, id)));
       const append = (last?.value ?? -1) + 1;
       const target = position === undefined || position > append ? append : position;
-      await db
+      await executor
         .update(tasks)
         .set({ position: sql`${tasks.position} + 1` })
         .where(and(eq(tasks.userId, userId), eq(tasks.plannedDate, plannedDate), ne(tasks.id, id), gte(tasks.position, target)));
-      const [row] = await db
+      const [row] = await executor
         .update(tasks)
         .set({
           plannedDate,

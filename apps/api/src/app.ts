@@ -1,8 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
 import { STATUS_CODES } from "node:http";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { secureHeaders } from "hono/secure-headers";
+import { csrf } from "hono/csrf";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { betterAuth } from "better-auth";
@@ -10,11 +10,13 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { ApiEnv, CoachAgent, RescheduleRequest, type HealthResponse } from "@pgt/contracts";
 import { getDb } from "./db/client.js";
+import { pgErrorCode } from "./db/pg-error.js";
 import * as schema from "./db/schema.js";
-import { createTracksService, DuplicateMetricError } from "./modules/tracks/index.js";
+import { createTracksService, DuplicateMetricError, TrackHasTasksError } from "./modules/tracks/index.js";
 import { createTasksService, DayFullError, istToday } from "./modules/tasks/index.js";
 import { createPlanningService } from "./modules/planning/index.js";
 import { createGuitarService } from "./modules/guitar/index.js";
@@ -76,9 +78,10 @@ const buildServices = (basePath: string, options: AppOptions) => {
     rateLimit: { enabled: true, storage: "database" },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (ctx.path === "/sign-up/email" && !canSignUp(String(ctx.body?.email ?? ""))) {
-          throw new APIError("FORBIDDEN", { message: "Sign-up is not allowed" });
-        }
+        if (ctx.path !== "/sign-up/email") return;
+        const email = String(ctx.body?.email ?? "").trim().toLowerCase();
+        const [existing] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email));
+        if (existing || !canSignUp(email)) throw new APIError("FORBIDDEN", { message: "Sign-up is not allowed" });
       }),
     },
     plugins: [twoFactor(), passkey({ rpID: new URL(baseURL).hostname, rpName: "Growth", origin: baseURL })],
@@ -127,16 +130,9 @@ export const createApp = (options: AppOptions = {}) => {
     }),
   );
 
-  api.get("/healthz", (c) => c.json<HealthResponse>({ status: "ok" }));
+  api.use(csrf({ origin: (origin) => origin === (options.baseURL ?? process.env.BETTER_AUTH_URL) }));
 
-  api.get("/cron/daily", (c) => {
-    const secret = process.env.CRON_SECRET;
-    if (!secret || secret.length < 32) return problem(401, "Unauthorized");
-    const expected = Buffer.from(`Bearer ${secret}`);
-    const actual = Buffer.from(c.req.header("authorization") ?? "");
-    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return problem(401, "Unauthorized");
-    return c.json({ ran: [] });
-  });
+  api.get("/healthz", (c) => c.json<HealthResponse>({ status: "ok" }));
 
   api.on(["GET", "POST"], "/auth/*", (c) => getServices().auth.handler(c.req.raw));
 
@@ -411,13 +407,14 @@ export const createApp = (options: AppOptions = {}) => {
     if (err instanceof HTTPException) return problem(err.status, STATUS_CODES[err.status] ?? "Error");
     if (err instanceof z.ZodError) return problem(400, "Bad Request");
     if (err instanceof DuplicateMetricError) return problem(409, "Metric already exists");
+    if (err instanceof TrackHasTasksError) return problem(409, "Track has tasks");
     if (err instanceof DayFullError) return problem(409, "Day is full");
     if (err instanceof AgentsCapError) return problem(429, "Daily AI limit reached");
     if (err instanceof AgentsUnavailableError) return problem(502, "Bad Gateway");
     if (err instanceof AgentsNotConfiguredError) return problem(503, "AI is not configured");
     if (err instanceof InterviewConflictError) return problem(409, "Conflict");
     if (err.message === "Parent track not found") return problem(404, "Not Found");
-    console.error(err);
+    console.error(err.name, pgErrorCode(err));
     return problem(500, "Internal Server Error");
   });
 

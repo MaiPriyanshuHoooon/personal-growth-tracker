@@ -396,9 +396,10 @@ describe("coach caps, failures and configuration", () => {
     expect(fake.calls).toHaveLength(1);
   });
 
-  it("an AgentsCapError returns 429", async () => {
+  it("an AgentsCapError returns 429 and records no run", async () => {
     fake.script.push(new AgentsCapError("daily AI cap reached"));
     expect(await expectProblem(await owner.send("POST", TURN, { message: "Hi" }), 429)).toMatchObject(capped);
+    expect(await ctx.db.select().from(agentRuns)).toEqual([]);
   });
 
   it("AgentsUnavailableError returns 502, stores no messages and records an error run", async () => {
@@ -574,6 +575,33 @@ describe("approving new proposal kinds", () => {
     expect(await titlesOn("2026-12-01")).toEqual(["Graphs"]);
     expect(await titlesOn("2026-12-05")).toEqual([]);
     expect(await titlesOn("2026-12-01", other)).toEqual(["Theirs"]);
+  });
+
+  it("reschedule whose third move hits a full day returns 409, moves nothing and stays pending for a retry", async () => {
+    const first = await addTask("Graphs");
+    const second = await addTask("Heaps");
+    const third = await addTask("Tries");
+    const blocker = await addTask("Blocker", "2026-12-07");
+    const filler = await owner.send("POST", "/tasks", { trackId: blocker.trackId, plannedDate: "2026-12-07", minutes: 90, title: "Filler" });
+    expect(filler.status).toBe(201);
+    const proposal = await proposeAs("planner", "propose_reschedule", {
+      moves: [
+        { taskId: first.id, date: "2026-12-05" },
+        { taskId: second.id, date: "2026-12-06" },
+        { taskId: third.id, date: "2026-12-07" },
+      ],
+    });
+    expect(await expectProblem(await owner.send("POST", `/proposals/${proposal.id}/approve`), 409)).toMatchObject({ title: "Day is full" });
+    expect(await titlesOn("2026-12-01")).toEqual(["Graphs", "Heaps", "Tries"]);
+    expect(await titlesOn("2026-12-05")).toEqual([]);
+    expect(await titlesOn("2026-12-06")).toEqual([]);
+    expect(await titlesOn("2026-12-07")).toEqual(["Blocker", "Filler"]);
+    const pending = Proposal.array().parse(await (await owner.send("GET", "/proposals?status=pending")).json());
+    expect(pending.map((p) => p.id)).toEqual([proposal.id]);
+    expect((await owner.send("DELETE", `/tasks/${blocker.id}`)).status).toBe(204);
+    expect(await decide(proposal.id, "approve")).toMatchObject({ kind: "reschedule", status: "approved" });
+    expect(await titlesOn("2026-12-01")).toEqual([]);
+    expect(await titlesOn("2026-12-07")).toEqual(["Filler", "Tries"]);
   });
 
   it("another user cannot approve a reschedule", async () => {

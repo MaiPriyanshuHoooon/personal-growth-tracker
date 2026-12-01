@@ -28,16 +28,27 @@ describe("auth: sign-up allowlist", () => {
   const ownerOnly = parseAllowedEmails("owner@example.com, friend@example.com");
 
   it.each([
-    ["listed email", "owner@example.com", 200],
-    ["second listed email", "friend@example.com", 200],
-    ["listed email in other case", "OWNER@example.com", 200],
-    ["unlisted email", "stranger@example.com", 403],
-  ])("%s", async (_label, email, status) => {
+    ["listed email", "owner@example.com", false, 200],
+    ["second listed email", "friend@example.com", false, 200],
+    ["listed email in other case", "OWNER@example.com", false, 200],
+    ["new listed email while another listed email has an account", "friend@example.com", true, 200],
+    ["unlisted email", "stranger@example.com", false, 403],
+    ["listed email that already has an account", "owner@example.com", true, 403],
+    ["listed email that already has an account, other case", "OWNER@example.com", true, 403],
+  ])("%s", async (_label, email, ownerExists, status) => {
     const { client } = await createTestApp({ canSignUp: ownerOnly });
+    if (ownerExists) expect((await client().signUp("owner@example.com")).status).toBe(200);
+    const reference = await client().signUp("stranger@example.com");
+    const referenceBody = await reference.text();
     const res = await client().signUp(email);
     expect(res.status).toBe(status);
     expect(sessionCookieOf(res) !== undefined).toBe(status === 200);
-    if (status === 403) expect(await res.text()).not.toMatch(/exist/i);
+    if (status === 403) {
+      const body = await res.text();
+      expect(body).toBe(referenceBody);
+      expect(body).toMatch(/Sign-up is not allowed/);
+      expect(body).not.toMatch(/exist/i);
+    }
   });
 
   it.each([

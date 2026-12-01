@@ -233,12 +233,22 @@ describe("TurnResponse", () => {
   });
 });
 
-describe("ApiEnv INTERNAL_TOKEN", () => {
-  it.each([
-    ["a".repeat(31), false],
-    ["a".repeat(32), true],
-    [undefined, true],
-  ])("token %s accepted: %s", (token, ok) => {
-    expect(ApiEnv.safeParse({ INTERNAL_TOKEN: token }).success).toBe(ok);
+describe("ApiEnv", () => {
+  it.each<Row>([
+    ["31-char INTERNAL_TOKEN", { INTERNAL_TOKEN: "a".repeat(31) }, false],
+    ["32-char INTERNAL_TOKEN", { INTERNAL_TOKEN: "a".repeat(32) }, true],
+    ["no INTERNAL_TOKEN", { INTERNAL_TOKEN: undefined }, true],
+    ["no AGENTS_URL", { AGENTS_URL: undefined }, true],
+    ["https AGENTS_URL", { AGENTS_URL: "https://agents.example" }, true],
+    ["https AGENTS_URL with a path", { AGENTS_URL: "https://agents.example/api" }, true],
+    ["http localhost AGENTS_URL", { AGENTS_URL: "http://localhost:8000" }, true],
+    ["http 127.0.0.1 AGENTS_URL", { AGENTS_URL: "http://127.0.0.1:8000" }, true],
+    ["http remote AGENTS_URL", { AGENTS_URL: "http://agents.example" }, false],
+    ["http lookalike localhost AGENTS_URL", { AGENTS_URL: "http://localhost.evil.example" }, false],
+    ["http lookalike 127.0.0.1 AGENTS_URL", { AGENTS_URL: "http://127.0.0.1.evil.example" }, false],
+    ["ftp AGENTS_URL", { AGENTS_URL: "ftp://agents.example" }, false],
+    ["javascript AGENTS_URL", { AGENTS_URL: "javascript:alert(1)" }, false],
+  ])("%s -> valid %s", (_label, env, ok) => {
+    expect(ApiEnv.safeParse(env).success).toBe(ok);
   });
 });

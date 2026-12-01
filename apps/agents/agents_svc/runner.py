@@ -69,4 +69,9 @@ def run_turn(
                 output = {"error": f"tool {call.name} is not allowed"}
             payload = json.dumps({"tool": call.name, "result": output})
             messages.append(Message("tool", wrap_as_data(payload)))
+    else:
+        final = gateway.generate(agent.id, user_id, messages, [])
+        result.text = final.text
+        result.tokens_in += final.tokens_in
+        result.tokens_out += final.tokens_out
     return result

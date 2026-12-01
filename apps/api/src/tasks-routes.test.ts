@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { inspect } from "node:util";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sql } from "drizzle-orm";
 import { ActivityDayResponse, ActivityResponse, Task, TasksRangeResponse, TodayResponse, Track } from "@pgt/contracts";
 import { plans } from "./db/schema";
 import { createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
@@ -474,5 +476,42 @@ describe("GET /tasks", () => {
       { date: "2026-11-30", tasks: [] },
       { date: "2026-12-01", tasks: [] },
     ]);
+  });
+});
+
+describe("POST /tasks: CSRF", () => {
+  const BASE = "http://localhost:3000";
+
+  it.each([
+    ["same-origin JSON", BASE, "application/json", 201],
+    ["evil origin JSON", "https://evil.example", "application/json", 201],
+    ["evil origin text/plain", "https://evil.example", "text/plain", 403],
+    ["evil origin form post", "https://evil.example", "application/x-www-form-urlencoded", 403],
+    ["no-origin form post", undefined, "application/x-www-form-urlencoded", 403],
+    ["no-origin text/plain", undefined, "text/plain", 403],
+  ])("%s (origin %s, %s) returns %i", async (_label, origin, contentType, status) => {
+    const headers: Record<string, string> = { cookie: owner.cookieHeader(), "content-type": contentType };
+    if (origin) headers.origin = origin;
+    const res = await ctx.app.request(`${BASE}/tasks`, { method: "POST", headers, body: JSON.stringify(taskInput({ title: "Forged" })) });
+    if (status === 403) await expectProblem(res, 403);
+    else expect(res.status).toBe(status);
+    const titles = (await todayOf(owner)).tasks.map((t) => t.title);
+    expect(titles.includes("Forged")).toBe(status === 201);
+  });
+});
+
+describe("unexpected database errors", () => {
+  it("log nothing containing the user's content and return a generic 500", async () => {
+    await ctx.db.execute(sql`alter table tasks add constraint tasks_reject_probe check (title <> 'secret-note')`);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const res = await owner.send("POST", "/tasks", taskInput({ title: "secret-note" }));
+      const body = await expectProblem(res, 500);
+      expect(body).toEqual({ type: "about:blank", title: "Internal Server Error", status: 500 });
+      const logged = log.mock.calls.map((args) => args.map((arg) => (typeof arg === "string" ? arg : inspect(arg, { depth: 10 }))).join(" ")).join("\n");
+      expect(logged).not.toContain("secret-note");
+    } finally {
+      log.mockRestore();
+    }
   });
 });

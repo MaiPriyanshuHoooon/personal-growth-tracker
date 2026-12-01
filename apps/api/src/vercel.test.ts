@@ -43,7 +43,7 @@ describe("vercelApp security headers", () => {
   });
 });
 
-describe("vercelApp /api/cron/daily", () => {
+describe("vercelApp /api/cron/daily is removed", () => {
   const strongSecret = "s3cret-".repeat(5);
 
   afterEach(() => {
@@ -51,20 +51,14 @@ describe("vercelApp /api/cron/daily", () => {
   });
 
   it.each([
-    ["unset", undefined, "Bearer undefined", 401],
-    ["unset", undefined, undefined, 401],
-    ["empty", "", "Bearer ", 401],
-    ["empty", "", "Bearer", 401],
-    ["valid", strongSecret, `Bearer ${strongSecret}`, 200],
-    ["valid", strongSecret, `bearer ${strongSecret}`, 401],
-    ["valid", strongSecret, `Bearer ${strongSecret.slice(0, -1)}`, 401],
-    ["short", "s3cret", "Bearer s3cret", 401],
-  ])("secret %s, secret value %j, header %j returns %i", async (_name, secret, authorization, status) => {
+    ["unset", undefined, undefined],
+    ["valid", strongSecret, `Bearer ${strongSecret}`],
+    ["valid", strongSecret, `bearer ${strongSecret}`],
+  ])("secret %s, header %j returns 404", async (_name, secret, authorization) => {
     vi.stubEnv("CRON_SECRET", secret);
     const res = await vercelApp.request("/api/cron/daily", { headers: authorization ? { authorization } : {} });
-    expect(res.status).toBe(status);
-    if (status === 401) expect(res.headers.get("content-type")).toContain("application/problem+json");
-    else expect(await res.json()).toEqual({ ran: [] });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
   });
 });
 

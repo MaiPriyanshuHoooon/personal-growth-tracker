@@ -4,6 +4,7 @@ import { z } from "zod";
 import { MetricCreate, MetricDefinition, Track, TrackCreate, TrackUpdate } from "@pgt/contracts";
 import type * as schema from "../../db/schema.js";
 import { metricDefinitions, tracks } from "../../db/schema.js";
+import { pgErrorCode } from "../../db/pg-error.js";
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -29,6 +30,10 @@ const slugOf = (label: string) =>
     .replace(/^-+|-+$/g, "");
 
 export class DuplicateMetricError extends Error {}
+
+export class TrackHasTasksError extends Error {}
+
+const FOREIGN_KEY_VIOLATION = "23503";
 
 const isUuid = (id: string) => z.uuid().safeParse(id).success;
 
@@ -144,7 +149,10 @@ export const createTracksRepo = (db: Db) => {
       const deleted = await db
         .delete(tracks)
         .where(and(eq(tracks.id, id), eq(tracks.userId, userId)))
-        .returning({ id: tracks.id });
+        .returning({ id: tracks.id })
+        .catch((error) => {
+          throw pgErrorCode(error) === FOREIGN_KEY_VIOLATION ? new TrackHasTasksError() : error;
+        });
       return deleted.length > 0;
     },
   };

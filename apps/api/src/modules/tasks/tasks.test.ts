@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { Task, TodayResponse, type TaskCreate } from "@pgt/contracts";
 import { createTestDb } from "../../db/test-db";
 import { users } from "../../db/schema";
@@ -82,10 +83,19 @@ describe("tasks service: happy path", () => {
     expect(await tasks.deleteTask(ALICE, task.id)).toBe(false);
   });
 
-  it("deleting a track cascades to its tasks", async () => {
+  it("deleting a track that has tasks keeps the track and its tasks", async () => {
+    const task = await createOwn();
+    await tracks.deleteTrack(ALICE, aliceTrackId).catch(() => undefined);
+    expect((await tasks.getToday(ALICE, DAY)).tasks.map((t) => t.id)).toEqual([task.id]);
+    expect(await tracks.getTrack(ALICE, aliceTrackId)).toMatchObject({ id: aliceTrackId });
+  });
+
+  it("deleting a user still removes their tracks and tasks", async () => {
     await createOwn();
-    await tracks.deleteTrack(ALICE, aliceTrackId);
+    await db.delete(users).where(eq(users.id, ALICE));
     expect((await tasks.getToday(ALICE, DAY)).tasks).toEqual([]);
+    expect(await tracks.listTracks(ALICE)).toEqual([]);
+    expect(await tracks.listTracks(BOB)).toHaveLength(1);
   });
 });
 

@@ -126,10 +126,10 @@ TOOLS: dict[str, Tool] = {
                         "items": {
                             "type": "object",
                             "properties": {
-                                "task_id": {"type": "string"},
+                                "taskId": {"type": "string"},
                                 "date": {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$"},
                             },
-                            "required": ["task_id", "date"],
+                            "required": ["taskId", "date"],
                         },
                     }
                 },

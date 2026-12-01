@@ -89,7 +89,7 @@ export const tasks = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    trackId: uuid("track_id").notNull().references(() => tracks.id, { onDelete: "cascade" }),
+    trackId: uuid("track_id").notNull().references(() => tracks.id, { onDelete: "no action" }),
     planWeekId: uuid("plan_week_id").references(() => planWeeks.id, { onDelete: "set null" }),
     plannedDate: date("planned_date", { mode: "string" }).notNull(),
     startLocal: text("start_local"),

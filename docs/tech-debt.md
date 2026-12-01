@@ -40,3 +40,5 @@
 - Agents `/stream` chunks the finished reply, so first-token latency equals a full turn; switch to the adapter's real streaming (Gemini `generate_content_stream`) when ADK lands.
 - `CHAT_PROMPT` mentions `<data>` but not `<context>`; it is safe only because `runner.py` escapes and wraps the whole message in `<data>`. Mention `<context>` in the prompt if that wrapping changes.
 - Studio: an open tool (Tuner mic) keeps running when you switch tabs without Back, because pages stay mounted. Close tools on page hide. (1 Dec 2026)
+- AI usage display still counts failed runs as requests while the cap counts only ok runs (ai-usage-routes tests pin the display). Align when touching usage. (2 Dec 2026)
+- Proposal approval: only reschedule applies inside the claim transaction; cards, plan, track, application and scorecard kinds apply after the claim commits because their services don't take a tx (PGlite deadlocks on mixed tx/non-tx queries). Thread an executor through them. (2 Dec 2026)

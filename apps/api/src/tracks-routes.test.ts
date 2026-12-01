@@ -47,7 +47,7 @@ const routes = [
   { route: "POST /tracks", method: "POST", path: () => "/tracks", body: { name: "New", template: "blank", color: "violet" }, other: 201, owner: 201 },
   { route: "GET /tracks/:id", method: "GET", path: ({ trackId }: Ids) => `/tracks/${trackId}`, body: undefined, other: 404, owner: 200 },
   { route: "PATCH /tracks/:id", method: "PATCH", path: ({ trackId }: Ids) => `/tracks/${trackId}`, body: { name: "Hijacked" }, other: 404, owner: 200 },
-  { route: "DELETE /tracks/:id", method: "DELETE", path: ({ trackId }: Ids) => `/tracks/${trackId}`, body: undefined, other: 404, owner: 204 },
+  { route: "DELETE /tracks/:id", method: "DELETE", path: ({ trackId }: Ids) => `/tracks/${trackId}`, body: undefined, other: 404, owner: 409 },
   { route: "GET /tracks/:id/unknown", method: "GET", path: ({ trackId }: Ids) => `/tracks/${trackId}/unknown`, body: undefined, other: 404, owner: 404 },
   { route: "GET /today", method: "GET", path: () => `/today?date=${DAY}`, body: undefined, other: 200, owner: 200 },
   { route: "POST /tasks", method: "POST", path: () => "/tasks", body: ({ trackId }: Ids) => taskInput(trackId), other: 404, owner: 201 },
@@ -141,6 +141,17 @@ describe("tracks routes: behaviour", () => {
     expect(await res.text()).toBe("");
     await expectProblem(await owner.send("GET", `/tracks/${created.id}`), 404);
     await expectProblem(await owner.send("DELETE", `/tracks/${created.id}`), 404);
+  });
+
+  it("DELETE /tracks/:id of a track with tasks returns 409 Track has tasks and keeps the track and its tasks", async () => {
+    const created = await createOwnTrack(owner);
+    const task = await createOwnTask(owner, created.id);
+    expect(await expectProblem(await owner.send("DELETE", `/tracks/${created.id}`), 409)).toMatchObject({ title: "Track has tasks" });
+    expect(Track.parse(await (await owner.send("GET", `/tracks/${created.id}`)).json())).toEqual(created);
+    const today = TodayResponse.parse(await (await owner.send("GET", `/today?date=${DAY}`)).json());
+    expect(today.tasks).toEqual([task]);
+    expect((await owner.send("DELETE", `/tasks/${task.id}`)).status).toBe(204);
+    expect((await owner.send("DELETE", `/tracks/${created.id}`)).status).toBe(204);
   });
 
   it.each([

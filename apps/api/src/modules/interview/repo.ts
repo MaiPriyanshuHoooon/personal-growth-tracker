@@ -39,6 +39,7 @@ export class InterviewConflictError extends Error {}
 const AGENT_ID = "interviewer";
 const GUITAR_TRACK_NAME = "Guitar";
 const COACH_HISTORY_LIMIT = 30;
+const INTERVIEW_HISTORY_LIMIT = 60;
 const HINT_MESSAGE = "Hint please (next rung).";
 const FINISH_MESSAGE = "Wrap up now with the scorecard and cards.";
 
@@ -130,7 +131,9 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
     try {
       return await client.turn({ agentId, userId, sessionId, history, message });
     } catch (error) {
-      await db.insert(agentRuns).values({ userId, agent: agentId, tokensIn: 0, tokensOut: 0, status: "error", createdAt: clock.now() });
+      if (!(error instanceof AgentsCapError)) {
+        await db.insert(agentRuns).values({ userId, agent: agentId, tokensIn: 0, tokensOut: 0, status: "error", createdAt: clock.now() });
+      }
       throw error;
     }
   };
@@ -212,7 +215,13 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
     if (!session) return null;
     if (session.status === "completed") throw new InterviewConflictError("session is completed");
     requireAgents();
-    const history = (await messagesOf(userId, id)).map(({ role, text }) => ({ role, text }));
+    const recent = await db
+      .select()
+      .from(mockMessages)
+      .where(and(eq(mockMessages.sessionId, id), eq(mockMessages.userId, userId)))
+      .orderBy(desc(mockMessages.seq))
+      .limit(INTERVIEW_HISTORY_LIMIT);
+    const history = recent.reverse().map(({ role, text }) => ({ role, text }));
     const result = await runAgent(userId, id, history, message);
     return recordTurn(userId, id, message, result);
   };
@@ -280,13 +289,19 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
       .where(and(eq(proposals.id, id), eq(proposals.userId, userId)));
     if (!existing) return null;
     if (status === "approved" && !(await canApply(userId, toProposal(existing)))) return null;
-    const [claimed] = await db
-      .update(proposals)
-      .set({ status, decidedAt: clock.now() })
-      .where(and(eq(proposals.id, id), eq(proposals.userId, userId), eq(proposals.status, "pending")))
-      .returning();
-    if (!claimed) throw new InterviewConflictError("proposal already decided");
-    return toProposal(claimed);
+    return db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(proposals)
+        .set({ status, decidedAt: clock.now() })
+        .where(and(eq(proposals.id, id), eq(proposals.userId, userId), eq(proposals.status, "pending")))
+        .returning();
+      if (!row) throw new InterviewConflictError("proposal already decided");
+      const proposal = toProposal(row);
+      if (status === "approved" && proposal.kind === "reschedule") {
+        for (const { taskId, date } of proposal.payload.moves) await tasks.moveTask(userId, taskId, { plannedDate: date }, tx);
+      }
+      return proposal;
+    });
   };
 
   const applyApproved = async (userId: string, proposal: Proposal) => {
@@ -297,9 +312,6 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
       await revision.createCards(userId, proposal.payload.cards.map(({ front, back }) => ({ topic, front, back })), fromMock ? "mock" : "agent");
     }
     if (proposal.kind === "plan") await applyPlan(userId, proposal.payload);
-    if (proposal.kind === "reschedule") {
-      for (const { taskId, date } of proposal.payload.moves) await tasks.moveTask(userId, taskId, { plannedDate: date });
-    }
     if (proposal.kind === "track") {
       const { metrics, ...track } = proposal.payload;
       await tracks.createTrack(userId, { ...track, color: "azure" }, metrics);
