@@ -78,6 +78,15 @@ flowchart LR
   PR37 -.data not instructions.-> CTX[064 Opt-in personal context]
   TI -.scopes.-> CTX
   SEC -.LLM01/02.-> CTX
+  NEON --> TX[065 Serverless transactions]
+  PGL -.masked.-> TX
+  SC --> ALW[066 Sign-up allowlist]
+  OPT --> GC[067 GET cache + dedupe]
+  LZ --> KR[068 History routing + kept pages]
+  GC --> KR
+  KR --> CQ[069 Container queries]
+  DT --> TR[070 Theme rooms + CSP hash]
+  SEC -.CSP.-> TR
 ```
 
 | # | Concept | One-line why | Link |
@@ -146,3 +155,9 @@ flowchart LR
 | 062 | SSE relay: NDJSON → Server-Sent Events | Pull the first event before any byte (429/502 still possible); mid-stream → `event: error`; POST + `fetch` reader since EventSource is GET-only | [062](062-sse-relay-ndjson-to-browser.md) |
 | 063 | Rendering untrusted model markdown | LLM05: react-markdown + rehype-sanitize, no rehype-raw; https-only links with `rel="noopener noreferrer"` | [063](063-rendering-untrusted-model-markdown.md) |
 | 064 | Opt-in personal context | "Use my data" off by default; `<context>` JSON scoped by userId, inside `<data>` as data; store only the user's text (LLM01/02) | [064](064-opt-in-personal-context.md) |
+| 065 | Postgres transactions on serverless | `neon-http` = one HTTP request per query, no `BEGIN…COMMIT`; `neon-serverless` `Pool` over WebSocket keeps a session; cached per warm instance | [065](065-postgres-transactions-on-serverless.md) |
+| 066 | Sign-up allowlist (Better Auth before-hook) | `hooks.before` on `/sign-up/email` checks `ALLOWED_EMAILS` (trimmed, lowercase) → 403 before any row; empty list = nobody | [066](066-sign-up-allowlist-before-hook.md) |
+| 067 | In-memory GET cache | Cache the `Promise<Response>` 30 s (dedupes in-flight), `clone()` per caller; writes clear their segment, `today`/`tasks`/`plan` together; errors never cached | [067](067-in-memory-get-cache-dedupe-invalidation.md) |
+| 068 | History routing + kept-mounted lazy pages | `pushState`/`popstate` instead of a router; `Kept` mounts on first visit then toggles `hidden`; `React.lazy` chunks per page | [068](068-history-routing-kept-mounted-lazy-pages.md) |
+| 069 | Container queries + 12-column grid | `.main` is an inline-size container; at ≥ 900px `.stack` = `repeat(12, minmax(0, 1fr))`, `.span-4/6/8`; 1280px cap | [069](069-container-queries-12-column-grid.md) |
+| 070 | Theme rooms + CSP-hashed pre-paint script | `data-mode`/`data-accent`/`data-room` on `<html>` swap tokens; inline head script sets them before paint; CSP allows it only by sha256 | [070](070-theme-rooms-data-attributes-csp-hash.md) |
