@@ -39,3 +39,4 @@
 - Career position moves run one UPDATE per card without a transaction; concurrent moves can interleave.
 - Agents `/stream` chunks the finished reply, so first-token latency equals a full turn; switch to the adapter's real streaming (Gemini `generate_content_stream`) when ADK lands.
 - `CHAT_PROMPT` mentions `<data>` but not `<context>`; it is safe only because `runner.py` escapes and wraps the whole message in `<data>`. Mention `<context>` in the prompt if that wrapping changes.
+- Studio: an open tool (Tuner mic) keeps running when you switch tabs without Back, because pages stay mounted. Close tools on page hide. (1 Dec 2026)

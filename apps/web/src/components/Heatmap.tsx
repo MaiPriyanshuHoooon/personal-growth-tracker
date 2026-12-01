@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 import type { ActivityDay, ActivityDayResponse } from "@pgt/contracts";
 import { GlassCard } from "./GlassCard";
 import { getActivity, getActivityDay } from "../lib/api";
@@ -43,6 +43,8 @@ export const Heatmap = ({ today }: { today: string }) => {
   const [view, setView] = useState<ActivityDayResponse | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const latest = useRef<string | null>(null);
+  const [tip, setTip] = useState<{ date: string; minutes: number; x: number; y: number } | null>(null);
+  const tipId = useId();
   const days = heatmapDays(today);
 
   useEffect(() => {
@@ -75,8 +77,11 @@ export const Heatmap = ({ today }: { today: string }) => {
     );
   };
 
+  const showTip = (event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>, date: string, minutes: number) =>
+    setTip({ date, minutes, x: event.currentTarget.offsetLeft, y: event.currentTarget.offsetTop });
+
   return (
-    <GlassCard className="stack-lg" label="Activity">
+    <GlassCard className="stack-lg" label="Activity" busy={!loaded && !error}>
       <h2 className="t-headline">Activity</h2>
       {error && (
         <p role="alert" className="field-error t-subhead">
@@ -85,7 +90,7 @@ export const Heatmap = ({ today }: { today: string }) => {
       )}
       {loaded && (
         <div ref={scroller} className="heatmap-scroll">
-          <div role="group" aria-label="Activity heatmap" className="heatmap">
+          <div role="group" aria-label="Activity heatmap" className="heatmap" onPointerLeave={() => setTip(null)}>
             {Array.from({ length: mondayIndex(days[0]!) }, (_, i) => (
               <span key={`pad-${i}`} aria-hidden="true" className="heatmap-pad" />
             ))}
@@ -97,12 +102,21 @@ export const Heatmap = ({ today }: { today: string }) => {
                   type="button"
                   aria-label={`${date}: ${minutes} min`}
                   aria-pressed={selected === date}
+                  aria-describedby={tip?.date === date ? tipId : undefined}
+                  onPointerEnter={(event) => showTip(event, date, minutes)}
+                  onFocus={(event) => showTip(event, date, minutes)}
+                  onBlur={() => setTip(null)}
                   data-level={levelFor(minutes)}
                   onClick={() => choose(date)}
                   className="heatmap-cell"
                 />
               );
             })}
+            {tip && (
+              <span id={tipId} role="tooltip" style={{ transform: `translate(${tip.x}px, ${tip.y}px)` }} className="heatmap-tip t-footnote">
+                {tip.date}: {tip.minutes} min
+              </span>
+            )}
           </div>
         </div>
       )}

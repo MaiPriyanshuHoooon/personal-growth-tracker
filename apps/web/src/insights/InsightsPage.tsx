@@ -3,6 +3,7 @@ import { Snowflake } from "lucide-react";
 import type { AutoInsight, InsightsCharts, InsightsSummary, SundayReport } from "@pgt/contracts";
 import { Button } from "../components/Button";
 import { GlassCard } from "../components/GlassCard";
+import { SkeletonCard } from "../components/SkeletonCard";
 import { Heatmap } from "../components/Heatmap";
 import { getInsightsCharts, getInsightsSummary, getSundayReport } from "../lib/api";
 import { addDays, mondayIndex } from "../lib/dates";
@@ -109,6 +110,14 @@ const ReportCard = ({ report }: { report: SundayReport }) => (
   </GlassCard>
 );
 
+const ChartSkeletons = () => (
+  <>
+    {Array.from({ length: 5 }, (_, index) => (
+      <SkeletonCard key={index} className="span-6 skeleton-chart" />
+    ))}
+  </>
+);
+
 const useSundayReport = (today: string) => {
   const isSunday = mondayIndex(today) === 6;
   const [week, setWeek] = useState<string | null>(isSunday ? today : null);
@@ -161,12 +170,20 @@ export const InsightsPage = ({ today }: { today: string }) => {
           {error}
         </p>
       )}
-      {summary && (
+      {summary ? (
         <>
           <ForecastCard forecast={summary.forecast} />
           <StreakCard streak={summary.streak} />
           <InsightList insights={summary.insights} goal={summary.forecast.goal} />
         </>
+      ) : (
+        !error && (
+          <>
+            <SkeletonCard className="skeleton-forecast" />
+            <SkeletonCard className="skeleton-streak" />
+            <SkeletonCard className="skeleton-insights" />
+          </>
+        )
       )}
       {sunday.error && (
         <p role="alert" className="field-error t-subhead">
@@ -180,19 +197,20 @@ export const InsightsPage = ({ today }: { today: string }) => {
         </Button>
       </div>
       <Heatmap today={today} />
-      {charts && (
+      {charts ? (
         <GlassCard className="stack-lg" label="Topics">
           <h2 className="t-headline">Topics</h2>
           <Constellation stars={charts.constellation} />
         </GlassCard>
+      ) : (
+        !error && <SkeletonCard className="skeleton-topics" />
       )}
-      {charts && summary && (
-        <GlassCard className="stack-lg" label="Charts">
-          <h2 className="t-headline">Trends</h2>
-          <Suspense fallback={<p className="t-subhead c-2">Loading charts</p>}>
-            <Charts charts={charts} revision={summary.revision} />
-          </Suspense>
-        </GlassCard>
+      {charts && summary ? (
+        <Suspense fallback={<ChartSkeletons />}>
+          <Charts charts={charts} revision={summary.revision} />
+        </Suspense>
+      ) : (
+        !error && <ChartSkeletons />
       )}
     </>
   );

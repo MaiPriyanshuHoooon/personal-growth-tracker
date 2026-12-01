@@ -5,12 +5,13 @@ import { motion, useReducedMotion } from "motion/react";
 import { Button } from "./Button";
 import { CountUp } from "./CountUp";
 import { GlassCard } from "./GlassCard";
+import { SkeletonCard } from "./SkeletonCard";
 import { TextField } from "./TextField";
 import { UndoToast } from "./UndoToast";
 import { Celebration, TickBurst } from "../delight/Celebrations";
 import { StreakFlame } from "../delight/StreakFlame";
 import { currentStreak } from "../delight/streak";
-import { completeTask, createTask, getActivity, getDue, getTasks, getToday, listTracks, uncompleteTask } from "../lib/api";
+import { TASKS_CHANGED, completeTask, createTask, getActivity, getDue, getTasks, getToday, listTracks, uncompleteTask } from "../lib/api";
 import { addDays, dayLabel, diffDays, mondayIndex } from "../lib/dates";
 import { useMotionAllowed } from "../lib/useMotionAllowed";
 import { useTheme } from "../lib/useTheme";
@@ -346,6 +347,12 @@ export const TodayPage = ({ today }: { today: string }) => {
     return () => clearTimeout(timer.current);
   }, [today]);
 
+  useEffect(() => {
+    const refresh = () => void getToday().then(setDay, () => undefined);
+    window.addEventListener(TASKS_CHANGED, refresh);
+    return () => window.removeEventListener(TASKS_CHANGED, refresh);
+  }, []);
+
   const setStatus = (id: string, status: Task["status"]) =>
     setDay((current) => {
       if (!current) return current;
@@ -425,6 +432,7 @@ export const TodayPage = ({ today }: { today: string }) => {
         </p>
       )}
       <WeekStrip today={today} selected={selected} onSelect={setSelected} />
+      {selected === today && !day && !error && <SkeletonCard className="skeleton-today" />}
       {selected !== today && <OtherDay date={selected} onBack={() => setSelected(today)} />}
       {day && selected === today && (
         <>

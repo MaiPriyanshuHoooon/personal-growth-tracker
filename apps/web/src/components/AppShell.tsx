@@ -7,6 +7,8 @@ import { LiquidDefs, LiquidGlass } from "./LiquidGlass";
 import { TodayPage } from "./TodayPage";
 import { AppearanceCard } from "./AppearanceCard";
 import { Button } from "./Button";
+import { QuickAddForm } from "./QuickAddForm";
+import { SkeletonCard } from "./SkeletonCard";
 import { SegmentedSwitch } from "./SegmentedSwitch";
 import { Sheet } from "./Sheet";
 import type { Motion } from "../lib/theme";
@@ -52,7 +54,7 @@ const todayViews = [
   { value: "roadmap", label: "Roadmap" },
 ] as const;
 
-const barSections = ["Ask AI", "Proposals", "Jump to"] as const;
+const barSections = ["Ask AI", "Quick add", "Proposals", "Jump to"] as const;
 
 const knownPaths = new Set(["/", "/learn", "/learn/review", "/learn/practice", "/learn/topics", "/progress", "/studio", "/profile"]);
 
@@ -103,17 +105,7 @@ const Kept = ({ active, className, children }: { active: boolean; className?: st
   ) : null;
 };
 
-const Lazy = ({ children }: { children: ReactNode }) => (
-  <Suspense
-    fallback={
-      <div aria-busy="true" className="card skeleton-card">
-        <span className="sr-only">Loading</span>
-      </div>
-    }
-  >
-    {children}
-  </Suspense>
-);
+const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<SkeletonCard />}>{children}</Suspense>;
 
 const PageHead = ({ title, date }: { title: string; date: string }) => (
   <header className="page-head">
@@ -200,7 +192,7 @@ const ProfileSheet = ({ onClose }: { onClose: () => void }) => (
   </Sheet>
 );
 
-const CommandBar = ({ onClose, onJump }: { onClose: () => void; onJump: (path: string) => void }) => {
+const CommandBar = ({ onClose, onJump, today }: { onClose: () => void; onJump: (path: string) => void; today: string }) => {
   const [section, setSection] = useState<(typeof barSections)[number]>("Ask AI");
   const jumps = [...destinations.map(({ title, path }) => ({ title, path: path as string })), { title: "Profile", path: "/profile" }];
   return (
@@ -217,6 +209,7 @@ const CommandBar = ({ onClose, onJump }: { onClose: () => void; onJump: (path: s
           <ChatPage />
         </Lazy>
       </Kept>
+      {section === "Quick add" && <QuickAddForm today={today} />}
       <Kept active={section === "Proposals"} className="stack">
         <Lazy>
           <AgentsPage />
@@ -377,7 +370,7 @@ export const AppShell = () => {
       </main>
 
       {profileOpen && <ProfileSheet onClose={closeProfile} />}
-      {barOpen && <CommandBar onClose={() => setBarOpen(false)} onJump={jump} />}
+      {barOpen && <CommandBar onClose={() => setBarOpen(false)} onJump={jump} today={isoToday} />}
     </div>
   );
 };

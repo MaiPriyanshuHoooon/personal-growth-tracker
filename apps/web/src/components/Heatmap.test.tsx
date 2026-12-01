@@ -76,6 +76,48 @@ describe("Heatmap: grid", () => {
   });
 });
 
+describe("Heatmap: loading", () => {
+  it("the Activity card is busy while activity is pending and not after", async () => {
+    stubFetch({ [`GET ${ACTIVITY_URL}`]: never });
+    render(<Heatmap today={TODAY} />);
+    expect(screen.getByRole("region", { name: "Activity" }).getAttribute("aria-busy")).toBe("true");
+    cleanup();
+    await renderHeatmap();
+    expect(screen.getByRole("region", { name: "Activity" }).getAttribute("aria-busy")).not.toBe("true");
+  });
+});
+
+describe("Heatmap: shared tooltip", () => {
+  const tooltips = () => document.querySelectorAll('[role="tooltip"]');
+  const hover = (element: HTMLElement) => {
+    fireEvent.pointerEnter(element);
+    fireEvent.mouseEnter(element);
+  };
+
+  it.each([
+    ["hover", hover],
+    ["focus", (element: HTMLElement) => fireEvent.focus(element)],
+  ])("on %s one tooltip follows the cell and describes it", async (_label, enter) => {
+    await renderHeatmap();
+    enter(cell("2026-11-29", 130));
+    const tip = screen.getByRole("tooltip");
+    expect(tip.textContent).toContain("130 min");
+    expect(cell("2026-11-29", 130).getAttribute("aria-describedby")).toBe(tip.id);
+    enter(cell("2026-11-26", 60));
+    expect(tooltips()).toHaveLength(1);
+    expect(screen.getByRole("tooltip")).toBe(tip);
+    expect(tip.textContent).toContain("60 min");
+    expect(tip.textContent).not.toContain("130 min");
+  });
+
+  it("renders at most one tooltip element for all 371 cells", async () => {
+    await renderHeatmap();
+    expect(tooltips().length).toBeLessThanOrEqual(1);
+    grid().getAllByRole("button").slice(-5).forEach(hover);
+    expect(tooltips()).toHaveLength(1);
+  });
+});
+
 describe("Heatmap: drill-down", () => {
   const details = () => within(screen.getByRole("region", { name: "Day details" }));
 

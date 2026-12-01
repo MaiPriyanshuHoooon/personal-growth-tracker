@@ -73,6 +73,10 @@ const invalidate = (path: string) => {
   for (const key of [...cache.keys()]) if (group.includes(segmentOf(key))) cache.delete(key);
 };
 
+export const TASKS_CHANGED = "pgt:tasks-changed";
+
+export const notifyTasksChanged = () => window.dispatchEvent(new Event(TASKS_CHANGED));
+
 export const clearApiCache = () => cache.clear();
 
 const send = (path: string, method: string, body?: unknown) =>

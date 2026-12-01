@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import type { InsightsCharts, InsightsSummary } from "@pgt/contracts";
+import { GlassCard } from "../components/GlassCard";
 import { formatDate, hourLabel, percent } from "./format";
 
 const CRITERION_LABELS: Record<string, string> = {
@@ -15,7 +16,7 @@ const AXIS_TICK = { fill: "var(--label-3)", fontSize: 12 };
 const CHART_HEIGHT = 240;
 
 const ChartSection = ({ question, empty, headers, rows, children }: { question: string; empty: boolean; headers: string[]; rows: string[][]; children: ReactNode }) => (
-  <section className="chart-section stack-lg">
+  <GlassCard className="span-6 stack-lg chart-section" label={question}>
     <h3 className="t-callout">{question}</h3>
     {empty ? (
       <p className="t-subhead c-2">No data yet</p>
@@ -51,7 +52,7 @@ const ChartSection = ({ question, empty, headers, rows, children }: { question: 
         </details>
       </>
     )}
-  </section>
+  </GlassCard>
 );
 
 export const Charts = ({ charts, revision }: { charts: InsightsCharts; revision: InsightsSummary["revision"] }) => {
@@ -63,7 +64,7 @@ export const Charts = ({ charts, revision }: { charts: InsightsCharts; revision:
   const topics = revision.byTopic.map((row) => ({ ...row, percent: Math.round(row.recall * 100) }));
 
   return (
-    <div className="stack-lg">
+    <>
       <ChartSection
         question="Am I doing what I planned each week?"
         empty={charts.planVsActual.length === 0}
@@ -130,6 +131,6 @@ export const Charts = ({ charts, revision }: { charts: InsightsCharts; revision:
           <Bar dataKey="percent" fill="var(--tint)" isAnimationActive={false} />
         </BarChart>
       </ChartSection>
-    </div>
+    </>
   );
 };

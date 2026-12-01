@@ -9,6 +9,7 @@ import {
   insightsChartsJson,
   insightsSummaryJson,
   json,
+  never,
   problem,
   streakJson,
   stubFetch,
@@ -135,6 +136,58 @@ describe("InsightsPage: sections", () => {
   it("shows the topic constellation", async () => {
     await renderPage();
     expect(await screen.findByRole("img", { name: "Topic constellation" })).toBeDefined();
+  });
+});
+
+describe("InsightsPage: bento layout", () => {
+  it.each([
+    "Am I doing what I planned each week?",
+    "Are my mock scores improving?",
+    "Where am I strong or weak in mocks?",
+    "When in the day do I get work done?",
+    "Which topics am I remembering?",
+  ])("the chart %s is its own half-width card", async (question) => {
+    await renderPage();
+    const card = (await screen.findByRole("heading", { name: question })).closest(".card");
+    expect(card).not.toBeNull();
+    expect(card!.classList.contains("span-6")).toBe(true);
+    expect(within(card as HTMLElement).getAllByRole("heading", { level: 3 })).toHaveLength(1);
+  });
+
+  it.each(["Forecast", "Activity"])("%s stays full width", async (name) => {
+    await renderPage();
+    const card = await screen.findByRole("region", { name });
+    expect([...card.classList].filter((name) => name.startsWith("span-"))).toEqual([]);
+  });
+});
+
+describe("InsightsPage: skeletons", () => {
+  const busyCards = () => [...document.querySelectorAll('.card[aria-busy="true"]')];
+
+  it.each([
+    ["the summary", `GET /api/insights/summary?date=${MONDAY}`],
+    ["the charts", `GET /api/insights/charts?date=${MONDAY}`],
+  ])("shows a busy card while %s is pending", async (_label, route) => {
+    stubFetch({ ...routesFor(MONDAY), [route]: never });
+    render(<InsightsPage today={MONDAY} />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(busyCards().length).toBeGreaterThan(0);
+  });
+
+  it("puts the summary skeleton where the Forecast card goes, before Activity", async () => {
+    stubFetch({ ...routesFor(MONDAY), [`GET /api/insights/summary?date=${MONDAY}`]: never });
+    render(<InsightsPage today={MONDAY} />);
+    const activity = await screen.findByRole("region", { name: "Activity" });
+    const first = busyCards()[0];
+    expect(first).toBeDefined();
+    expect(first!.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("leaves no busy card once everything has loaded", async () => {
+    await renderPage();
+    await screen.findByRole("heading", { name: "Which topics am I remembering?" });
+    await screen.findByRole("group", { name: "Activity heatmap" });
+    expect(busyCards()).toEqual([]);
   });
 });
 

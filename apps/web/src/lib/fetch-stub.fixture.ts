@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { clearApiCache } from "./api";
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -30,6 +31,7 @@ export const stubFetch = (routes: Record<string, Handler>) => {
     const handler = routes[`${method} ${url}`];
     return handler ? handler(body) : problem(404, "Not Found");
   });
+  clearApiCache();
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 };

@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Tuner } from "./Tuner";
@@ -66,6 +67,25 @@ describe("Tuner", () => {
     await start();
     listen(audio, 110);
     expect(audio.pendingFrames()).toBe(1);
+  });
+
+  it.each([
+    ["the same note and cents", 1, 110, 110],
+    ["silence", 1, null, null],
+    ["a new reading", 2, 110, 111.92],
+  ])("after a first frame, five frames of %s commit at most %i renders", async (_label, maxRenders, firstHz, secondHz) => {
+    const audio = installAudio();
+    const commits = vi.fn();
+    render(
+      <Profiler id="tuner" onRender={commits}>
+        <Tuner />
+      </Profiler>,
+    );
+    await start();
+    listen(audio, firstHz);
+    const before = commits.mock.calls.length;
+    for (let frame = 0; frame < 5; frame += 1) listen(audio, secondHz);
+    expect(commits.mock.calls.length - before).toBeLessThanOrEqual(maxRenders);
   });
 
   it.each([

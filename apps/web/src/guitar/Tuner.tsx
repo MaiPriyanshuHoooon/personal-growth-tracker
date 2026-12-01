@@ -80,7 +80,8 @@ export const Tuner = () => {
     let frame = 0;
     const listen = () => {
       analyser.getFloatTimeDomainData(samples);
-      setReading(read(detectPitch(samples, context.sampleRate), stringRef.current));
+      const next = read(detectPitch(samples, context.sampleRate), stringRef.current);
+      setReading((previous) => (previous?.label === next?.label && previous?.cents === next?.cents ? previous : next));
       frame = requestAnimationFrame(listen);
     };
     frame = requestAnimationFrame(listen);

@@ -480,6 +480,23 @@ describe("TodayPage: parallel loading", () => {
     });
   });
 
+  it("shows a busy card under the week strip while /today is pending, and none once loaded", async () => {
+    stubFetch({
+      "GET /api/today": never,
+      "GET /api/tracks": () => json([trackJson()]),
+      [`GET ${ACTIVITY_URL}`]: () => json([]),
+      [`GET ${DUE_URL}`]: () => json(dueJson([])),
+    });
+    render(<TodayPage today={TODAY} />);
+    const busy = document.querySelector<HTMLElement>('.card[aria-busy="true"]');
+    expect(busy).not.toBeNull();
+    const week = screen.getByRole("list", { name: "Week" });
+    expect(week.compareDocumentPosition(busy!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    await renderDay([RECALL]);
+    expect(document.querySelector('.card[aria-busy="true"]')).toBeNull();
+  });
+
   it("takes the activity range from the today prop", async () => {
     const fetchMock = stubFetch({ "GET /api/today": never });
     render(<TodayPage today="2026-12-15" />);

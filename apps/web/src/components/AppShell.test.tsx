@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
-import { callsTo, insightsChartsJson, insightsSummaryJson, json, planJson, problem, stubFetch, sundayReportJson, todayJson } from "../lib/fetch-stub.fixture";
+import { callsTo, insightsChartsJson, insightsSummaryJson, json, planJson, problem, stubFetch, sundayReportJson, taskJson, todayJson, trackJson } from "../lib/fetch-stub.fixture";
 import { storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
 import type { Motion } from "../lib/theme";
 
@@ -209,9 +209,10 @@ describe("AppShell: destinations", () => {
     expect(forecast.compareDocumentPosition(career) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("Studio shows the guitar tools", async () => {
+  it("Studio shows the Studio tools tiles", async () => {
     renderAt("/studio");
-    expect(await main().findByRole("heading", { level: 2, name: "Guitar" })).toBeDefined();
+    const tiles = await main().findByRole("list", { name: "Studio tools" });
+    expect(within(tiles).getAllByRole("button")).toHaveLength(7);
   });
 
   it("Chat and Agents are not pages anywhere", async () => {
@@ -307,6 +308,7 @@ describe("AppShell: command bar", () => {
     ["Ask AI", async () => expect(await within(commandBar()).findByRole("button", { name: "New chat" })).toBeDefined()],
     ["Proposals", async () => expect(await within(commandBar()).findByRole("radiogroup", { name: "Agent" })).toBeDefined()],
     ["Jump to", async () => expect(jumpItem("Studio")).toBeDefined()],
+    ["Quick add", async () => expect(await within(commandBar()).findByRole("form", { name: "Quick add task" })).toBeDefined()],
   ])("the %s section shows its content", async (name, expectContent) => {
     renderAt("/");
     fireEvent.keyDown(document, { key: "k", ctrlKey: true });
@@ -333,6 +335,85 @@ describe("AppShell: command bar", () => {
     fireEvent.keyDown(commandBar(), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull());
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("AppShell: command bar quick add", () => {
+  const NEW_TASK = taskJson({ id: "77777777-7777-4777-8777-777777777777", title: "Practise scales", minutes: 20, plannedDate: isoToday() });
+  const form = () => within(within(commandBar()).getByRole("form", { name: "Quick add task" }));
+
+  const openQuickAdd = async (extraRoutes: Parameters<typeof stubFetch>[0] = {}) => {
+    let added = false;
+    fetchMock = stubFetch({
+      ...routes(),
+      "GET /api/tracks": () => json([trackJson(), trackJson({ id: "22222222-2222-4222-8222-222222222222", name: "Guitar" })]),
+      "GET /api/today": () => json(todayJson(added ? [NEW_TASK] : [], isoToday())),
+      "POST /api/tasks": () => {
+        added = true;
+        return json(NEW_TASK, 201);
+      },
+      ...extraRoutes,
+    });
+    renderAt("/");
+    await main().findByText("Nothing planned today");
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    fireEvent.click(barSection("Quick add"));
+    await form().findByRole("option", { name: "Guitar" });
+  };
+
+  it("has Title, Minutes, Track from /api/tracks and a Date defaulting to today", async () => {
+    await openQuickAdd();
+    expect(form().getByRole("textbox", { name: "Title" })).toBeDefined();
+    expect(form().getByRole("spinbutton", { name: "Minutes" })).toBeDefined();
+    const track = form().getByRole("combobox", { name: "Track" });
+    expect(within(track).getAllByRole("option").map((option) => option.textContent)).toEqual(["DSA", "Guitar"]);
+    expect((form().getByLabelText("Date") as HTMLInputElement).value).toBe(isoToday());
+  });
+
+  it("posts the task to /api/tasks and says Added", async () => {
+    await openQuickAdd();
+    fireEvent.change(form().getByRole("textbox", { name: "Title" }), { target: { value: "Practise scales" } });
+    fireEvent.change(form().getByRole("spinbutton", { name: "Minutes" }), { target: { value: "20" } });
+    fireEvent.change(form().getByRole("combobox", { name: "Track" }), { target: { value: "22222222-2222-4222-8222-222222222222" } });
+    fireEvent.click(form().getByRole("button", { name: "Add" }));
+    expect((await form().findByRole("status")).textContent).toMatch(/Added/);
+    expect(callsTo(fetchMock, "POST", "/api/tasks")).toHaveLength(1);
+    expect(callsTo(fetchMock, "POST", "/api/tasks")[0]).toMatchObject({
+      body: { title: "Practise scales", minutes: 20, trackId: "22222222-2222-4222-8222-222222222222", plannedDate: isoToday() },
+      credentials: "include",
+    });
+  });
+
+  it("the new task shows on Today without a reload", async () => {
+    await openQuickAdd();
+    fireEvent.change(form().getByRole("textbox", { name: "Title" }), { target: { value: "Practise scales" } });
+    fireEvent.change(form().getByRole("spinbutton", { name: "Minutes" }), { target: { value: "20" } });
+    fireEvent.click(form().getByRole("button", { name: "Add" }));
+    await form().findByRole("status");
+    fireEvent.keyDown(commandBar(), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull());
+    expect(await main().findByRole("checkbox", { name: "Practise scales" })).toBeDefined();
+  });
+
+  it.each([
+    ["an empty title", "", "20"],
+    ["zero minutes", "Practise scales", "0"],
+  ])("rejects %s without posting", async (_label, title, minutes) => {
+    await openQuickAdd();
+    fireEvent.change(form().getByRole("textbox", { name: "Title" }), { target: { value: title } });
+    fireEvent.change(form().getByRole("spinbutton", { name: "Minutes" }), { target: { value: minutes } });
+    fireEvent.click(form().getByRole("button", { name: "Add" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(callsTo(fetchMock, "POST", "/api/tasks")).toHaveLength(0);
+    expect(form().queryByText(/Added/)).toBeNull();
+  });
+
+  it("a failed post shows an alert and no Added", async () => {
+    await openQuickAdd({ "POST /api/tasks": () => problem(500, "Internal Server Error") });
+    fireEvent.change(form().getByRole("textbox", { name: "Title" }), { target: { value: "Practise scales" } });
+    fireEvent.click(form().getByRole("button", { name: "Add" }));
+    expect(await form().findByRole("alert")).toBeDefined();
+    expect(form().queryByText(/Added/)).toBeNull();
   });
 });
 
