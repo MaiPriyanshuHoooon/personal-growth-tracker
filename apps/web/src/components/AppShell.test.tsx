@@ -115,6 +115,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
   installAudio();
   fetchMock = stubFetch(routes());
+  vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(8);
   vi.stubGlobal(
     "ResizeObserver",
     class {

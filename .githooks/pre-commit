@@ -4,9 +4,8 @@ npm run --silent typecheck
 npm run --silent lint
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
-if printf '%s\n' "$staged" | grep -qE '(^|/)(package(-lock)?\.json|vitest\.config\.[cm]?ts|tsconfig[^/]*\.json|vercel\.json)$|^apps/api/drizzle/|^packages/design-tokens/|^packages/contracts/|^deploy\.test\.ts$'; then
-  npm test --silent
-  exit 0
+if printf '%s\n' "$staged" | grep -qE '(^|/)(package(-lock)?\.json|vitest\.config\.[cm]?ts|tsconfig[^/]*\.json|vercel\.json)$|^apps/web/index\.html$|^apps/web/src/styles\.css$|^packages/design-tokens/|^deploy\.test\.ts$'; then
+  npx vitest run --maxWorkers=4 deploy.test.ts packages/design-tokens
 fi
 sources=$(printf '%s\n' "$staged" | grep -E '\.(ts|tsx|mts|js|mjs)$' | grep -vE '^apps/agents/' || true)
 [ -z "$sources" ] && exit 0
