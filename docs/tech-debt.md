@@ -42,3 +42,7 @@
 - Studio: an open tool (Tuner mic) keeps running when you switch tabs without Back, because pages stay mounted. Close tools on page hide. (1 Dec 2026)
 - AI usage display still counts failed runs as requests while the cap counts only ok runs (ai-usage-routes tests pin the display). Align when touching usage. (2 Dec 2026)
 - Proposal approval: only reschedule applies inside the claim transaction; cards, plan, track, application and scorecard kinds apply after the claim commits because their services don't take a tx (PGlite deadlocks on mixed tx/non-tx queries). Thread an executor through them. (2 Dec 2026)
+- Studio: `StudioTool` replaced the tile grid; the Studio-tool-left-running note above no longer applies because Studio unmounts on leave. (2 Dec 2026)
+- `PATCH /tasks/:id` sets `plannedDate` directly with no day-capacity check and no `originalDate` update, unlike `/move`. Route edits through the move rules if overbooked days matter. (2 Dec 2026)
+- A blank roadmap with no start date defaults to 2026-11-30 (the starter constant); the editor always sends one, but default to today if the API is used directly. (2 Dec 2026)
+- Pre-commit runs only related tests; a contracts change that breaks API tests (API imports the contracts dist) is caught by CI after push, not before commit. (2 Dec 2026)

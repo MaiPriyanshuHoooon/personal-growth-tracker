@@ -9,7 +9,7 @@ Updated 30 Nov 2026 (end of session 2, cloud). Read this first in every new sess
 - Vercel env (Production, Sensitive): `DATABASE_URL`, `CRON_SECRET`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`. New optional: `AGENTS_URL`, `INTERNAL_TOKEN` (without them AI routes return 503 "AI is not configured"), `AI_DAILY_REQUESTS` (default 40), `AI_DAILY_TOKENS` (default 200000). Required for sign-up: `ALLOWED_EMAILS` (comma list; unset = nobody can sign up, existing accounts still sign in).
 - Local only, gitignored: `.env.local` (Neon), `apps/agents/.env` (`GEMINI_API_KEY`, `INTERNAL_TOKEN`).
 - Tests: `npm test` → 3865 green; `cd apps/agents && uv run pytest` → 196 green. All AI calls in tests use fakes.
-- Pre-commit: typecheck, lint, `vitest related` on staged files (full suite when contracts, migrations, configs or lockfile change). CI runs the full suite on every push. Don't write RED tests while a commit hook runs (E028), and never pipe `git commit` into `tail` (it hides the exit code).
+- Pre-commit: typecheck, lint, `vitest related` on staged files, plus deploy/design-tokens tests when config or styles change. Full suite only in CI. CI runs the full suite on every push. Don't write RED tests while a commit hook runs (E028), and never pipe `git commit` into `tail` (it hides the exit code).
 
 ## Session 3 (1 Dec 2026, laptop) — in progress
 - Done + deployed: Neon 0004–0009 applied, session 2 merged to `main` and deployed (CLI), `pgt-agents` Vercel project live (root `apps/agents`, git-connected, auto-deploys from `main`), sign-up allowlist (`ALLOWED_EMAILS`), Pool driver (transactions work), Gemini default `gemini-3.5-flash`, low thinking + 50 s agents timeout. Live Gemini smoke passed (3 calls).
@@ -19,6 +19,11 @@ Updated 30 Nov 2026 (end of session 2, cloud). Read this first in every new sess
 - Done 1 Dec: Lane C1–C3 (`0456d38`, `32ef393`, `a251c32`), learn 065–070, deployed to prod (CLI) and curl-checked (healthz 200, /api/tracks and /api/tasks 401, /learn/topics and /studio 200, assets immutable cache).
 - Next: M7 hardening — full review + security audit and fixes test-first, PWA offline + queued ticks, reminders, backups, Lighthouse budget (CLS/LCP on live). Small UI leftovers: Studio tile live stats, close open Studio tool on page hide (tech-debt), sidebar Proposals (n)/Career shortcuts, sheet drag-to-dismiss, charts before Topics on Progress.
 - Progress tables must include a % column and an overall %.
+
+## Session 3, M8 (2 Dec 2026, evening)
+- Deployed: module sidebar (Today, Roadmap, Learn, Studio, AI Agents, Progress, Career, Settings), right-side chat panel (⌘K), Appearance popover, Settings list page, scenes trimmed to calm/autumn/spring/ocean/aurora, readable roadmap, Progress graphics, heatmap ring and month labels, roadmap editor (API `1b08c1d`, web `8b551d5`, which went in under the "docs" message by mistake).
+- Tests: DB migrated once and cloned per test, every test DB closed (`2c9b779`, E037). Peak worker memory dropped from 12 GB to under 1 GB. Pre-commit runs related tests only; CI builds contracts first and is green again (`b154973`). Check `gh run list` after every push.
+- Live check: new routes return 401 when signed out (the first minute after the alias switch returned 404 from the old deployment), and the CSP hash matches.
 
 ## Session 3 continued (2 Dec 2026)
 - Done + deployed 2 Dec: review + audit fixes (`ebf9f59`, `45fceaf`, Neon 0011 applied), PWA offline + tick queue (`b93ffb7`), local dev PGlite + `apps/api/.env.development.local` (`999e150`), export + account delete (`c12cee7`), exact ForenSight rooms + WebGL living worlds + eye button + data card (`a7e2f79`). Live curl-check: healthz 200, /api/export and DELETE /api/account 401, sw.js + manifest 200, CSP hash matches.
