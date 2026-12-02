@@ -109,4 +109,5 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ✅ Learn: gaps removed from Review; Topics is a two-column strike-through checklist (localStorage)
 - ✅ Studio: Tuner · Practice (timer + metronome, keep running in background) · Tabs; Exercises and Repertoire removed
 - ✅ Progress split into Overview · Activity · Charts
-- ⬜ Deploy + live Lighthouse mobile check
+- ✅ Deploy (2026-12-03, smoke checks green)
+- ⬜ Live Lighthouse mobile check (Priyanshu)
