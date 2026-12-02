@@ -18,8 +18,18 @@ const path = () => screen.getByRole("list", { name: "Topics path" });
 const nodes = () => within(path()).getAllByRole("listitem", { name: /^Week \d+$/ });
 const node = (weekNo: number) => within(path()).getByRole("listitem", { name: `Week ${weekNo}` });
 
+const KEY = "pgt-topics-done";
+const multiTopicPlan = () => {
+  const plan = planJson();
+  plan.weeks[0]!.topics = "Alpha; Beta; Gamma; Delta";
+  return plan;
+};
+const renderMulti = async () => renderPath(MON, { "GET /api/plan": () => json(multiTopicPlan()) });
+const topic = (name: string) => within(node(1)).getByRole("checkbox", { name });
+
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -97,5 +107,34 @@ describe("TopicsPath", () => {
     if (clickLoad) fireEvent.click(await screen.findByRole("button", { name: "Load my 34-week roadmap" }));
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(screen.queryByRole("list", { name: "Topics path" })).toBeNull();
+  });
+
+  describe("coverage checklist", () => {
+    it("lists each topic as an unchecked checkbox with an x / y counter", async () => {
+      await renderMulti();
+      ["Alpha", "Beta", "Gamma", "Delta"].forEach((name) => expect((topic(name) as HTMLInputElement).checked).toBe(false));
+      expect(within(node(1)).getByText("0 / 4 covered")).toBeDefined();
+    });
+
+    it("toggling a topic marks it covered, updates the counter and persists it", async () => {
+      await renderMulti();
+      fireEvent.click(topic("Beta"));
+      expect((topic("Beta") as HTMLInputElement).checked).toBe(true);
+      expect(within(node(1)).getByText("1 / 4 covered")).toBeDefined();
+      expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual(["1:Beta"]);
+      fireEvent.click(topic("Beta"));
+      expect(within(node(1)).getByText("0 / 4 covered")).toBeDefined();
+      expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual([]);
+    });
+
+    it.each([
+      ["saved coverage", JSON.stringify(["1:Gamma"]), true],
+      ["bad JSON", "{not json", false],
+      ["a non-array value", JSON.stringify({ a: 1 }), false],
+    ])("restores %s defensively", async (_label, stored, gammaChecked) => {
+      localStorage.setItem(KEY, stored);
+      await renderMulti();
+      expect((topic("Gamma") as HTMLInputElement).checked).toBe(gammaChecked);
+    });
   });
 });

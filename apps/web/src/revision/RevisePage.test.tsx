@@ -22,16 +22,6 @@ const cardJson = (overrides: Partial<CardJson> = {}): CardJson => ({
   ...overrides,
 });
 
-const gapJson = (overrides: Record<string, unknown> = {}) => ({
-  id: "99999999-9999-4999-8999-999999999999",
-  topic: "Union find",
-  note: "Forgot path compression",
-  status: "open",
-  cardId: null,
-  createdAt: "2026-11-29T04:00:00.000Z",
-  ...overrides,
-});
-
 const BFS = cardJson();
 const HEAP = cardJson({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", topic: "Heaps", front: "Heapify cost?", back: "O(n)" });
 const DP = cardJson({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", topic: "DP", front: "Knapsack state?", back: "index and capacity", step: 3, resolveFromBlank: true });
@@ -46,7 +36,6 @@ const reviewUrl = (id: string) => `/api/cards/${id}/review`;
 const renderRevise = async (due: CardJson[], routes: Parameters<typeof stubFetch>[0] = {}, cumulative: CardJson[] = []) => {
   const fetchMock = stubFetch({
     [`GET ${DUE_URL}`]: () => json(dueJson(due, cumulative)),
-    "GET /api/gaps": () => json([]),
     ...routes,
   });
   render(<RevisePage today={TODAY} />);
@@ -129,7 +118,7 @@ describe("RevisePage: session", () => {
   });
 
   it("load failure shows an alert", async () => {
-    stubFetch({ [`GET ${DUE_URL}`]: () => problem(500, "Internal Server Error"), "GET /api/gaps": () => json([]) });
+    stubFetch({ [`GET ${DUE_URL}`]: () => problem(500, "Internal Server Error") });
     render(<RevisePage today={TODAY} />);
     expect(await screen.findByRole("alert")).toBeDefined();
     expect(screen.queryByText("All caught up")).toBeNull();
@@ -150,8 +139,7 @@ describe("RevisePage: cumulative and upcoming", () => {
   it("shows a 7-day strip from upcoming", async () => {
     stubFetch({
       [`GET ${DUE_URL}`]: () => json(dueJson([], [], upcomingJson([2, 0, 0, 0, 0, 1, 0]))),
-      "GET /api/gaps": () => json([]),
-    });
+      });
     render(<RevisePage today={TODAY} />);
     const strip = await screen.findByRole("list", { name: "Next 7 days" });
     const days = within(strip).getAllByRole("listitem");
@@ -199,53 +187,11 @@ describe("RevisePage: add card", () => {
   });
 });
 
-describe("RevisePage: gaps", () => {
-  const gapItem = (topic: string) => screen.getAllByRole("listitem").find((li) => within(li).queryByText(topic)) as HTMLElement;
-
-  it("adds a gap", async () => {
-    const created = gapJson({ topic: "Segment trees", note: "Lazy propagation" });
-    let gaps: unknown[] = [];
-    const fetchMock = await renderRevise([], {
-      "GET /api/gaps": () => json(gaps),
-      "POST /api/gaps": () => {
-        gaps = [created];
-        return json(created, 201);
-      },
-    });
-    const form = within(screen.getByRole("form", { name: "Add gap" }));
-    fireEvent.change(form.getByLabelText("Topic"), { target: { value: "Segment trees" } });
-    fireEvent.change(form.getByLabelText("Note"), { target: { value: "Lazy propagation" } });
-    fireEvent.click(form.getByRole("button", { name: "Add gap" }));
-    expect(await screen.findByText("Segment trees")).toBeDefined();
-    expect(callsTo(fetchMock, "POST", "/api/gaps")[0]?.body).toEqual({ topic: "Segment trees", note: "Lazy propagation" });
-  });
-
-  it("Make card posts front and back to /api/gaps/:id/card and the gap stops offering it", async () => {
-    const gap = gapJson();
-    let gaps: unknown[] = [gap];
-    const url = `/api/gaps/${gap.id}/card`;
-    const fetchMock = await renderRevise([], {
-      "GET /api/gaps": () => json(gaps),
-      [`POST ${url}`]: () => {
-        const card = cardJson({ topic: gap.topic, front: "Find with?", back: "Path compression", source: "gap" });
-        gaps = [{ ...gap, status: "carded", cardId: card.id }];
-        return json(card, 201);
-      },
-    });
-    await screen.findByText(gap.topic);
-    fireEvent.click(within(gapItem(gap.topic)).getByRole("button", { name: "Make card" }));
-    const form = within(screen.getByRole("form", { name: `Make card from ${gap.topic}` }));
-    fireEvent.change(form.getByLabelText("Front"), { target: { value: "Find with?" } });
-    fireEvent.change(form.getByLabelText("Back"), { target: { value: "Path compression" } });
-    fireEvent.click(form.getByRole("button", { name: "Save card" }));
-    await waitFor(() => expect(callsTo(fetchMock, "POST", url)).toHaveLength(1));
-    expect(callsTo(fetchMock, "POST", url)[0]?.body).toEqual({ front: "Find with?", back: "Path compression" });
-    await waitFor(() => expect(within(gapItem(gap.topic)).queryByRole("button", { name: "Make card" })).toBeNull());
-  });
-
-  it("a carded gap does not offer Make card", async () => {
-    await renderRevise([], { "GET /api/gaps": () => json([gapJson({ status: "carded", cardId: BFS.id })]) });
-    await screen.findByText("Union find");
-    expect(screen.queryByRole("button", { name: "Make card" })).toBeNull();
+describe("RevisePage: no gaps", () => {
+  it("has no gap UI and never fetches gaps", async () => {
+    const fetchMock = await renderRevise([]);
+    expect(screen.queryByRole("form", { name: "Add gap" })).toBeNull();
+    expect(screen.queryByText("Gaps")).toBeNull();
+    expect(callsTo(fetchMock, "GET", "/api/gaps")).toHaveLength(0);
   });
 });

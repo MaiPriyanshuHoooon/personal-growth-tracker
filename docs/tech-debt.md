@@ -46,3 +46,4 @@
 - `PATCH /tasks/:id` sets `plannedDate` directly with no day-capacity check and no `originalDate` update, unlike `/move`. Route edits through the move rules if overbooked days matter. (2 Dec 2026)
 - A blank roadmap with no start date defaults to 2026-11-30 (the starter constant); the editor always sends one, but default to today if the API is used directly. (2 Dec 2026)
 - Pre-commit runs only related tests; a contracts change that breaks API tests (API imports the contracts dist) is caught by CI after push, not before commit. (2 Dec 2026)
+- Topic coverage (Learn > Topics checklist) is per-device localStorage under `pgt-topics-done`; move it to the API if it must sync across devices. (3 Dec 2026)

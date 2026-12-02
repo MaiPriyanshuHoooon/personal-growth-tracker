@@ -6,10 +6,32 @@ import { GlassCard } from "./GlassCard";
 import { ResourceName, topicChips } from "./planParts";
 import { ApiError, getPlan, seedPlan } from "../lib/api";
 import { diffDays } from "../lib/dates";
+import "./topics.css";
+
+const STORAGE_KEY = "pgt-topics-done";
+
+const readDone = (): Set<string> => {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const writeDone = (done: Set<string>) => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...done]));
+  } catch {
+    return;
+  }
+};
 
 type Week = PlanResponse["weeks"][number];
 
-const Node = ({ week, today }: { week: Week; today: string }) => {
+const Node = ({ week, today, done: covered, onToggle }: { week: Week; today: string; done: Set<string>; onToggle: (key: string) => void }) => {
+  const topics = topicChips(week.topics);
+  const coveredCount = topics.filter((topic) => covered.has(`${week.weekNo}:${topic}`)).length;
   const elapsed = diffDays(today, week.startDate);
   const current = elapsed >= 0 && elapsed < 7;
   const done = elapsed >= 7;
@@ -20,12 +42,22 @@ const Node = ({ week, today }: { week: Week; today: string }) => {
       </span>
       <div className="path-body">
         <span className="t-footnote c-3">Week {week.weekNo}</span>
-        <ul className="chips" aria-label={`Week ${week.weekNo} topics`}>
-          {topicChips(week.topics).map((topic) => (
-            <li key={topic} className="chip">
-              {topic}
-            </li>
-          ))}
+        <span className="t-footnote c-3 num">
+          {coveredCount} / {topics.length} covered
+        </span>
+        <ul className="topic-list" aria-label={`Week ${week.weekNo} topics`}>
+          {topics.map((topic) => {
+            const key = `${week.weekNo}:${topic}`;
+            return (
+              <li key={topic} className="topic-item">
+                <label className="topic-label t-subhead">
+                  <input type="checkbox" className="topic-check" checked={covered.has(key)} onChange={() => onToggle(key)} />
+                  <span aria-hidden="true" className="topic-bullet" />
+                  <span className="topic-text">{topic}</span>
+                </label>
+              </li>
+            );
+          })}
         </ul>
         <ul className="t-footnote c-2 week-resources" aria-label={`Week ${week.weekNo} resources`}>
           {resourcesForPhase(week.phaseNumber).map((resource) => (
@@ -43,6 +75,16 @@ export const TopicsPath = ({ today }: { today: string }) => {
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState("");
+  const [covered, setCovered] = useState(readDone);
+
+  const toggle = useCallback((key: string) => {
+    setCovered((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      writeDone(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -91,7 +133,7 @@ export const TopicsPath = ({ today }: { today: string }) => {
             <li key={`phase-${phase.number}`} className="path-phase t-footnote c-2">
               Phase {phase.number}: {phase.name}
             </li>,
-            ...plan.weeks.filter((week) => week.phaseNumber === phase.number).map((week) => <Node key={week.weekNo} week={week} today={today} />),
+            ...plan.weeks.filter((week) => week.phaseNumber === phase.number).map((week) => <Node key={week.weekNo} week={week} today={today} done={covered} onToggle={toggle} />),
           ])}
         </ol>
       </GlassCard>

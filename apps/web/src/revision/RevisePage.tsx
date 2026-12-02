@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { CardCreate, GapCreate, GapToCard, type Card, type DueResponse, type GapItem } from "@pgt/contracts";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CardCreate, type Card, type DueResponse } from "@pgt/contracts";
 import { Button } from "../components/Button";
 import { GlassCard } from "../components/GlassCard";
 import { TextField } from "../components/TextField";
-import { createCard, createGap, gapToCard, getDue, listGaps, reviewCard } from "../lib/api";
+import { createCard, getDue, reviewCard } from "../lib/api";
 import "./revision.css";
 
 const GENERIC_FAILURE = "Something went wrong. Try again.";
@@ -98,113 +98,10 @@ const AddCardForm = ({ onCreated, onFailed }: { onCreated: () => void; onFailed:
   );
 };
 
-const MakeCardForm = ({ gap, onDone, onFailed, onCancel }: { gap: GapItem; onDone: () => void; onFailed: () => void; onCancel: () => void }) => {
-  const [front, setFront] = useState("");
-  const [back, setBack] = useState("");
-  const [invalid, setInvalid] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const input = { front: front.trim(), back: back.trim() };
-    if (!GapToCard.safeParse(input).success) {
-      setInvalid(true);
-      return;
-    }
-    setInvalid(false);
-    setSaving(true);
-    try {
-      await gapToCard(gap.id, input);
-      onDone();
-    } catch {
-      onFailed();
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form aria-label={`Make card from ${gap.topic}`} onSubmit={submit} noValidate className="stack-lg">
-      <TextField label="Front" value={front} onChange={(event) => setFront(event.target.value)} autoComplete="off" error={invalid ? "Fill in both sides." : ""} />
-      <TextField label="Back" value={back} onChange={(event) => setBack(event.target.value)} autoComplete="off" />
-      <div className="revise-actions">
-        <Button type="submit" disabled={saving}>
-          Save card
-        </Button>
-        <Button onClick={onCancel}>Cancel</Button>
-      </div>
-    </form>
-  );
-};
-
-const GapRow = ({ gap, onCarded, onFailed }: { gap: GapItem; onCarded: () => void; onFailed: () => void }) => {
-  const [making, setMaking] = useState(false);
-
-  return (
-    <li className="revise-item">
-      <div className="revise-item-head">
-        <span className="t-callout">{gap.topic}</span>
-        {gap.status === "open" && !making && <Button onClick={() => setMaking(true)}>Make card</Button>}
-        {gap.status === "carded" && <span className="t-footnote c-3">Carded</span>}
-      </div>
-      {gap.note && <p className="t-subhead c-2">{gap.note}</p>}
-      {making && gap.status === "open" && (
-        <MakeCardForm
-          gap={gap}
-          onDone={() => {
-            setMaking(false);
-            onCarded();
-          }}
-          onFailed={onFailed}
-          onCancel={() => setMaking(false)}
-        />
-      )}
-    </li>
-  );
-};
-
-const AddGapForm = ({ onCreated, onFailed }: { onCreated: () => void; onFailed: () => void }) => {
-  const [topic, setTopic] = useState("");
-  const [note, setNote] = useState("");
-  const [invalid, setInvalid] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const input = { topic: topic.trim(), note: note.trim() };
-    if (!GapCreate.safeParse(input).success) {
-      setInvalid(true);
-      return;
-    }
-    setInvalid(false);
-    setSaving(true);
-    try {
-      await createGap(input);
-      setTopic("");
-      setNote("");
-      onCreated();
-    } catch {
-      onFailed();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form aria-label="Add gap" onSubmit={submit} noValidate className="stack-lg">
-      <TextField label="Topic" value={topic} onChange={(event) => setTopic(event.target.value)} autoComplete="off" error={invalid ? "Give the gap a topic of up to 80 characters." : ""} />
-      <TextField label="Note" value={note} onChange={(event) => setNote(event.target.value)} autoComplete="off" />
-      <Button type="submit" disabled={saving} className="btn-block">
-        Add gap
-      </Button>
-    </form>
-  );
-};
-
 export const RevisePage = ({ today }: { today: string }) => {
   const [queue, setQueue] = useState<Card[] | null>(null);
   const [cumulative, setCumulative] = useState<Card[]>([]);
   const [upcoming, setUpcoming] = useState<Upcoming>([]);
-  const [gaps, setGaps] = useState<GapItem[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -222,12 +119,6 @@ export const RevisePage = ({ today }: { today: string }) => {
       live = false;
     };
   }, [today]);
-
-  const refreshGaps = useCallback(() => {
-    listGaps().then(setGaps, () => setError("Couldn't load your gaps. Try again in a moment."));
-  }, []);
-
-  useEffect(refreshGaps, [refreshGaps]);
 
   const refreshUpcoming = () => {
     getDue(today).then(
@@ -292,26 +183,6 @@ export const RevisePage = ({ today }: { today: string }) => {
           onCreated={refreshUpcoming}
           onFailed={() => setError("Couldn't save the card. Try again.")}
         />
-      </GlassCard>
-
-      <GlassCard className="stack-lg" label="Gaps">
-        <h2 className="t-headline">Gaps</h2>
-        {gaps.length > 0 && (
-          <ul aria-label="Gap list" className="revise-list">
-            {gaps.map((gap) => (
-              <GapRow
-                key={gap.id}
-                gap={gap}
-                onCarded={() => {
-                  refreshGaps();
-                  refreshUpcoming();
-                }}
-                onFailed={() => setError("Couldn't save the card. Try again.")}
-              />
-            ))}
-          </ul>
-        )}
-        <AddGapForm onCreated={refreshGaps} onFailed={() => setError("Couldn't save the gap. Try again.")} />
       </GlassCard>
     </>
   );
