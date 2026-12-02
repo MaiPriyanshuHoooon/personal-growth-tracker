@@ -194,6 +194,9 @@ export const PhasePatch = z
   .refine(hasField);
 export type PhasePatch = z.infer<typeof PhasePatch>;
 
+export const PhaseCreate = z.object({ name: PlanName, targets: z.string().max(EDIT_TEXT_MAX).optional(), checkpoint: z.string().max(EDIT_TEXT_MAX).optional() });
+export type PhaseCreate = z.infer<typeof PhaseCreate>;
+
 const WeekTopics = z.string().trim().min(1).max(EDIT_TEXT_MAX);
 
 export const WeekCreate = z.object({ topics: WeekTopics, phaseNumber: z.number().int().min(1).optional() });

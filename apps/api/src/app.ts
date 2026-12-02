@@ -253,6 +253,14 @@ export const createApp = (options: AppOptions = {}) => {
       ? problem(404, "Not Found")
       : orNotFound(c, await getServices().planning.updatePhase(c.get("userId"), number, await readJson(c.req.raw)));
   });
+  api.post("/plan/phases", async (c) => {
+    const plan = await getServices().planning.addPhase(c.get("userId"), await readJson(c.req.raw));
+    return plan ? c.json(plan, 201) : problem(404, "Not Found");
+  });
+  api.delete("/plan/phases/:number", async (c) => {
+    const number = positiveInt(c.req.param("number"));
+    return number === null ? problem(404, "Not Found") : orNotFound(c, await getServices().planning.deletePhase(c.get("userId"), number));
+  });
   api.post("/plan/weeks", async (c) => {
     const plan = await getServices().planning.addWeek(c.get("userId"), await readJson(c.req.raw));
     return plan ? c.json(plan, 201) : problem(404, "Not Found");

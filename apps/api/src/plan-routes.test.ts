@@ -302,6 +302,17 @@ describe("roadmap editor routes", () => {
     expect(view.phases[0]).toMatchObject({ number: 1, name: "Basics", targets: "Arrays", checkpoint: "Mock" });
   });
 
+  it("POST /plan/phases appends a phase, DELETE removes a phase together with its weeks", async () => {
+    await seedBlank();
+    const view = await okPlan(await owner.send("POST", "/plan/phases", { name: "Extra" }), 201);
+    expect(view.phases.at(-1)).toMatchObject({ number: 2, name: "Extra" });
+    const left = await okPlan(await owner.send("DELETE", "/plan/phases/1"));
+    expect(left.phases.map((p) => p.name)).toEqual(["Extra"]);
+    expect(left.weeks).toHaveLength(0);
+    await expectProblem(await owner.send("DELETE", "/plan/phases/2"), 404);
+    await expectProblem(await owner.send("POST", "/plan/phases", { name: "" }), 400);
+  });
+
   it("POST /plan/weeks appends a week after the last one", async () => {
     await seedBlank();
     const view = await okPlan(await owner.send("POST", "/plan/weeks", { topics: "Graphs" }), 201);

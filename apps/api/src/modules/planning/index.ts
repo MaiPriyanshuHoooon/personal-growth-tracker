@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { IsoDate, PhasePatch, PlanPatch, PlanResponse, SeedRequest, WeekCreate, WeekPatch, type TrackCreate } from "@pgt/contracts";
+import { IsoDate, PhaseCreate, PhasePatch, PlanPatch, PlanResponse, SeedRequest, WeekCreate, WeekPatch, type TrackCreate } from "@pgt/contracts";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { phases, planWeeks, plans, restDays, tasks } from "../../db/schema.js";
 import { createTracksService, type Db } from "../tracks/index.js";
@@ -7,6 +7,7 @@ import { buildRoadmapPlan, type TrackKey } from "./domain/roadmap.js";
 import { addDays } from "./domain/dates.js";
 import { toIcs } from "./domain/ical.js";
 import { reschedule } from "./domain/reschedule.js";
+
 
 const ROADMAP_START = "2026-11-30";
 const DEFAULT_CAPACITY_MIN = 120;
@@ -157,6 +158,18 @@ export const createPlanningService = (db: Db) => {
       await executor.update(plans).set({ endDate: addDays(lastStart, 6) }).where(and(eq(plans.id, planId), eq(plans.userId, userId)));
   };
 
+  const removeWeek = async (executor: Db, userId: string, planId: string, week: { id: string; weekNo: number }) => {
+    await executor.delete(tasks).where(and(eq(tasks.userId, userId), eq(tasks.planWeekId, week.id)));
+    await executor.delete(planWeeks).where(and(eq(planWeeks.id, week.id), eq(planWeeks.userId, userId)));
+    const later = and(eq(planWeeks.planId, planId), eq(planWeeks.userId, userId), gt(planWeeks.weekNo, week.weekNo));
+    await shiftTasks(executor, userId, db.select({ id: planWeeks.id }).from(planWeeks).where(later), -7);
+    await executor
+      .update(planWeeks)
+      .set({ weekNo: sql`${planWeeks.weekNo} - 1`, startDate: shiftedDate(planWeeks.startDate, -7) })
+      .where(later);
+    await syncDates(executor, userId, planId);
+  };
+
   const getPlan = async (userId: string) => {
     const plan = await findPlan(userId);
     if (!plan) return null;
@@ -302,6 +315,45 @@ export const createPlanningService = (db: Db) => {
       return updated.length ? getPlan(userId) : null;
     },
 
+    async addPhase(userId: string, body: unknown) {
+      const { name, targets = "", checkpoint = "" } = PhaseCreate.parse(body);
+      const plan = await findPlan(userId);
+      if (!plan) return null;
+      const [last] = await db
+        .select({ number: phases.number })
+        .from(phases)
+        .where(and(eq(phases.planId, plan.id), eq(phases.userId, userId)))
+        .orderBy(desc(phases.number))
+        .limit(1);
+      const startDate = addDays(plan.endDate, 1);
+      await db.insert(phases).values({ userId, planId: plan.id, number: (last?.number ?? 0) + 1, name, startDate, endDate: startDate, targets, checkpoint });
+      return getPlan(userId);
+    },
+
+    async deletePhase(userId: string, phaseNumber: number) {
+      const plan = await findPlan(userId);
+      if (!plan) return null;
+      const [phase] = await db
+        .select({ id: phases.id })
+        .from(phases)
+        .where(and(eq(phases.planId, plan.id), eq(phases.userId, userId), eq(phases.number, phaseNumber)));
+      if (!phase) return null;
+      const doomed = await db
+        .select({ id: planWeeks.id, weekNo: planWeeks.weekNo })
+        .from(planWeeks)
+        .where(and(eq(planWeeks.phaseId, phase.id), eq(planWeeks.userId, userId)))
+        .orderBy(desc(planWeeks.weekNo));
+      await db.transaction(async (tx) => {
+        for (const week of doomed) await removeWeek(tx, userId, plan.id, week);
+        await tx.delete(phases).where(and(eq(phases.id, phase.id), eq(phases.userId, userId)));
+        await tx
+          .update(phases)
+          .set({ number: sql`${phases.number} - 1` })
+          .where(and(eq(phases.planId, plan.id), eq(phases.userId, userId), gt(phases.number, phaseNumber)));
+      });
+      return getPlan(userId);
+    },
+
     async addWeek(userId: string, body: unknown) {
       const { topics, phaseNumber } = WeekCreate.parse(body);
       const plan = await findPlan(userId);
@@ -359,17 +411,7 @@ export const createPlanningService = (db: Db) => {
         .from(planWeeks)
         .where(and(eq(planWeeks.planId, plan.id), eq(planWeeks.userId, userId), eq(planWeeks.weekNo, weekNo)));
       if (!week) return null;
-      await db.transaction(async (tx) => {
-        await tx.delete(tasks).where(and(eq(tasks.userId, userId), eq(tasks.planWeekId, week.id)));
-        await tx.delete(planWeeks).where(and(eq(planWeeks.id, week.id), eq(planWeeks.userId, userId)));
-        const later = and(eq(planWeeks.planId, plan.id), eq(planWeeks.userId, userId), gt(planWeeks.weekNo, weekNo));
-        await shiftTasks(tx, userId, db.select({ id: planWeeks.id }).from(planWeeks).where(later), -7);
-        await tx
-          .update(planWeeks)
-          .set({ weekNo: sql`${planWeeks.weekNo} - 1`, startDate: shiftedDate(planWeeks.startDate, -7) })
-          .where(later);
-        await syncDates(tx, userId, plan.id);
-      });
+      await db.transaction(async (tx) => removeWeek(tx, userId, plan.id, { id: week.id, weekNo }));
       return getPlan(userId);
     },
 

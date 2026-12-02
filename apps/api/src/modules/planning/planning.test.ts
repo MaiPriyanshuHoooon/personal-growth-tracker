@@ -26,6 +26,8 @@ type Editor = {
   seedRoadmap(userId: string, body?: unknown): Promise<{ created: boolean }>;
   updatePlan(userId: string, body: unknown): Promise<PlanResponse | null>;
   updatePhase(userId: string, phaseNumber: number, body: unknown): Promise<PlanResponse | null>;
+  addPhase(userId: string, body: unknown): Promise<PlanResponse | null>;
+  deletePhase(userId: string, phaseNumber: number): Promise<PlanResponse | null>;
   addWeek(userId: string, body: unknown): Promise<PlanResponse | null>;
   updateWeek(userId: string, weekNo: number, body: unknown): Promise<PlanResponse | null>;
   deleteWeek(userId: string, weekNo: number): Promise<PlanResponse | null>;
@@ -282,6 +284,60 @@ describe("planning service: updatePhase", () => {
     await seedBlank(ALICE, 2);
     expect(await editor().updatePhase(userId, phaseNumber, { name: "X" })).toBeNull();
     expect((await planning.getPlan(ALICE))!.phases[0]!.name).not.toBe("X");
+  });
+});
+
+describe("planning service: phases", () => {
+  it("addPhase appends the next phase number with optional targets and checkpoint", async () => {
+    await seedBlank(ALICE, 2);
+    const view = (await editor().addPhase(ALICE, { name: "Polish", targets: "Mocks" }))!;
+    expect(view.phases.map((p) => [p.number, p.name, p.targets, p.checkpoint])).toEqual([
+      [1, "Phase 1", "", ""],
+      [2, "Polish", "Mocks", ""],
+    ]);
+  });
+
+  it("deletePhase removes an empty phase and renumbers later ones", async () => {
+    await seedBlank(ALICE, 2);
+    await editor().addPhase(ALICE, { name: "B" });
+    await editor().addPhase(ALICE, { name: "C" });
+    const view = (await editor().deletePhase(ALICE, 2))!;
+    expect(view.phases.map((p) => [p.number, p.name])).toEqual([
+      [1, "Phase 1"],
+      [2, "C"],
+    ]);
+  });
+
+  it("deletePhase deletes its weeks and their tasks, then shifts later weeks and phases up", async () => {
+    await seedBlank(ALICE, 2);
+    await editor().addPhase(ALICE, { name: "B" });
+    await editor().addWeek(ALICE, { topics: "Graphs", phaseNumber: 2 });
+    const before = (await planning.getPlan(ALICE))!;
+    const doomed = before.weeks.filter((w) => w.phaseNumber === 1).length;
+    const view = (await editor().deletePhase(ALICE, 1))!;
+    expect(doomed).toBe(2);
+    expect(view.phases.map((p) => [p.number, p.name])).toEqual([[1, "B"]]);
+    expect(view.weeks.map((w) => [w.weekNo, w.phaseNumber, w.topics, w.startDate])).toEqual([[1, 1, "Graphs", "2026-12-07"]]);
+    expect((await tasksOf(ALICE)).filter((t) => t.planWeekId !== null)).toHaveLength(0);
+  });
+
+  it.each([
+    ["deletePhase on a missing phase", () => editor().deletePhase(ALICE, 9)],
+    ["deletePhase on another user's phase", () => editor().deletePhase(BOB, 1)],
+    ["addPhase without a plan", () => editor().addPhase(BOB, { name: "X" })],
+  ])("%s returns null and changes nothing", async (_label, act) => {
+    await seedBlank(ALICE, 2);
+    const before = await planning.getPlan(ALICE);
+    expect(await act()).toBeNull();
+    expect(await planning.getPlan(ALICE)).toEqual(before);
+  });
+
+  it.each([
+    ["empty name", { name: "" }],
+    ["501-char targets", { name: "X", targets: "a".repeat(501) }],
+  ])("addPhase with %s throws", async (_label, body) => {
+    await seedBlank(ALICE, 2);
+    await expect(editor().addPhase(ALICE, body)).rejects.toThrow();
   });
 });
 
