@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RoadmapEditor } from "./RoadmapEditor";
 import { addDays, callsTo, json, listenForTasksChanged, planJson, problem, stubFetch, taskJson, trackJson } from "../lib/fetch-stub.fixture";
@@ -57,20 +57,26 @@ const expectSaved = async (keepFocusOn: HTMLElement) => {
   expect(document.activeElement).toBe(keepFocusOn);
 };
 
-const expandWeek1 = async () => {
-  fireEvent.click(screen.getByRole("button", { name: "Show tasks for week 1" }));
-  return within(await screen.findByRole("list", { name: "Week 1 tasks" }));
-};
+const week1Tasks = async () => within(await screen.findByRole("group", { name: "Week 1 tasks" }));
+const weekPager = () => within(screen.getByRole("navigation", { name: "Week pages" }));
+const goToWeek = (button: string) => fireEvent.click(weekPager().getByRole("button", { name: button }));
+const rowCount = () => within(screen.getByRole("group", { name: "Week 1 tasks" })).queryAllByRole("listitem").length;
 
 const taskRow = async (title: string) => {
-  const list = await expandWeek1();
+  const list = await week1Tasks();
   const row = list.getAllByRole("listitem").find((li) => (within(li).getByLabelText("Title") as HTMLInputElement).value === title);
   expect(row).toBeDefined();
   return within(row!);
 };
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-20T10:00:00"));
+});
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -177,17 +183,103 @@ describe("RoadmapEditor: phases", () => {
   });
 });
 
+const withEmptyPhase = () =>
+  withPlan((p) => {
+    (p.phases as Plan["phases"][number][] as unknown[]).push({ number: 5, name: "Spare", startDate: "2027-07-26", endDate: "2027-07-26", targets: "", checkpoint: "" });
+  });
+
+describe("RoadmapEditor: add and delete phases", () => {
+  it("Add phase posts the name (and only the filled optional fields) and shows the new phase", async () => {
+    const fetchMock = await renderEditor({ "POST /api/plan/phases": () => json(withEmptyPhase(), 201) });
+    const changed = listenForTasksChanged();
+    const form = within(screen.getByRole("region", { name: "Add phase" }));
+    type(form.getByLabelText("New phase name"), "Spare");
+    type(form.getByLabelText("New phase targets"), "Rest");
+    fireEvent.click(form.getByRole("button", { name: "Add phase" }));
+    expect(await screen.findByRole("region", { name: "Phase 5" })).toBeDefined();
+    expect(callsTo(fetchMock, "POST", "/api/plan/phases").map((r) => r.body)).toEqual([{ name: "Spare", targets: "Rest" }]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect((form.getByLabelText("New phase name") as HTMLInputElement).value).toBe("");
+  });
+
+  it("Add phase needs a name", async () => {
+    const fetchMock = await renderEditor({ "POST /api/plan/phases": () => json(withEmptyPhase(), 201) });
+    fireEvent.click(within(screen.getByRole("region", { name: "Add phase" })).getByRole("button", { name: "Add phase" }));
+    expect(callsTo(fetchMock, "POST", "/api/plan/phases")).toHaveLength(0);
+  });
+
+  it("Delete phase asks first, then deletes after confirming", async () => {
+    const fetchMock = await renderEditor({
+      "GET /api/plan": () => json(withEmptyPhase()),
+      "DELETE /api/plan/phases/5": () => json(planJson()),
+    });
+    const changed = listenForTasksChanged();
+    press(phase(5).getByRole("button", { name: "Delete phase 5" }));
+    expect(phase(5).getByText("Delete phase 5? This can’t be undone.")).toBeDefined();
+    expect(callsTo(fetchMock, "DELETE", "/api/plan/phases/5")).toHaveLength(0);
+    fireEvent.click(phase(5).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Phase 5" })).toBeNull());
+    expect(callsTo(fetchMock, "DELETE", "/api/plan/phases/5")).toHaveLength(1);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancelling Delete phase does nothing and returns focus", async () => {
+    const fetchMock = await renderEditor({ "GET /api/plan": () => json(withEmptyPhase()), "DELETE /api/plan/phases/5": () => json(planJson()) });
+    const trigger = phase(5).getByRole("button", { name: "Delete phase 5" });
+    press(trigger);
+    fireEvent.click(phase(5).getByRole("button", { name: "Cancel" }));
+    expect(phase(5).queryByRole("alertdialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(callsTo(fetchMock, "DELETE", "/api/plan/phases/5")).toHaveLength(0);
+  });
+
+  it("a phase with weeks can be deleted and the confirm says its weeks go too", async () => {
+    const fetchMock = await renderEditor({ "DELETE /api/plan/phases/1": () => json(withEmptyPhase()) });
+    const button = phase(1).getByRole("button", { name: "Delete phase 1" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    press(button);
+    expect(phase(1).getByText("Delete phase 1 and its 5 weeks with their tasks? This can’t be undone.")).toBeDefined();
+    fireEvent.click(phase(1).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(callsTo(fetchMock, "DELETE", "/api/plan/phases/1")).toHaveLength(1));
+  });
+
+  it("a failed Delete phase shows a generic alert and keeps the phase", async () => {
+    await renderEditor({ "GET /api/plan": () => json(withEmptyPhase()), "DELETE /api/plan/phases/5": () => problem(409, "Phase has weeks") });
+    press(phase(5).getByRole("button", { name: "Delete phase 5" }));
+    fireEvent.click(phase(5).getByRole("button", { name: "Delete" }));
+    expect((await screen.findByRole("alert")).textContent).not.toContain("Phase has weeks");
+    expect(screen.getByRole("region", { name: "Phase 5" })).toBeDefined();
+  });
+});
+
 describe("RoadmapEditor: weeks", () => {
-  it.each([1, 17, 34])("week %i has an editable topics field", async (n) => {
+  it("shows one week at a time with First, Previous, Next and Last paging", async () => {
     await renderEditor();
-    expect((screen.getByLabelText(`Week ${n} topics`) as HTMLInputElement).value).toBe(`Topics for week ${n}`);
+    const status = () => weekPager().getByText(/Week \d+ of 34/).textContent;
+    expect(status()).toBe("Week 1 of 34");
+    expect((weekPager().getByRole("button", { name: "First" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((weekPager().getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Week 1 topics") as HTMLInputElement).value).toBe("Topics for week 1");
+    expect(screen.queryByLabelText("Week 2 topics")).toBeNull();
+    goToWeek("Next");
+    expect(status()).toBe("Week 2 of 34");
+    goToWeek("Last");
+    expect(status()).toBe("Week 34 of 34");
+    expect((screen.getByLabelText("Week 34 topics") as HTMLInputElement).value).toBe("Topics for week 34");
+    expect((weekPager().getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    goToWeek("Previous");
+    expect(status()).toBe("Week 33 of 34");
+    goToWeek("First");
+    expect(status()).toBe("Week 1 of 34");
   });
 
   it("saving a week's topics sends PATCH and shows Saved", async () => {
     const fetchMock = await renderEditor({
+      [`GET ${tasksUrl("2026-12-07")}`]: () => weekDays("2026-12-07"),
       "PATCH /api/plan/weeks/2": () => json(withPlan((p) => (p.weeks[1]!.topics = "Trees"))),
     });
     const changed = listenForTasksChanged();
+    goToWeek("Next");
     type(screen.getByLabelText("Week 2 topics"), "Trees");
     const save = screen.getByRole("button", { name: "Save week 2 topics" });
     press(save);
@@ -203,6 +295,8 @@ describe("RoadmapEditor: weeks", () => {
     const changed = listenForTasksChanged();
     type(screen.getByLabelText("New week topics"), "Graphs");
     fireEvent.click(screen.getByRole("button", { name: "Add week" }));
+    await waitFor(() => expect(weekPager().getByText("Week 1 of 35")).toBeDefined());
+    goToWeek("Last");
     expect(((await screen.findByLabelText("Week 35 topics")) as HTMLInputElement).value).toBe("Graphs");
     expect(callsTo(fetchMock, "POST", "/api/plan/weeks").map((r) => r.body)).toEqual([{ topics: "Graphs" }]);
     expect(changed).toHaveBeenCalledTimes(1);
@@ -215,11 +309,12 @@ describe("RoadmapEditor: weeks", () => {
     const fetchMock = await renderEditor({ "DELETE /api/plan/weeks/34": () => json(after) });
     const changed = listenForTasksChanged();
     const confirmSpy = vi.spyOn(window, "confirm");
-    fireEvent.click(screen.getByRole("button", { name: "Delete week 34…" }));
+    goToWeek("Last");
+    fireEvent.click(screen.getByRole("button", { name: "Delete week 34" }));
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(callsTo(fetchMock, "DELETE", "/api/plan/weeks/34")).toHaveLength(0);
     fireEvent.click(await screen.findByRole("button", { name: "Yes, delete week 34" }));
-    await waitFor(() => expect(screen.queryByLabelText("Week 34 topics")).toBeNull());
+    await waitFor(() => expect(weekPager().getByText("Week 33 of 33")).toBeDefined());
     expect(callsTo(fetchMock, "DELETE", "/api/plan/weeks/34")).toHaveLength(1);
     expect(changed).toHaveBeenCalledTimes(1);
     confirmSpy.mockRestore();
@@ -227,7 +322,8 @@ describe("RoadmapEditor: weeks", () => {
 
   it("cancelling Delete week does nothing", async () => {
     const fetchMock = await renderEditor({ "DELETE /api/plan/weeks/34": () => json(planJson()) });
-    fireEvent.click(screen.getByRole("button", { name: "Delete week 34…" }));
+    goToWeek("Last");
+    fireEvent.click(screen.getByRole("button", { name: "Delete week 34" }));
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("button", { name: "Yes, delete week 34" })).toBeNull();
     expect(screen.getByLabelText("Week 34 topics")).toBeDefined();
@@ -235,24 +331,83 @@ describe("RoadmapEditor: weeks", () => {
   });
 });
 
-describe("RoadmapEditor: tasks", () => {
-  it("expanding a week lists its tasks with editable title, minutes and day", async () => {
+describe("RoadmapEditor: week days", () => {
+  it("shows Mon to Sun day tabs with full-date labels, Monday selected, and only the selected day's tasks", async () => {
     await renderEditor();
-    const list = await expandWeek1();
-    const rows = list.getAllByRole("listitem");
-    expect(rows).toHaveLength(2);
-    const first = within(rows[0]!);
-    expect((first.getByLabelText("Title") as HTMLInputElement).value).toBe("Active recall");
-    expect((first.getByLabelText("Minutes") as HTMLInputElement).value).toBe("30");
-    expect((first.getByLabelText("Day") as HTMLInputElement).value).toBe(WEEK1);
-    expect(first.getByRole("button", { name: "Delete" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Show tasks for week 1" }).getAttribute("aria-expanded")).toBe("true");
+    const list = await week1Tasks();
+    const tabs = list.getAllByRole("tab");
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "Monday, 30 Nov",
+      "Tuesday, 1 Dec",
+      "Wednesday, 2 Dec",
+      "Thursday, 3 Dec",
+      "Friday, 4 Dec",
+      "Saturday, 5 Dec",
+      "Sunday, 6 Dec",
+    ]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+    expect(tabs.map((tab) => tab.getAttribute("aria-selected"))).toEqual(["true", ...Array(6).fill("false")]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, ...Array(6).fill(-1)]);
+    expect(list.getByRole("tabpanel", { name: "Mon 30 Nov" })).toBeDefined();
+    expect(list.getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(list.getByRole("tab", { name: "Tuesday, 1 Dec" }));
+    expect((list.getByLabelText("Title") as HTMLInputElement).value).toBe("Course lesson");
+    expect(list.getByRole("button", { name: "Add task to Tue 1 Dec" })).toBeDefined();
+  });
+
+  it.each([
+    ["ArrowRight", 0, "Tuesday, 1 Dec"],
+    ["ArrowLeft", 0, "Sunday, 6 Dec"],
+    ["End", 0, "Sunday, 6 Dec"],
+    ["Home", 3, "Monday, 30 Nov"],
+  ])("%s on the day tabs moves selection and focus", async (key, start, label) => {
+    await renderEditor();
+    const list = await week1Tasks();
+    fireEvent.click(list.getAllByRole("tab")[start]!);
+    fireEvent.keyDown(list.getByRole("tablist", { name: "Days" }), { key });
+    const tab = list.getByRole("tab", { name: label });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tab);
+  });
+
+  it("keeps the chosen weekday when paging weeks", async () => {
+    await renderEditor({ [`GET ${tasksUrl("2026-12-07")}`]: () => weekDays("2026-12-07") });
+    const list = await week1Tasks();
+    fireEvent.click(list.getByRole("tab", { name: "Thursday, 3 Dec" }));
+    goToWeek("Next");
+    const next = within(await screen.findByRole("group", { name: "Week 2 tasks" }));
+    expect(next.getByRole("tab", { name: "Thursday, 10 Dec" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("starts on today's weekday when today is in the week", async () => {
+    vi.setSystemTime(new Date("2026-12-02T10:00:00"));
+    await renderEditor();
+    const list = await week1Tasks();
+    expect(list.getByRole("tab", { name: "Wednesday, 2 Dec" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("each task row edits title, minutes and day and has Delete", async () => {
+    await renderEditor();
+    const row = await taskRow("Active recall");
+    expect((row.getByLabelText("Minutes") as HTMLInputElement).value).toBe("30");
+    expect((row.getByLabelText("Day") as HTMLInputElement).value).toBe(WEEK1);
+    expect(row.getByRole("button", { name: "Delete" })).toBeDefined();
+  });
+
+  it("changing a task's Day moves it under that day", async () => {
+    const fetchMock = await renderEditor({ [`PATCH /api/tasks/${RECALL.id}`]: () => json({ ...RECALL, plannedDate: "2026-12-02" }) });
+    const row = await taskRow("Active recall");
+    type(row.getByLabelText("Day"), "2026-12-02");
+    fireEvent.click(row.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(rowCount()).toBe(0));
+    fireEvent.click(screen.getByRole("tab", { name: "Wednesday, 2 Dec" }));
+    expect(rowCount()).toBe(1);
+    expect(callsTo(fetchMock, "PATCH", `/api/tasks/${RECALL.id}`).map((r) => r.body)).toEqual([{ plannedDate: "2026-12-02" }]);
   });
 
   it.each([
     ["Title", "Spaced recall", { title: "Spaced recall" }],
     ["Minutes", "45", { minutes: 45 }],
-    ["Day", "2026-12-02", { plannedDate: "2026-12-02" }],
   ])("editing a task's %s sends PATCH with only that field", async (label, value, body) => {
     const fetchMock = await renderEditor({ [`PATCH /api/tasks/${RECALL.id}`]: () => json({ ...RECALL, ...body }) });
     const changed = listenForTasksChanged();
@@ -268,40 +423,42 @@ describe("RoadmapEditor: tasks", () => {
   it("Delete removes the task", async () => {
     const fetchMock = await renderEditor({ [`DELETE /api/tasks/${LESSON.id}`]: noContent });
     const changed = listenForTasksChanged();
-    const row = await taskRow("Course lesson");
-    fireEvent.click(row.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(within(screen.getByRole("list", { name: "Week 1 tasks" })).getAllByRole("listitem")).toHaveLength(1));
+    const list = await week1Tasks();
+    fireEvent.click(list.getByRole("tab", { name: "Tuesday, 1 Dec" }));
+    fireEvent.click(within(list.getAllByRole("listitem")[0]!).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(rowCount()).toBe(0));
     expect(callsTo(fetchMock, "DELETE", `/api/tasks/${LESSON.id}`)).toHaveLength(1);
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
-  it("Add task posts to the create-task endpoint with the first track and lists it", async () => {
+  it("the day's add button posts title, minutes and that day with the first track", async () => {
     const created = taskJson({ id: "88888888-8888-4888-8888-888888888888", title: "Mock interview", minutes: 60, plannedDate: "2026-12-03" });
     const fetchMock = await renderEditor({ "POST /api/tasks": () => json(created, 201) });
     const changed = listenForTasksChanged();
-    await expandWeek1();
-    type(screen.getByLabelText("New task title"), "Mock interview");
-    type(screen.getByLabelText("New task minutes"), "60");
-    type(screen.getByLabelText("New task day"), "2026-12-03");
-    fireEvent.click(screen.getByRole("button", { name: "Add task" }));
-    await waitFor(() => expect(within(screen.getByRole("list", { name: "Week 1 tasks" })).getAllByRole("listitem")).toHaveLength(3));
+    fireEvent.click((await week1Tasks()).getByRole("tab", { name: "Thursday, 3 Dec" }));
+    type(screen.getByLabelText("New task title for Thu 3 Dec"), "Mock interview");
+    type(screen.getByLabelText("New task minutes for Thu 3 Dec"), "60");
+    fireEvent.click(screen.getByRole("button", { name: "Add task to Thu 3 Dec" }));
+    await waitFor(() => expect(rowCount()).toBe(1));
     expect(callsTo(fetchMock, "POST", "/api/tasks").map((r) => r.body)).toEqual([
       { trackId: trackJson().id, title: "Mock interview", minutes: 60, plannedDate: "2026-12-03" },
     ]);
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
-  it("New task day defaults to the week's first day", async () => {
-    await renderEditor();
-    await expandWeek1();
-    expect((screen.getByLabelText("New task day") as HTMLInputElement).value).toBe(WEEK1);
+  it("the day's add form defaults to 30 minutes and ignores an empty title", async () => {
+    const fetchMock = await renderEditor({ "POST /api/tasks": () => json(RECALL, 201) });
+    await week1Tasks();
+    expect((screen.getByLabelText("New task minutes for Mon 30 Nov") as HTMLInputElement).value).toBe("30");
+    fireEvent.click(screen.getByRole("button", { name: "Add task to Mon 30 Nov" }));
+    expect(callsTo(fetchMock, "POST", "/api/tasks")).toHaveLength(0);
   });
 });
 
 describe("RoadmapEditor: start over", () => {
   it("asks first, naming the plan, weeks and tasks that will be deleted", async () => {
     const fetchMock = await renderEditor({ "DELETE /api/plan": noContent });
-    fireEvent.click(screen.getByRole("button", { name: "Start over…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
     const confirmButton = await screen.findByRole("button", { name: "Yes, start over" });
     const prompt = confirmButton.closest("[role='alertdialog'], [role='group'], form, section, div")!.textContent ?? "";
     expect(prompt).toContain("Job-switch roadmap");
@@ -320,7 +477,7 @@ describe("RoadmapEditor: start over", () => {
       },
     });
     const changed = listenForTasksChanged();
-    fireEvent.click(screen.getByRole("button", { name: "Start over…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
     fireEvent.click(await screen.findByRole("button", { name: "Yes, start over" }));
     expect(await screen.findByRole("button", { name: "Use the starter roadmap" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Start blank" })).toBeDefined();
@@ -331,7 +488,7 @@ describe("RoadmapEditor: start over", () => {
 
   it("cancelling keeps the plan", async () => {
     const fetchMock = await renderEditor({ "DELETE /api/plan": noContent });
-    fireEvent.click(screen.getByRole("button", { name: "Start over…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("button", { name: "Yes, start over" })).toBeNull();
     expect(screen.getByRole("region", { name: "Plan details" })).toBeDefined();
@@ -380,13 +537,13 @@ describe("RoadmapEditor: errors", () => {
     act(await taskRow("Active recall"));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).not.toContain("Not Found");
-    expect(within(screen.getByRole("list", { name: "Week 1 tasks" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(rowCount()).toBe(1);
     expect(changed).not.toHaveBeenCalled();
   });
 
   it("a failed start over shows a generic alert and keeps the plan", async () => {
     await renderEditor({ "DELETE /api/plan": () => problem(500, "Internal Server Error") });
-    fireEvent.click(screen.getByRole("button", { name: "Start over…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
     fireEvent.click(await screen.findByRole("button", { name: "Yes, start over" }));
     expect((await screen.findByRole("alert")).textContent).not.toContain("Internal Server Error");
     expect(screen.getByRole("region", { name: "Plan details" })).toBeDefined();

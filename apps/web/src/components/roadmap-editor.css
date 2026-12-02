@@ -25,44 +25,40 @@
     background: var(--fill-1);
     box-shadow: inset 0 0 0 1px var(--hairline);
   }
-  .week-edit-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
-  .week-edit {
-    display: grid;
-    gap: var(--s3);
-    min-width: 0;
-    padding: var(--s3);
-    border-radius: var(--r-control);
-    background: var(--fill-1);
-  }
-  .week-edit-toggle {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s1) var(--s2);
-    width: 100%;
+  .week-edit { display: grid; gap: var(--s3); min-width: 0; }
+  .week-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+  .week-pager-status { margin: 0; font-weight: 600; }
+  .week-tasks { display: grid; gap: var(--s4); }
+  .editor-day-tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s1); }
+  .editor-day-tab {
     min-height: 44px;
     padding: 0;
     border: 0;
-    background: none;
-    color: var(--label-1);
-    font: inherit;
-    text-align: start;
+    border-radius: var(--r-control);
+    background: var(--fill-1);
+    color: var(--label-2);
+    font-weight: 600;
   }
-  .week-edit-toggle:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; border-radius: var(--r-control); }
-  .week-edit-name { font-weight: 600; }
-  .edit-chevron { flex: none; width: var(--s4); height: var(--s4); color: var(--label-3); }
-  .week-edit-toggle[aria-expanded="true"] .edit-chevron { transform: rotate(90deg); }
-  .week-tasks { display: grid; gap: var(--s4); }
-  .task-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
-  .task-edit, .task-add {
+  .editor-day-tab[aria-selected="true"] { background: var(--tint); color: var(--on-tint); }
+  .editor-day-tab:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+  .day-edit { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--r-control); background: var(--fill-1); }
+  .day-edit-name { margin: 0; font-weight: 600; }
+  .task-list { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+  .task-edit {
     display: grid;
-    gap: var(--s3);
+    gap: var(--s2);
     padding: var(--s3);
     border-radius: var(--r-control);
     background: var(--card-bg);
     box-shadow: inset 0 0 0 1px var(--hairline);
   }
-  .task-edit-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+  .task-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: var(--s2); }
+  .task-edit-row > :first-child { grid-column: 1 / -1; }
+  .day-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+  .day-add-title { flex: 1 1 10rem; min-width: 0; }
+  .day-add-minutes { flex: 0 0 5rem; width: 5rem; }
+  .btn-icon-only { min-width: 44px; padding: 0; }
+  .btn-icon-only svg { width: var(--s5); height: var(--s5); }
   .week-add { display: grid; gap: var(--s3); margin-top: var(--s4); }
 }
 
@@ -70,12 +66,13 @@
   @layer components {
     .editor-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .editor-fields { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+    .task-edit-row { grid-template-columns: minmax(0, 1fr) 6rem 10rem; }
+    .task-edit-row > :first-child { grid-column: auto; }
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   @layer components {
-    .edit-chevron { transition: transform var(--t-fast) var(--ease); }
     .editor-note, .editor-confirm { animation: editor-in var(--t-fast) var(--ease); }
     @keyframes editor-in { from { opacity: 0; transform: translateY(4px); } }
   }

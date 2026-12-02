@@ -7,16 +7,19 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import type { PlanResponse, Task, Track } from "@pgt/contracts";
-import { Check, ChevronRight } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { Button } from "./Button";
 import { TextField } from "./TextField";
 import {
   ApiError,
+  addPhase,
   addWeek,
   createTask,
+  deletePhase,
   deletePlan,
   deleteTask,
   deleteWeek,
@@ -30,12 +33,12 @@ import {
   updateTask,
   updateWeek,
 } from "../lib/api";
-import { addDays, dayLabel, diffDays } from "../lib/dates";
+import { WEEKDAYS, addDays, dayLabel, diffDays } from "../lib/dates";
 import "./roadmap-editor.css";
 
 type Week = PlanResponse["weeks"][number];
 type Phase = PlanResponse["phases"][number];
-type Confirming = "plan" | number | null;
+type Confirming = "plan" | number | `phase-${number}` | null;
 type Notice = { scope: string; kind: "saved" | "error" } | null;
 
 type Editor = {
@@ -166,11 +169,22 @@ const PlanDetails = ({ plan, onPlan }: { plan: PlanResponse["plan"]; onPlan: (ne
   );
 };
 
-const PhaseCard = ({ phase, onPlan }: { phase: Phase; onPlan: (next: PlanResponse) => void }) => {
-  const { run } = useEditor();
+const PhaseCard = ({ phase, weekCount, onPlan }: { phase: Phase; weekCount: number; onPlan: (next: PlanResponse) => void }) => {
+  const { run, confirming, setConfirming } = useEditor();
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const confirmKey = `phase-${phase.number}` as const;
   const form = useDraft({ name: phase.name, targets: phase.targets, checkpoint: phase.checkpoint });
   const { draft, changed } = form;
   const scope = `phase-${phase.number}`;
+  const remove = () =>
+    void run(`delete-${scope}`, async () => {
+      onPlan(await deletePhase(phase.number));
+      setConfirming(null);
+    });
+  const cancel = () => {
+    setConfirming(null);
+    deleteButton.current?.focus();
+  };
   const save = () => {
     if (!form.anyChanged) return;
     void run(scope, async () =>
@@ -198,7 +212,54 @@ const PhaseCard = ({ phase, onPlan }: { phase: Phase; onPlan: (next: PlanRespons
         <Button className="btn-sm" onClick={save}>
           Save
         </Button>
+        <Button
+          ref={deleteButton}
+          className="btn-sm btn-quiet btn-danger"
+          onClick={() => setConfirming(confirmKey)}
+        >
+          Delete phase {phase.number}
+        </Button>
         <Notice scope={scope} />
+      </div>
+      {confirming === confirmKey && (
+        <Confirm label={`Delete phase ${phase.number}`} scope={`delete-${scope}`} yes="Delete" onYes={remove} onCancel={cancel}>
+          {weekCount > 0 ? `Delete phase ${phase.number} and its ${plural(weekCount, "week")} with their tasks? This can’t be undone.` : `Delete phase ${phase.number}? This can’t be undone.`}
+        </Confirm>
+      )}
+    </Card>
+  );
+};
+
+const AddPhase = ({ onPlan }: { onPlan: (next: PlanResponse) => void }) => {
+  const { run } = useEditor();
+  const form = useDraft({ name: "", targets: "", checkpoint: "" });
+  const { draft } = form;
+  const add = () => {
+    if (!draft.name.trim()) return;
+    void run("new-phase", async () => {
+      onPlan(
+        await addPhase({
+          name: draft.name,
+          ...(draft.targets && { targets: draft.targets }),
+          ...(draft.checkpoint && { checkpoint: draft.checkpoint }),
+        }),
+      );
+      form.setDraft({ name: "", targets: "", checkpoint: "" });
+    });
+  };
+  return (
+    <Card label="Add phase">
+      <h3 className="t-headline">Add phase</h3>
+      <div className="editor-fields">
+        <TextField label="New phase name" {...form.bind("name")} />
+        <TextField label="New phase targets" {...form.bind("targets")} />
+        <TextField label="New phase checkpoint" {...form.bind("checkpoint")} />
+      </div>
+      <div className="editor-actions">
+        <Button className="btn-sm" onClick={add}>
+          Add phase
+        </Button>
+        <Notice scope="new-phase" />
       </div>
     </Card>
   );
@@ -228,8 +289,8 @@ const TaskRow = ({ task, onChanged, onRemoved }: { task: Task; onChanged: (task:
     });
   return (
     <li className="task-edit">
-      <TextField label="Title" {...form.bind("title")} />
-      <div className="task-edit-pair">
+      <div className="task-edit-row">
+        <TextField label="Title" {...form.bind("title")} />
         <TextField label="Minutes" type="number" inputMode="numeric" min={5} max={600} {...form.bind("minutes")} />
         <TextField label="Day" type="date" {...form.bind("plannedDate")} />
       </div>
@@ -246,42 +307,63 @@ const TaskRow = ({ task, onChanged, onRemoved }: { task: Task; onChanged: (task:
   );
 };
 
-const AddTask = ({ week, track, onAdded }: { week: Week; track: Track | undefined; onAdded: (task: Task) => void }) => {
+const DayAdd = ({ date, track, onAdded }: { date: string; track: Track | undefined; onAdded: (task: Task) => void }) => {
   const { run } = useEditor();
-  const form = useDraft({ title: "", minutes: DEFAULT_TASK_MINUTES, plannedDate: week.startDate });
+  const form = useDraft({ title: "", minutes: DEFAULT_TASK_MINUTES });
   const { draft, setDraft } = form;
+  const label = dayLabel(date);
   const add = () => {
     if (!track || !draft.title.trim()) return;
-    void run(`add-task-${week.weekNo}`, async () => {
-      const created = await createTask({ trackId: track.id, title: draft.title, minutes: Number(draft.minutes), plannedDate: draft.plannedDate });
+    void run(`add-task-${date}`, async () => {
+      const created = await createTask({ trackId: track.id, title: draft.title, minutes: Number(draft.minutes), plannedDate: date });
       notifyTasksChanged();
       setDraft((current) => ({ ...current, title: "" }));
       onAdded(created);
     });
   };
   return (
-    <div className="task-add">
-      <h4 className="t-subhead">Add a task</h4>
-      <TextField label="New task title" {...form.bind("title")} />
-      <div className="task-edit-pair">
-        <TextField label="New task minutes" type="number" inputMode="numeric" min={5} max={600} {...form.bind("minutes")} />
-        <TextField label="New task day" type="date" {...form.bind("plannedDate")} />
-      </div>
-      <div className="editor-actions">
-        <Button className="btn-sm" disabled={!track} onClick={add}>
-          Add task
-        </Button>
-        {!track && <p className="t-footnote editor-hint">Create a track first to add tasks.</p>}
-        <Notice scope={`add-task-${week.weekNo}`} />
-      </div>
+    <div className="day-add">
+      <input
+        className="field-control day-add-title"
+        aria-label={`New task title for ${label}`}
+        placeholder="New task"
+        {...form.bind("title")}
+      />
+      <input
+        className="field-control day-add-minutes"
+        type="number"
+        inputMode="numeric"
+        min={5}
+        max={600}
+        aria-label={`New task minutes for ${label}`}
+        {...form.bind("minutes")}
+      />
+      <Button className="btn-sm btn-icon-only" disabled={!track} aria-label={`Add task to ${label}`} onClick={add}>
+        <Plus aria-hidden="true" />
+      </Button>
+      <Notice scope={`add-task-${date}`} />
     </div>
   );
 };
 
-const WeekTasks = ({ week, track, onCountChanged }: { week: Week; track: Track | undefined; onCountChanged: () => void }) => {
+const WeekTasks = ({
+  week,
+  track,
+  dayIndex,
+  onDay,
+  onCountChanged,
+}: {
+  week: Week;
+  track: Track | undefined;
+  dayIndex: number;
+  onDay: (index: number) => void;
+  onCountChanged: () => void;
+}) => {
   const { show } = useEditor();
+  const tabsId = useId();
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const scope = `week-${week.weekNo}`;
+  const dates = Array.from({ length: WEEK_DAYS }, (_, d) => addDays(week.startDate, d));
   const inWeek = (date: string) => diffDays(date, week.startDate) >= 0 && diffDays(date, week.startDate) < WEEK_DAYS;
 
   useEffect(() => {
@@ -308,34 +390,73 @@ const WeekTasks = ({ week, track, onCountChanged }: { week: Week; track: Track |
     onCountChanged();
   };
 
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const next = {
+      ArrowRight: (dayIndex + 1) % WEEK_DAYS,
+      ArrowLeft: (dayIndex + WEEK_DAYS - 1) % WEEK_DAYS,
+      Home: 0,
+      End: WEEK_DAYS - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    onDay(next);
+    document.getElementById(`${tabsId}-${next}`)?.focus();
+  };
+
   if (!tasks) return <Notice scope={scope} />;
+  const date = dates[dayIndex]!;
   return (
-    <div className="week-tasks">
-      <ul aria-label={`Week ${week.weekNo} tasks`} className="task-list">
-        {tasks.map((task) => (
-          <TaskRow key={task.id} task={task} onChanged={replace} onRemoved={remove} />
+    <div role="group" aria-label={`Week ${week.weekNo} tasks`} className="week-tasks">
+      {!track && <p className="t-footnote editor-hint">Create a track first to add tasks.</p>}
+      <div role="tablist" aria-label="Days" className="editor-day-tabs" onKeyDown={onTabKey}>
+        {dates.map((tabDate, index) => (
+          <button
+            key={tabDate}
+            id={`${tabsId}-${index}`}
+            type="button"
+            role="tab"
+            aria-selected={index === dayIndex}
+            aria-controls={`${tabsId}-panel`}
+            aria-label={`${WEEKDAYS[index]}, ${dayLabel(tabDate).split(" ").slice(1).join(" ")}`}
+            tabIndex={index === dayIndex ? 0 : -1}
+            className="editor-day-tab t-subhead"
+            onClick={() => onDay(index)}
+          >
+            {WEEKDAYS[index]!.slice(0, 3)}
+          </button>
         ))}
-      </ul>
-      {tasks.length === 0 && <p className="t-footnote editor-hint">No tasks this week yet.</p>}
-      <AddTask week={week} track={track} onAdded={append} />
+      </div>
+      <section id={`${tabsId}-panel`} role="tabpanel" aria-label={dayLabel(date)} className="day-edit">
+        <h4 className="t-subhead day-edit-name">{dayLabel(date)}</h4>
+        <ul className="task-list">
+          {tasks
+            .filter((task) => task.plannedDate === date)
+            .map((task) => (
+              <TaskRow key={task.id} task={task} onChanged={replace} onRemoved={remove} />
+            ))}
+        </ul>
+        <DayAdd key={date} date={date} track={track} onAdded={append} />
+      </section>
     </div>
   );
 };
 
-const WeekRow = ({
+const WeekPanel = ({
   week,
   track,
+  dayIndex,
+  onDay,
   onPlan,
   onCountChanged,
 }: {
   week: Week;
   track: Track | undefined;
+  dayIndex: number;
+  onDay: (index: number) => void;
   onPlan: (next: PlanResponse) => void;
   onCountChanged: () => void;
 }) => {
   const { run, confirming, setConfirming } = useEditor();
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
   const deleteButton = useRef<HTMLButtonElement>(null);
   const form = useDraft({ topics: week.topics });
   const scope = `week-${week.weekNo}`;
@@ -353,28 +474,17 @@ const WeekRow = ({
     deleteButton.current?.focus();
   };
   return (
-    <li className="week-edit">
-      <button
-        type="button"
-        className="week-edit-toggle"
-        aria-label={`Show tasks for week ${week.weekNo}`}
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <ChevronRight className="edit-chevron" aria-hidden="true" />
-        <span className="week-edit-name">Week {week.weekNo}</span>
-        <span className="t-footnote editor-hint">
-          {dayLabel(week.startDate)} · {plural(week.totalTasks, "task")}
-        </span>
-      </button>
+    <div className="week-edit">
+      <p className="t-footnote editor-hint">
+        {dayLabel(week.startDate)} · {plural(week.totalTasks, "task")}
+      </p>
       <TextField label={`Week ${week.weekNo} topics`} {...form.bind("topics")} />
       <div className="editor-actions">
         <Button className="btn-sm" aria-label={`Save week ${week.weekNo} topics`} onClick={save}>
           Save
         </Button>
         <Button ref={deleteButton} className="btn-sm btn-quiet btn-danger" onClick={() => setConfirming(week.weekNo)}>
-          Delete week {week.weekNo}…
+          Delete week {week.weekNo}
         </Button>
         <Notice scope={scope} />
       </div>
@@ -389,10 +499,71 @@ const WeekRow = ({
           This deletes week {week.weekNo} and its {plural(week.totalTasks, "task")}. Later weeks move up by one.
         </Confirm>
       )}
-      <div id={panelId} hidden={!open}>
-        {open && <WeekTasks week={week} track={track} onCountChanged={onCountChanged} />}
-      </div>
-    </li>
+      <WeekTasks week={week} track={track} dayIndex={dayIndex} onDay={onDay} onCountChanged={onCountChanged} />
+    </div>
+  );
+};
+
+const WeekPager = ({ index, count, onGo }: { index: number; count: number; onGo: (index: number) => void }) => (
+  <nav aria-label="Week pages" className="week-pager">
+    <Button className="btn-sm btn-quiet" disabled={index === 0} onClick={() => onGo(0)}>
+      First
+    </Button>
+    <Button className="btn-sm btn-quiet" disabled={index === 0} onClick={() => onGo(index - 1)}>
+      Previous
+    </Button>
+    <p aria-live="polite" className="t-subhead week-pager-status">
+      Week {index + 1} of {count}
+    </p>
+    <Button className="btn-sm btn-quiet" disabled={index >= count - 1} onClick={() => onGo(index + 1)}>
+      Next
+    </Button>
+    <Button className="btn-sm btn-quiet" disabled={index >= count - 1} onClick={() => onGo(count - 1)}>
+      Last
+    </Button>
+  </nav>
+);
+
+const WeeksCard = ({
+  weeks,
+  track,
+  onPlan,
+  onCountChanged,
+}: {
+  weeks: Week[];
+  track: Track | undefined;
+  onPlan: (next: PlanResponse) => void;
+  onCountChanged: () => void;
+}) => {
+  const [selected, setSelected] = useState(0);
+  const [pickedDay, setPickedDay] = useState<number | null>(null);
+  const index = Math.min(selected, weeks.length - 1);
+  const week = weeks[index];
+  const offset = week ? diffDays(todayLocal(), week.startDate) : -1;
+  const dayIndex = pickedDay ?? (offset >= 0 && offset < WEEK_DAYS ? offset : 0);
+  const goTo = (target: number) => {
+    setPickedDay(dayIndex);
+    setSelected(target);
+  };
+  return (
+    <Card label="Weeks">
+      <h3 className="t-headline">Weeks</h3>
+      {week && (
+        <>
+          <WeekPager index={index} count={weeks.length} onGo={goTo} />
+          <WeekPanel
+            key={`${week.weekNo}-${week.startDate}`}
+            week={week}
+            track={track}
+            dayIndex={dayIndex}
+            onDay={setPickedDay}
+            onPlan={onPlan}
+            onCountChanged={onCountChanged}
+          />
+        </>
+      )}
+      <AddWeek onPlan={onPlan} />
+    </Card>
   );
 };
 
@@ -436,7 +607,7 @@ const StartOver = ({ plan, onGone }: { plan: PlanResponse; onGone: () => void })
       <p className="t-subhead editor-hint">Delete this roadmap and pick a fresh starting point.</p>
       <div className="editor-actions">
         <Button ref={trigger} className="btn-sm btn-quiet btn-danger" onClick={() => setConfirming("plan")}>
-          Start over…
+          Start over
         </Button>
       </div>
       {confirming === "plan" && (
@@ -599,23 +770,15 @@ export const RoadmapEditor = () => {
               <>
                 <PlanDetails plan={plan.plan} onPlan={setPlan} />
                 {plan.phases.map((phase) => (
-                  <PhaseCard key={phase.number} phase={phase} onPlan={setPlan} />
+                  <PhaseCard
+                    key={phase.number}
+                    phase={phase}
+                    weekCount={plan.weeks.filter((week) => week.phaseNumber === phase.number).length}
+                    onPlan={setPlan}
+                  />
                 ))}
-                <Card label="Weeks">
-                  <h3 className="t-headline">Weeks</h3>
-                  <ul className="week-edit-list">
-                    {plan.weeks.map((week) => (
-                      <WeekRow
-                        key={`${week.weekNo}-${week.startDate}`}
-                        week={week}
-                        track={firstTrack}
-                        onPlan={setPlan}
-                        onCountChanged={refreshCounts}
-                      />
-                    ))}
-                  </ul>
-                  <AddWeek onPlan={setPlan} />
-                </Card>
+                <AddPhase onPlan={setPlan} />
+                <WeeksCard weeks={plan.weeks} track={firstTrack} onPlan={setPlan} onCountChanged={refreshCounts} />
                 <StartOver plan={plan} onGone={() => setPlan(null)} />
               </>
             )}
