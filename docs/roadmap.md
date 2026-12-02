@@ -85,6 +85,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ⬜ Full-codebase review (reviewer) and security audit (security-auditor), fixes test-first
 - ⬜ PWA offline reads + queued ticks
 - ➖ Reminders dropped by Priyanshu (2 Dec 2026): no push, Telegram or email
-- ⬜ Backups (Neon history + encrypted nightly pg_dump artifact) + restore test, export, account delete
+- ➖ Backups dropped by Priyanshu (2 Dec 2026); Neon's built-in restore window is the only safety net
+- ⬜ Export my data + account delete
 - ⬜ Security headers test, Lighthouse budget, signed images
 - Acceptance: LCP < 2.5 s, API p95 < 300 ms, checklist all ✅
