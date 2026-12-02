@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-import { createTestDb } from "./test-db.js";
+import { closeTestDbs, createTestDb } from "./test-db.js";
 
 const dirs: string[] = [];
 
@@ -20,5 +20,29 @@ describe("createTestDb with a data directory", () => {
     const rows = await second.execute(sql`select email from users`);
     expect(rows.rows).toEqual([{ email: "local@example.com" }]);
     await second.$client.close();
+  });
+});
+
+describe("createTestDb without a data directory", () => {
+  it("gives every call its own migrated database cloned from one template", async () => {
+    const first = await createTestDb();
+    const second = await createTestDb();
+    await first.execute(sql`insert into users (id, name, email, email_verified, created_at, updated_at) values ('u1', 'One', 'one@example.com', false, now(), now())`);
+    expect((await first.execute(sql`select email from users`)).rows).toEqual([{ email: "one@example.com" }]);
+    expect((await second.execute(sql`select email from users`)).rows).toEqual([]);
+    const started = performance.now();
+    const third = await createTestDb();
+    expect(performance.now() - started).toBeLessThan(700);
+    await Promise.all([first, second, third].map((db) => db.$client.close()));
+  });
+});
+
+describe("closeTestDbs", () => {
+  it("closes every database created since the last call so test workers do not pile up memory", async () => {
+    const first = await createTestDb();
+    const second = await createTestDb();
+    await closeTestDbs();
+    expect([first.$client.closed, second.$client.closed]).toEqual([true, true]);
+    await closeTestDbs();
   });
 });
