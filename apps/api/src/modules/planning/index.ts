@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { IsoDate, PhaseCreate, PhasePatch, PlanPatch, PlanResponse, SeedRequest, WeekCreate, WeekPatch, type TrackCreate } from "@pgt/contracts";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { phases, planWeeks, plans, restDays, tasks } from "../../db/schema.js";
@@ -8,13 +8,17 @@ import { addDays } from "./domain/dates.js";
 import { toIcs } from "./domain/ical.js";
 import { reschedule } from "./domain/reschedule.js";
 
-
 const ROADMAP_START = "2026-11-30";
 const DEFAULT_CAPACITY_MIN = 120;
 const UPDATE_CHUNK = 1000;
 const CALENDAR_DAYS = 60;
 const BLANK_PLAN_NAME = "My roadmap";
 const DAY_MS = 86_400_000;
+export class PhaseLimitError extends Error {}
+
+const MAX_PHASES = 52;
+const NO_ID = "00000000-0000-0000-0000-000000000000";
+
 const shiftedDate = (column: PgColumn, days: number) => sql`${column} + ${days}::int`;
 
 const ROADMAP_TRACKS: Record<TrackKey, Omit<TrackCreate, "parentId">> = {
@@ -156,6 +160,12 @@ export const createPlanningService = (db: Db) => {
     const lastStart = weekRows.map((week) => week.startDate).sort().at(-1);
     if (lastStart)
       await executor.update(plans).set({ endDate: addDays(lastStart, 6) }).where(and(eq(plans.id, planId), eq(plans.userId, userId)));
+    const [plan] = await executor.select({ endDate: plans.endDate }).from(plans).where(and(eq(plans.id, planId), eq(plans.userId, userId)));
+    const dayAfterEnd = addDays(plan!.endDate, 1);
+    await executor
+      .update(phases)
+      .set({ startDate: dayAfterEnd, endDate: dayAfterEnd })
+      .where(and(eq(phases.planId, planId), eq(phases.userId, userId), notInArray(phases.id, [...startsByPhase.keys(), NO_ID])));
   };
 
   const removeWeek = async (executor: Db, userId: string, planId: string, week: { id: string; weekNo: number }) => {
@@ -199,6 +209,7 @@ export const createPlanningService = (db: Db) => {
     const countOf = new Map(counts.map((c) => [c.weekId, c]));
     const phaseNumber = new Map(phaseRows.map((p) => [p.id, p.number]));
     const weeks = weekRows.map((w) => ({
+      id: w.id,
       weekNo: w.weekNo,
       phaseNumber: phaseNumber.get(w.phaseId)!,
       startDate: w.startDate,
@@ -325,6 +336,7 @@ export const createPlanningService = (db: Db) => {
         .where(and(eq(phases.planId, plan.id), eq(phases.userId, userId)))
         .orderBy(desc(phases.number))
         .limit(1);
+      if ((last?.number ?? 0) >= MAX_PHASES) throw new PhaseLimitError();
       const startDate = addDays(plan.endDate, 1);
       await db.insert(phases).values({ userId, planId: plan.id, number: (last?.number ?? 0) + 1, name, startDate, endDate: startDate, targets, checkpoint });
       return getPlan(userId);
@@ -333,25 +345,41 @@ export const createPlanningService = (db: Db) => {
     async deletePhase(userId: string, phaseNumber: number) {
       const plan = await findPlan(userId);
       if (!plan) return null;
-      const [phase] = await db
-        .select({ id: phases.id })
-        .from(phases)
-        .where(and(eq(phases.planId, plan.id), eq(phases.userId, userId), eq(phases.number, phaseNumber)));
-      if (!phase) return null;
-      const doomed = await db
-        .select({ id: planWeeks.id, weekNo: planWeeks.weekNo })
-        .from(planWeeks)
-        .where(and(eq(planWeeks.phaseId, phase.id), eq(planWeeks.userId, userId)))
-        .orderBy(desc(planWeeks.weekNo));
-      await db.transaction(async (tx) => {
-        for (const week of doomed) await removeWeek(tx, userId, plan.id, week);
+      const found = await db.transaction(async (tx) => {
+        const [phase] = await tx
+          .select({ id: phases.id })
+          .from(phases)
+          .where(and(eq(phases.planId, plan.id), eq(phases.userId, userId), eq(phases.number, phaseNumber)));
+        if (!phase) return false;
+        const doomed = await tx
+          .select({ id: planWeeks.id })
+          .from(planWeeks)
+          .where(and(eq(planWeeks.phaseId, phase.id), eq(planWeeks.userId, userId)));
+        const doomedIds = doomed.map((week) => week.id);
+        if (doomedIds.length) {
+          await tx.delete(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.planWeekId, doomedIds)));
+          const [firstDoomed] = await tx
+            .select({ weekNo: sql<number>`min(${planWeeks.weekNo})`.mapWith(Number) })
+            .from(planWeeks)
+            .where(inArray(planWeeks.id, doomedIds));
+          await tx.delete(planWeeks).where(and(eq(planWeeks.userId, userId), inArray(planWeeks.id, doomedIds)));
+          const later = and(eq(planWeeks.planId, plan.id), eq(planWeeks.userId, userId), gt(planWeeks.weekNo, firstDoomed!.weekNo));
+          const shiftDays = doomedIds.length * 7;
+          await shiftTasks(tx, userId, db.select({ id: planWeeks.id }).from(planWeeks).where(later), -shiftDays);
+          await tx
+            .update(planWeeks)
+            .set({ weekNo: sql`${planWeeks.weekNo} - ${doomedIds.length}::int`, startDate: shiftedDate(planWeeks.startDate, -shiftDays) })
+            .where(later);
+        }
         await tx.delete(phases).where(and(eq(phases.id, phase.id), eq(phases.userId, userId)));
         await tx
           .update(phases)
           .set({ number: sql`${phases.number} - 1` })
           .where(and(eq(phases.planId, plan.id), eq(phases.userId, userId), gt(phases.number, phaseNumber)));
+        await syncDates(tx, userId, plan.id);
+        return true;
       });
-      return getPlan(userId);
+      return found ? getPlan(userId) : null;
     },
 
     async addWeek(userId: string, body: unknown) {

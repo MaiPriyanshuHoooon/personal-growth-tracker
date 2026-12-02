@@ -165,10 +165,10 @@ const Count = z.number().int().min(0);
 export const PlanResponse = z.object({
   plan: z.object({ id: z.uuid(), name: z.string(), startDate: IsoDate, endDate: IsoDate, dailyCapacityMin: z.number().int() }),
   phases: z.array(
-    z.object({ number: z.number().int(), name: z.string(), startDate: IsoDate, endDate: IsoDate, targets: z.string(), checkpoint: z.string() }),
+    z.object({ id: z.uuid(), number: z.number().int(), name: z.string(), startDate: IsoDate, endDate: IsoDate, targets: z.string(), checkpoint: z.string() }),
   ),
   weeks: z.array(
-    z.object({ weekNo: z.number().int(), phaseNumber: z.number().int(), startDate: IsoDate, topics: z.string(), totalTasks: Count, doneTasks: Count }),
+    z.object({ id: z.uuid(), weekNo: z.number().int(), phaseNumber: z.number().int(), startDate: IsoDate, topics: z.string(), totalTasks: Count, doneTasks: Count }),
   ),
   checkpoints: z.array(z.object({ date: IsoDate, title: z.string() })),
   progress: z.object({ totalTasks: Count, doneTasks: Count }),

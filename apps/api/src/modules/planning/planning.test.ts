@@ -4,7 +4,7 @@ import { createTestDb } from "../../db/test-db";
 import type { PlanResponse } from "@pgt/contracts";
 import { phases, planWeeks, plans, restDays, tasks, users } from "../../db/schema";
 import { createTracksService } from "../tracks/index";
-import { addDays, createPlanningService } from "./index";
+import { addDays, createPlanningService, PhaseLimitError } from "./index";
 
 const ALICE = "user-alice";
 const BOB = "user-bob";
@@ -321,6 +321,21 @@ describe("planning service: phases", () => {
     expect((await tasksOf(ALICE)).filter((t) => t.planWeekId !== null)).toHaveLength(0);
   });
 
+  it("re-dates empty phases to the day after the plan end when weeks change", async () => {
+    await seedBlank(ALICE, 2);
+    await editor().addPhase(ALICE, { name: "B" });
+    const view = (await editor().deleteWeek(ALICE, 2))!;
+    expect(view.plan.endDate).toBe("2026-12-13");
+    expect(view.phases[1]).toMatchObject({ startDate: "2026-12-14", endDate: "2026-12-14" });
+  });
+
+  it("phases and weeks carry ids", async () => {
+    await seedBlank(ALICE, 1);
+    const view = (await planning.getPlan(ALICE))!;
+    expect(view.phases[0]!.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(view.weeks[0]!.id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it.each([
     ["deletePhase on a missing phase", () => editor().deletePhase(ALICE, 9)],
     ["deletePhase on another user's phase", () => editor().deletePhase(BOB, 1)],
@@ -330,6 +345,13 @@ describe("planning service: phases", () => {
     const before = await planning.getPlan(ALICE);
     expect(await act()).toBeNull();
     expect(await planning.getPlan(ALICE)).toEqual(before);
+  });
+
+  it("addPhase stops at 52 phases", async () => {
+    await seedBlank(ALICE, 1);
+    for (let n = 2; n <= 52; n += 1) await editor().addPhase(ALICE, { name: `P${n}` });
+    await expect(editor().addPhase(ALICE, { name: "One too many" })).rejects.toBeInstanceOf(PhaseLimitError);
+    expect((await planning.getPlan(ALICE))!.phases).toHaveLength(52);
   });
 
   it.each([

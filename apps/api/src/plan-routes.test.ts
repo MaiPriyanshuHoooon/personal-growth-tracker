@@ -360,6 +360,8 @@ describe("roadmap editor routes", () => {
   it.each([
     ["PATCH", "/plan", { name: "x" }],
     ["PATCH", "/plan/phases/1", { name: "x" }],
+    ["POST", "/plan/phases", { name: "x" }],
+    ["DELETE", "/plan/phases/1", undefined],
     ["POST", "/plan/weeks", { topics: "x" }],
     ["PATCH", "/plan/weeks/1", { topics: "x" }],
     ["DELETE", "/plan/weeks/1", undefined],
@@ -379,6 +381,11 @@ describe("roadmap editor routes", () => {
     ["PATCH", "/plan/weeks/abc", { topics: "x" }],
     ["DELETE", "/plan/weeks/4", undefined],
     ["DELETE", "/plan/weeks/abc", undefined],
+    ["DELETE", "/plan/phases/2", undefined],
+    ["DELETE", "/plan/phases/0", undefined],
+    ["DELETE", "/plan/phases/abc", undefined],
+    ["DELETE", "/plan/phases/99999999999", undefined],
+    ["PATCH", "/plan/weeks/99999999999", { topics: "x" }],
   ])("%s %s on a missing phase or week returns 404 and changes nothing", async (method, path, body) => {
     const before = await seedBlank();
     await expectProblem(await owner.send(method, path, body), 404);

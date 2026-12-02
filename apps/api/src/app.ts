@@ -18,7 +18,7 @@ import { pgErrorCode } from "./db/pg-error.js";
 import * as schema from "./db/schema.js";
 import { createTracksService, DuplicateMetricError, TrackHasTasksError } from "./modules/tracks/index.js";
 import { createTasksService, DayFullError, istToday } from "./modules/tasks/index.js";
-import { createPlanningService } from "./modules/planning/index.js";
+import { createPlanningService, PhaseLimitError } from "./modules/planning/index.js";
 import { createGuitarService } from "./modules/guitar/index.js";
 import { createRevisionService } from "./modules/revision/index.js";
 import { createCareerService } from "./modules/career/index.js";
@@ -115,7 +115,8 @@ const buildServices = (basePath: string, options: AppOptions) => {
   return { account, auth, clock, tracks, tasks, planning, revision, interview, guitar, insights, career, chat };
 };
 
-const positiveInt = (raw: string) => (/^[1-9]\d*$/.test(raw) ? Number(raw) : null);
+const PG_INT_MAX = 2_147_483_647;
+const positiveInt = (raw: string) => (/^[1-9]\d{0,9}$/.test(raw) && Number(raw) <= PG_INT_MAX ? Number(raw) : null);
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
 
@@ -465,6 +466,7 @@ export const createApp = (options: AppOptions = {}) => {
   api.notFound(() => problem(404, "Not Found"));
 
   api.onError((err) => {
+    if (err instanceof PhaseLimitError) return problem(409, "Phase limit reached");
     if (err instanceof HTTPException) return problem(err.status, STATUS_CODES[err.status] ?? "Error");
     if (err instanceof z.ZodError) return problem(400, "Bad Request");
     if (err instanceof ConfirmationMismatchError) return problem(400, "Bad Request");
