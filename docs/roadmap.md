@@ -12,7 +12,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 | M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | ✅ (agents hosting pending) |
 | M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ✅ |
 | M6 | Chatbot + remaining agents + career board + usage dashboard | ✅ (live Gemini evals + hosting pending) |
-| M7 | Hardening: offline sync, backups, security, performance | ⬜ |
+| M7 | Hardening: offline sync, security, performance | 🟨 |
 
 ## M0 — Foundation
 - ✅ Public GitHub repo, plan in `docs/plan.md`
@@ -82,10 +82,11 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ✅ Room themes (Spruce, Ember, Violet, Crimson, Graphite, Case File) — `f9c7bdf`
 - ✅ Topics and resources on every task, `GET /tasks`, roadmap weeks, GET cache — `0d2f12f`, `daffb1c`
 - ✅ UI overhaul: 4 destinations + URLs, ⌘K command bar (Ask AI, Proposals, Jump to, Quick add), profile sheet, Today home, Topics path, Studio tiles, Progress bento, skeletons, entry chunk 24 kB gzip — `0456d38`, `32ef393`, `a251c32`; deployed 1 Dec 2026
-- ⬜ Full-codebase review (reviewer) and security audit (security-auditor), fixes test-first
-- ⬜ PWA offline reads + queued ticks
+- ✅ Full-codebase review (reviewer) and security audit (security-auditor), fixes test-first — `ebf9f59`, `45fceaf`
+- ✅ PWA offline reads + queued ticks, installable — `b93ffb7`
 - ➖ Reminders dropped by Priyanshu (2 Dec 2026): no push, Telegram or email
 - ➖ Backups dropped by Priyanshu (2 Dec 2026); Neon's built-in restore window is the only safety net
-- ⬜ Export my data + account delete
-- ⬜ Security headers test, Lighthouse budget, signed images
+- ✅ Export my data + account delete (type email to confirm) — `c12cee7`, `a7e2f79`
+- ✅ Exact ForenSight rooms, WebGL living worlds (winter, autumn, spring, monsoon, ocean, aurora, cosmos) with working Reduced mode, password eye button — `a7e2f79`; local dev on persisted PGlite — `999e150`; deployed 2 Dec 2026
+- 🟨 Security headers test ✅; ⬜ Lighthouse budget, signed images
 - Acceptance: LCP < 2.5 s, API p95 < 300 ms, checklist all ✅

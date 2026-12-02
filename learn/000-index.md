@@ -87,6 +87,12 @@ flowchart LR
   KR --> CQ[069 Container queries]
   DT --> TR[070 Theme rooms + CSP hash]
   SEC -.CSP.-> TR
+  PE --> GLS[071 WebGL shader scenes]
+  CV -.replaced by.-> GLS
+  GLS --> GW2[072 Gerstner + fbm]
+  PWA --> SWQ[073 SW read cache + tick queue]
+  OPT --> SWQ
+  TI --> ACC[074 Export + cascade delete]
 ```
 
 | # | Concept | One-line why | Link |
@@ -161,3 +167,7 @@ flowchart LR
 | 068 | History routing + kept-mounted lazy pages | `pushState`/`popstate` instead of a router; `Kept` mounts on first visit then toggles `hidden`; `React.lazy` chunks per page | [068](068-history-routing-kept-mounted-lazy-pages.md) |
 | 069 | Container queries + 12-column grid | `.main` is an inline-size container; at ≥ 900px `.stack` = `repeat(12, minmax(0, 1fr))`, `.span-4/6/8`; 1280px cap | [069](069-container-queries-12-column-grid.md) |
 | 070 | Theme rooms + CSP-hashed pre-paint script | `data-mode`/`data-accent`/`data-room` on `<html>` swap tokens; inline head script sets them before paint; CSP allows it only by sha256 | [070](070-theme-rooms-data-attributes-csp-hash.md) |
+| 071 | WebGL full-screen shader scenes | One triangle + a fragment shader per world; `uTime`/`uResolution`/`uDensity`; `sceneMode` full / reduced (0.4, 0.5×, 24 fps) / still; Canvas-2D fallback | [071](071-webgl-fullscreen-shader-scenes.md) |
+| 072 | Gerstner waves + procedural nature | Sum of 8 Gerstner waves raymarched for the sea; hashed cells for snow/leaves/rain; fbm, domain warp and ridged noise for clouds, mist, aurora | [072](072-gerstner-waves-and-procedural-nature.md) |
+| 073 | Service-worker read cache + offline tick queue | Allow-listed `GET /api` network-first into `pgt-api`; offline ticks in `pgt-tick-queue`, replayed in order on start and `online`; install via Chrome/Edge icon or iOS Add to Home Screen | [073](073-pwa-service-worker-offline-tick-queue.md) |
+| 074 | Account export + cascade delete | `GET /export` = every table `where user_id`, no secrets; `DELETE /account` needs your exact email; one `users` delete, `ON DELETE CASCADE` does the rest | [074](074-account-export-and-cascade-delete.md) |
