@@ -97,3 +97,16 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ✅ Chat in a resizable right panel (⌘K) with history; Appearance popover stays open; Settings list page; scenes trimmed to calm, autumn, spring, ocean, aurora
 - ✅ Readable roadmap (phase sections, full-width weeks, bullet topics), Progress graphics (forecast chart, streak ring + 30-day strip), heatmap white ring + month labels
 - ✅ Roadmap editor: starter or blank template, plan details, phases, weeks, tasks, start over (API + Customize page)
+
+## M9 — Feedback round (3 Dec 2026)
+- ✅ Instant reload: signed-in hint, persisted reads with background refresh, idle preload of page chunks
+- ✅ Mobile perf: WebGL scene still on phones, no SVG refraction under 768 px (re-measure Lighthouse on live)
+- ✅ Sidebar: clicking a module only opens its sub-modules (phones still navigate)
+- ✅ Chat is its own module (history in the sidebar, composer pinned, icon send); right panel and per-agent pages removed; `/agents/*` redirects to `/chat`
+- ✅ Appearance: accent follows the theme (Graphite → white, Case File → graphite, rooms → own colour); accent picker and Spring scene removed
+- ✅ Roadmap Plan: one card, one week per page (First/Previous/Next/Last), day headings + task bullets
+- ✅ Customize: add/delete phase (409 while it has weeks), paged weeks with 7 labelled days and one-row add per day
+- ✅ Learn: gaps removed from Review; Topics is a two-column strike-through checklist (localStorage)
+- ✅ Studio: Tuner · Practice (timer + metronome, keep running in background) · Tabs; Exercises and Repertoire removed
+- ✅ Progress split into Overview · Activity · Charts
+- ⬜ Deploy + live Lighthouse mobile check
