@@ -47,3 +47,6 @@
 - A blank roadmap with no start date defaults to 2026-11-30 (the starter constant); the editor always sends one, but default to today if the API is used directly. (2 Dec 2026)
 - Pre-commit runs only related tests; a contracts change that breaks API tests (API imports the contracts dist) is caught by CI after push, not before commit. (2 Dec 2026)
 - Topic coverage (Learn > Topics checklist) is per-device localStorage under `pgt-topics-done`; move it to the API if it must sync across devices. (3 Dec 2026)
+- Phases have no unique index on (plan_id, number): two add-phase requests at the same instant can share a number. Add the index in a migration with renumbering in one transaction if it ever happens (audit M9 #5).
+- `deletePhase` removes weeks one by one inside one transaction (about 5 queries per week). Switch to bulk deletes by phase id plus one shift of later weeks if large phases hit the function timeout (audit M9 #7).
+- Persisted reads (`pgt-read:*`) sit in plaintext localStorage while signed in; they are wiped on sign-out, session loss and account delete. Fine for a personal device, not for shared ones.
