@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { InsightsPage } from "./InsightsPage";
+import { InsightsPage, type ProgressSection } from "./InsightsPage";
 import {
   addDays,
   callsTo,
@@ -25,12 +25,22 @@ const routesFor = (today: string, summary: unknown = insightsSummaryJson()) => (
   [`GET /api/activity?from=${addDays(today, -370)}&to=${today}`]: () => json([]),
 });
 
-const renderPage = async (today = MONDAY, summary: unknown = insightsSummaryJson(), extra: Parameters<typeof stubFetch>[0] = {}) => {
+const renderPage = async (
+  today = MONDAY,
+  summary: unknown = insightsSummaryJson(),
+  extra: Parameters<typeof stubFetch>[0] = {},
+  section: ProgressSection = "overview",
+) => {
   const fetchMock = stubFetch({ ...routesFor(today, summary), ...extra });
-  render(<InsightsPage today={today} />);
-  await screen.findByRole("region", { name: "Forecast" });
+  render(<InsightsPage today={today} section={section} />);
+  if (section === "overview") await screen.findByRole("region", { name: "Forecast" });
+  if (section === "activity") await screen.findByRole("region", { name: "Activity" });
+  if (section === "charts") await screen.findByRole("region", { name: "Topics" });
   return fetchMock;
 };
+
+const renderCharts = (extra: Parameters<typeof stubFetch>[0] = {}) => renderPage(MONDAY, insightsSummaryJson(), extra, "charts");
+const renderActivity = (today = MONDAY, extra: Parameters<typeof stubFetch>[0] = {}) => renderPage(today, insightsSummaryJson(), extra, "activity");
 
 const region = (name: string) => within(screen.getByRole("region", { name }));
 
@@ -77,7 +87,7 @@ describe("InsightsPage: forecast card", () => {
 
   it("shows an alert when the summary fails", async () => {
     stubFetch({ ...routesFor(MONDAY), [`GET /api/insights/summary?date=${MONDAY}`]: () => problem(500, "Internal Server Error") });
-    render(<InsightsPage today={MONDAY} />);
+    render(<InsightsPage today={MONDAY} section="overview" />);
     expect(await screen.findByRole("alert")).toBeDefined();
   });
 });
@@ -132,29 +142,44 @@ describe("InsightsPage: auto insights", () => {
 });
 
 describe("InsightsPage: sections", () => {
-  it("keeps the activity heatmap", async () => {
-    await renderPage();
+  it("activity shows the heatmap", async () => {
+    await renderActivity();
     expect(await screen.findByRole("heading", { name: "Activity" })).toBeDefined();
     expect(await screen.findByRole("group", { name: "Activity heatmap" })).toBeDefined();
   });
 
-  it("loads the charts for today", async () => {
-    const fetchMock = await renderPage();
+  it("charts loads the charts for today", async () => {
+    const fetchMock = await renderCharts();
     expect(await screen.findByRole("heading", { name: "Am I doing what I planned each week?" })).toBeDefined();
     expect(callsTo(fetchMock, "GET", `/api/insights/charts?date=${MONDAY}`)).toHaveLength(1);
   });
 
   it("does not render the Career board", async () => {
-    const fetchMock = await renderPage();
+    const fetchMock = await renderCharts();
     await screen.findByRole("heading", { name: "Am I doing what I planned each week?" });
     expect(screen.queryByRole("region", { name: "Career" })).toBeNull();
     expect(screen.queryByRole("form", { name: "Add application" })).toBeNull();
     expect(callsTo(fetchMock, "GET", "/api/career/applications")).toHaveLength(0);
   });
 
-  it("shows the topic constellation", async () => {
-    await renderPage();
+  it("charts shows the topic constellation", async () => {
+    await renderCharts();
     expect(await screen.findByRole("img", { name: "Topic constellation" })).toBeDefined();
+  });
+
+  it.each<[ProgressSection, string[], string[], string[]]>([
+    ["overview", ["Forecast", "Streak", "What needs attention"], ["Activity", "Sunday report", "Topics"], ["/api/insights/summary", "/api/insights/charts"]],
+    ["activity", ["Activity"], ["Forecast", "Streak", "Topics"], ["/api/activity"]],
+    ["charts", ["Topics"], ["Forecast", "Streak", "Activity"], ["/api/insights/summary", "/api/insights/charts"]],
+  ])("%s renders only its own cards and requests", async (section, shown, hidden, fetched) => {
+    const fetchMock = await renderPage(SUNDAY, insightsSummaryJson(), { [`GET /api/insights/report?week=${SUNDAY}`]: () => json(sundayReportJson()) }, section);
+    for (const name of shown) expect(screen.getByRole("region", { name })).toBeDefined();
+    for (const name of hidden) expect(screen.queryByRole("region", { name })).toBeNull();
+    const everyUrl = ["/api/insights/summary", "/api/insights/charts", "/api/activity", "/api/insights/report"];
+    for (const url of everyUrl) {
+      const calls = fetchMock.mock.calls.filter(([input]) => String(input).includes(url));
+      expect(calls.length > 0).toBe(fetched.includes(url) || (section === "activity" && url === "/api/insights/report"));
+    }
   });
 });
 
@@ -166,15 +191,18 @@ describe("InsightsPage: bento layout", () => {
     "When in the day do I get work done?",
     "Which topics am I remembering?",
   ])("the chart %s is its own half-width card", async (question) => {
-    await renderPage();
+    await renderCharts();
     const card = (await screen.findByRole("heading", { name: question })).closest(".card");
     expect(card).not.toBeNull();
     expect(card!.classList.contains("span-6")).toBe(true);
     expect(within(card as HTMLElement).getAllByRole("heading", { level: 3 })).toHaveLength(1);
   });
 
-  it.each(["Forecast", "Activity"])("%s stays full width", async (name) => {
-    await renderPage();
+  it.each<[string, ProgressSection]>([
+    ["Forecast", "overview"],
+    ["Activity", "activity"],
+  ])("%s stays full width", async (name, section) => {
+    await renderPage(MONDAY, insightsSummaryJson(), {}, section);
     const card = await screen.findByRole("region", { name });
     expect([...card.classList].filter((name) => name.startsWith("span-"))).toEqual([]);
   });
@@ -183,29 +211,25 @@ describe("InsightsPage: bento layout", () => {
 describe("InsightsPage: skeletons", () => {
   const busyCards = () => [...document.querySelectorAll('.card[aria-busy="true"]')];
 
-  it.each([
-    ["the summary", `GET /api/insights/summary?date=${MONDAY}`],
-    ["the charts", `GET /api/insights/charts?date=${MONDAY}`],
-  ])("shows a busy card while %s is pending", async (_label, route) => {
+  it.each<[string, string, ProgressSection]>([
+    ["the summary", `GET /api/insights/summary?date=${MONDAY}`, "overview"],
+    ["the charts", `GET /api/insights/charts?date=${MONDAY}`, "charts"],
+  ])("shows a busy card while %s is pending", async (_label, route, section) => {
     stubFetch({ ...routesFor(MONDAY), [route]: never });
-    render(<InsightsPage today={MONDAY} />);
+    render(<InsightsPage today={MONDAY} section={section} />);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(busyCards().length).toBeGreaterThan(0);
   });
 
-  it("puts the summary skeleton where the Forecast card goes, before Activity", async () => {
-    stubFetch({ ...routesFor(MONDAY), [`GET /api/insights/summary?date=${MONDAY}`]: never });
-    render(<InsightsPage today={MONDAY} />);
-    const activity = await screen.findByRole("region", { name: "Activity" });
-    const first = busyCards()[0];
-    expect(first).toBeDefined();
-    expect(first!.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("leaves no busy card once everything has loaded", async () => {
-    await renderPage();
-    await screen.findByRole("heading", { name: "Which topics am I remembering?" });
-    await screen.findByRole("group", { name: "Activity heatmap" });
+  it.each<[ProgressSection, string]>([
+    ["overview", "What needs attention"],
+    ["activity", "Activity"],
+    ["charts", "Topics"],
+  ])("leaves no busy card in %s once loaded", async (section, anchor) => {
+    await renderPage(MONDAY, insightsSummaryJson(), {}, section);
+    await screen.findByRole("region", { name: anchor });
+    if (section === "charts") await screen.findByRole("heading", { name: "Which topics am I remembering?" });
+    if (section === "activity") await screen.findByRole("group", { name: "Activity heatmap" });
     expect(busyCards()).toEqual([]);
   });
 });
@@ -214,7 +238,7 @@ describe("InsightsPage: Sunday report", () => {
   const numbers = ["23 Nov – 29 Nov", "105 of 120 min", "Streak 4 days", "6 cards reviewed", "Recall 83%", "1 mock", "Best 90 bpm"];
 
   it("on a Monday the report is hidden until Last week is pressed", async () => {
-    const fetchMock = await renderPage(MONDAY, insightsSummaryJson(), {
+    const fetchMock = await renderActivity(MONDAY, {
       "GET /api/insights/report?week=2026-11-29": () => json(sundayReportJson()),
     });
     expect(screen.queryByRole("region", { name: "Sunday report" })).toBeNull();
@@ -225,7 +249,7 @@ describe("InsightsPage: Sunday report", () => {
   });
 
   it("on a Sunday the report for this week shows by itself", async () => {
-    const fetchMock = await renderPage(SUNDAY, insightsSummaryJson(), {
+    const fetchMock = await renderActivity(SUNDAY, {
       [`GET /api/insights/report?week=${SUNDAY}`]: () => json(sundayReportJson({ week: { start: "2026-11-30", end: SUNDAY } })),
     });
     const card = within(await screen.findByRole("region", { name: "Sunday report" }));
@@ -237,7 +261,7 @@ describe("InsightsPage: Sunday report", () => {
     ["plural mocks", { mocks: 2 }, ["2 mocks"]],
     ["no reviews and no clean tempo", { recall: null, bestBpm: null, cardsReviewed: 0 }, ["Recall —", "Best — bpm", "0 cards reviewed"]],
   ])("report wording: %s", async (_label, overrides, texts) => {
-    await renderPage(MONDAY, insightsSummaryJson(), {
+    await renderActivity(MONDAY, {
       "GET /api/insights/report?week=2026-11-29": () => json(sundayReportJson(overrides)),
     });
     fireEvent.click(screen.getByRole("button", { name: "Last week" }));
@@ -246,7 +270,7 @@ describe("InsightsPage: Sunday report", () => {
   });
 
   it("a failed report shows an alert", async () => {
-    await renderPage(MONDAY, insightsSummaryJson(), {
+    await renderActivity(MONDAY, {
       "GET /api/insights/report?week=2026-11-29": () => problem(500, "Internal Server Error"),
     });
     fireEvent.click(screen.getByRole("button", { name: "Last week" }));

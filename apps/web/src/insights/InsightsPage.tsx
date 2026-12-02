@@ -145,13 +145,15 @@ const useSundayReport = (today: string) => {
   return { report, error, lastWeek };
 };
 
-export const InsightsPage = ({ today }: { today: string }) => {
+export type ProgressSection = "overview" | "activity" | "charts";
+
+const useInsightsData = (today: string, enabled: boolean) => {
   const [summary, setSummary] = useState<InsightsSummary | null>(null);
   const [charts, setCharts] = useState<InsightsCharts | null>(null);
   const [error, setError] = useState("");
-  const sunday = useSundayReport(today);
 
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     getInsightsSummary(today).then(
       (next) => live && setSummary(next),
@@ -164,35 +166,23 @@ export const InsightsPage = ({ today }: { today: string }) => {
     return () => {
       live = false;
     };
-  }, [today]);
+  }, [today, enabled]);
 
+  return { summary, charts, error };
+};
+
+const Alert = ({ message }: { message: string }) =>
+  message ? (
+    <p role="alert" className="field-error t-subhead">
+      {message}
+    </p>
+  ) : null;
+
+const ActivitySection = ({ today }: { today: string }) => {
+  const sunday = useSundayReport(today);
   return (
     <>
-      {error && (
-        <p role="alert" className="field-error t-subhead">
-          {error}
-        </p>
-      )}
-      {summary ? (
-        <>
-          <ForecastCard forecast={summary.forecast} weeks={charts?.planVsActual ?? null} />
-          <StreakCard streak={summary.streak} today={today} />
-          <InsightList insights={summary.insights} goal={summary.forecast.goal} />
-        </>
-      ) : (
-        !error && (
-          <>
-            <SkeletonCard className="skeleton-forecast" />
-            <SkeletonCard className="skeleton-streak" />
-            <SkeletonCard className="skeleton-insights" />
-          </>
-        )
-      )}
-      {sunday.error && (
-        <p role="alert" className="field-error t-subhead">
-          {sunday.error}
-        </p>
-      )}
+      <Alert message={sunday.error} />
       {sunday.report && <ReportCard report={sunday.report} />}
       <div className="report-actions">
         <Button className="btn-quiet" onClick={sunday.lastWeek}>
@@ -200,6 +190,41 @@ export const InsightsPage = ({ today }: { today: string }) => {
         </Button>
       </div>
       <Heatmap today={today} />
+    </>
+  );
+};
+
+export const InsightsPage = ({ today, section }: { today: string; section: ProgressSection }) => {
+  const { summary, charts, error } = useInsightsData(today, section !== "activity");
+
+  if (section === "activity") return <ActivitySection today={today} />;
+
+  if (section === "overview") {
+    return (
+      <>
+        <Alert message={error} />
+        {summary ? (
+          <>
+            <ForecastCard forecast={summary.forecast} weeks={charts?.planVsActual ?? null} />
+            <StreakCard streak={summary.streak} today={today} />
+            <InsightList insights={summary.insights} goal={summary.forecast.goal} />
+          </>
+        ) : (
+          !error && (
+            <>
+              <SkeletonCard className="skeleton-forecast" />
+              <SkeletonCard className="skeleton-streak" />
+              <SkeletonCard className="skeleton-insights" />
+            </>
+          )
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Alert message={error} />
       {charts ? (
         <GlassCard className="stack-lg" label="Topics">
           <h2 className="t-headline">Topics</h2>
