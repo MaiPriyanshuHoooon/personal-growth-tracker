@@ -80,6 +80,14 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
   const counter = useRef(0);
   const adopted = useRef<string | null>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!conversationId) {
@@ -139,23 +147,30 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
       if (!id) {
         const created = await createConversation(titleFrom(text));
         id = created.id;
-        adopted.current = id;
-        setConversation(created);
         notifyConversationsChanged();
-        onConversation(id);
+        if (mounted.current) {
+          adopted.current = id;
+          setConversation(created);
+          onConversation(id);
+        }
       }
       const done = await streamChat(id, text, (delta) => {
         reply += delta;
-        setStreaming(reply);
+        if (mounted.current) setStreaming(reply);
       });
+      if (!mounted.current) return notifyConversationsChanged();
       setMessages((list) => [...list, { id: done.messageId, role: "model", text: reply }]);
       notifyConversationsChanged();
     } catch (error) {
-      setDraft(text);
-      setFailure(failureMessage(error));
+      if (mounted.current) {
+        setDraft(text);
+        setFailure(failureMessage(error));
+      }
     } finally {
-      setStreaming("");
-      setBusy(false);
+      if (mounted.current) {
+        setStreaming("");
+        setBusy(false);
+      }
     }
   };
 

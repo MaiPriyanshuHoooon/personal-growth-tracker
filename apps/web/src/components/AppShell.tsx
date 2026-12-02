@@ -9,6 +9,7 @@ import { LiquidDefs } from "./LiquidGlass";
 import { chatIdOf, entryPath, modules, resolveRoute, type AppModule } from "./modules";
 import { ChatHistoryNav } from "../chat/ChatHistoryNav";
 import { DATA_REFRESHED } from "../lib/api";
+import { resetPractice } from "../guitar/practiceStore";
 import type { ProgressSection } from "../insights/InsightsPage";
 import type { Motion } from "../lib/theme";
 import { snappy } from "../lib/motion";
@@ -235,7 +236,6 @@ export const AppShell = () => {
       const next = readPath();
       setPath(next);
       setExpandedId(resolveRoute(next)?.module.id ?? null);
-      setChatKey((key) => key + 1);
     };
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -251,7 +251,9 @@ export const AppShell = () => {
     };
   }, []);
 
-  useEffect(() => whenIdle(preloadPages), []);
+  useEffect(() => ((navigator as NavigatorHints).connection?.saveData ? undefined : whenIdle(preloadPages)), []);
+
+  useEffect(() => resetPractice, []);
 
   useEffect(() => {
     let timer = 0;
@@ -330,23 +332,23 @@ export const AppShell = () => {
         <AppearanceMenu />
       </div>
 
-      <main key={dataVersion} id="main" className="main">
+      <main id="main" className="main">
         <Kept active={active === "today"} className="page">
           <PageHead {...head(moduleById("today"))} />
           <div className="stack">
-            <TodayPage today={isoToday} />
+            <TodayPage key={dataVersion} today={isoToday} />
           </div>
         </Kept>
         <Kept active={active === "roadmap"} className="page">
           <PageHead {...head(moduleById("roadmap"))} />
           <Kept active={active === "roadmap" && subPath === "/roadmap"} className="stack">
             <Lazy>
-              <PlanPage today={isoToday} />
+              <PlanPage key={dataVersion} today={isoToday} />
             </Lazy>
           </Kept>
           <Kept active={active === "roadmap" && subPath === "/roadmap/edit"} className="stack">
             <Lazy>
-              <RoadmapEditor />
+              <RoadmapEditor today={isoToday} />
             </Lazy>
           </Kept>
         </Kept>
@@ -364,7 +366,7 @@ export const AppShell = () => {
           </Kept>
           <Kept active={active === "learn" && subPath === "/learn/topics"} className="stack">
             <Lazy>
-              <TopicsPath today={isoToday} />
+              <TopicsPath key={dataVersion} today={isoToday} />
             </Lazy>
           </Kept>
         </Kept>
@@ -380,10 +382,12 @@ export const AppShell = () => {
         )}
         <Kept active={active === "chat"} className="page page-chat">
           <PageHead {...head(moduleById("chat"))} />
-          <details className="chat-mobile-history">
-            <summary className="t-subhead">History</summary>
-            <ChatHistoryNav activeId={chatIdOf(path)} onOpen={openThread} />
-          </details>
+          {phone() && (
+            <details className="chat-mobile-history">
+              <summary className="t-subhead">History</summary>
+              <ChatHistoryNav activeId={chatIdOf(path)} onOpen={openThread} />
+            </details>
+          )}
           <Lazy>
             <ChatPage key={chatKey} conversationId={chatId} onConversation={(id) => navigate(`/chat/${id}`)} />
           </Lazy>
@@ -393,7 +397,7 @@ export const AppShell = () => {
           {Object.entries(progressSections).map(([sectionPath, section]) => (
             <Kept key={section} active={active === "progress" && subPath === sectionPath} className="stack">
               <Lazy>
-                <InsightsPage today={isoToday} section={section} />
+                <InsightsPage key={dataVersion} today={isoToday} section={section} />
               </Lazy>
             </Kept>
           ))}

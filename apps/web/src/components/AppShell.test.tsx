@@ -355,6 +355,23 @@ describe("AppShell: pages stay mounted", () => {
   });
 });
 
+describe("AppShell: background refresh", () => {
+  it.each([
+    ["a background data refresh", () => window.dispatchEvent(new Event("pgt:data-refreshed"))],
+    ["going back to another module and forward again", () => {
+      popTo("/career");
+      popTo("/chat");
+    }],
+  ])("keeps the chat draft through %s", async (_label, act) => {
+    renderAt("/chat");
+    const box = await main().findByRole("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: "half-typed question" } });
+    act();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect((main().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("half-typed question");
+  });
+});
+
 describe("AppShell: top-right chrome", () => {
   it("has only the Appearance button and no Chat panel", () => {
     renderAt("/");

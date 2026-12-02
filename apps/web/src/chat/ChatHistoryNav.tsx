@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Conversation } from "@pgt/contracts";
 import { Plus } from "lucide-react";
-import { clearApiCache, listConversations } from "../lib/api";
+import { listConversations } from "../lib/api";
 import { CONVERSATIONS_CHANGED } from "./conversationsChanged";
 import "./chat.css";
 
@@ -22,15 +22,11 @@ export const ChatHistoryNav = ({ activeId, onOpen }: Props) => {
         () => undefined,
       );
     };
-    const reload = () => {
-      clearApiCache();
-      load();
-    };
     load();
-    window.addEventListener(CONVERSATIONS_CHANGED, reload);
+    window.addEventListener(CONVERSATIONS_CHANGED, load);
     return () => {
       live = false;
-      window.removeEventListener(CONVERSATIONS_CHANGED, reload);
+      window.removeEventListener(CONVERSATIONS_CHANGED, load);
     };
   }, []);
 

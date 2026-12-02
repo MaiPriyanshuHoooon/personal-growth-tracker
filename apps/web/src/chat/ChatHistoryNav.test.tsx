@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createConversation } from "../lib/api";
 import { ChatHistoryNav, notifyConversationsChanged } from "./ChatHistoryNav";
 import { callsTo, conversationJson, json, stubFetch } from "../lib/fetch-stub.fixture";
 
@@ -33,9 +34,10 @@ describe("ChatHistoryNav", () => {
   });
 
   it("refetches when conversations change", async () => {
-    const fetchMock = stubFetch({ "GET /api/chat": () => json([older]) });
+    const fetchMock = stubFetch({ "GET /api/chat": () => json([older]), "POST /api/chat": () => json(newer, 201) });
     render(<ChatHistoryNav activeId={null} onOpen={vi.fn()} />);
     await screen.findByText("Older chat");
+    await createConversation();
     act(() => notifyConversationsChanged());
     await waitFor(() => expect(callsTo(fetchMock, "GET", "/api/chat")).toHaveLength(2));
   });

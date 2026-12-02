@@ -66,6 +66,22 @@ describe("ChatPage: conversations", () => {
     expect(callsTo(fetchMock, "GET", threadUrl(created.id))).toHaveLength(0);
     window.removeEventListener("pgt:conversations-changed", changed);
   });
+
+  it("an unmounted page does not report the conversation it created", async () => {
+    const created = conversationJson();
+    const onConversation = vi.fn();
+    let finishCreate: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => {
+      finishCreate = resolve;
+    });
+    const fetchMock = await renderChat([], { "POST /api/chat": async () => (await pending, json(created, 201)) }, null, onConversation);
+    send("Hello");
+    await waitFor(() => expect(callsTo(fetchMock, "POST", "/api/chat")).toHaveLength(1));
+    cleanup();
+    finishCreate();
+    await waitFor(() => expect(callsTo(fetchMock, "POST", sendUrl(created.id))).toHaveLength(1));
+    expect(onConversation).not.toHaveBeenCalled();
+  });
 });
 
 describe("ChatPage: titles", () => {

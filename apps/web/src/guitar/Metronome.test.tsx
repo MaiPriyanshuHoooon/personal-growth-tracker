@@ -70,11 +70,23 @@ describe("Metronome", () => {
     audio.contexts[0]!.currentTime = 2;
     tick(25);
     const starts = audio.clicks.map((c) => c.start);
-    expect(starts).toEqual([0.05, 0.55, 1.05, 1.55, 2.05].map((t) => expect.closeTo(t, 6)));
-    expect(audio.clicks.map((c) => c.frequency)).toEqual([1500, 1000, 1000, 1000, 1500]);
+    expect(starts).toEqual([0.05, 2.05].map((t) => expect.closeTo(t, 6)));
+    expect(audio.clicks.map((c) => c.frequency)).toEqual([1500, 1500]);
     expect(audio.clicks.every((c) => c.stop > c.start)).toBe(true);
     expect(audio.envelope.setValueAtTime).toHaveBeenCalled();
     expect(audio.envelope.exponentialRampToValueAtTime).toHaveBeenCalled();
+  });
+
+  it("skips missed beats after a long timer gap instead of bursting them in the past", () => {
+    const audio = installAudio();
+    render(<Metronome />);
+    fireEvent.click(screen.getByRole("button", { name: "Start metronome" }));
+    const scheduledBefore = audio.clicks.length;
+    audio.contexts[0]!.currentTime = 300.46;
+    tick(25);
+    const late = audio.clicks.slice(scheduledBefore);
+    expect(late.length).toBeGreaterThan(0);
+    expect(late.every((c) => c.start >= 300.46)).toBe(true);
   });
 
   it("lights the beat dot when its click sounds", () => {

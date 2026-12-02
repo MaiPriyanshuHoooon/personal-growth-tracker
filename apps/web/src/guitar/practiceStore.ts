@@ -71,6 +71,7 @@ export const startMetronome = () => {
     if (state.bpm !== grid.bpm || state.beatsPerBar !== grid.beatsPerBar) {
       grid = { bpm: state.bpm, beatsPerBar: state.beatsPerBar, origin: grid.origin + (grid.next * 60) / grid.bpm, next: 0 };
     }
+    grid.next = Math.max(grid.next, Math.ceil(((context.currentTime - grid.origin) * grid.bpm) / 60));
     for (const beat of beatTimes(grid.bpm, grid.beatsPerBar, grid.origin, context.currentTime + LOOKAHEAD_S, grid.next)) {
       click(context, beat);
       const timer = window.setTimeout(() => {
