@@ -76,7 +76,69 @@ export const TASKS_CHANGED = "pgt:tasks-changed";
 
 export const notifyTasksChanged = () => window.dispatchEvent(new Event(TASKS_CHANGED));
 
-export const clearApiCache = () => cache.clear();
+export const DATA_REFRESHED = "pgt:data-refreshed";
+export const SIGNED_IN_KEY = "pgt-signed-in";
+
+const STORED_PREFIX = "pgt-read:";
+const PERSISTED_READ = /^\/(today|tasks|plan|revision\/due|tracks|insights\/(summary|charts)|activity)(\?|$)/;
+
+const storedRead = (path: string) => {
+  try {
+    return localStorage.getItem(STORED_PREFIX + path);
+  } catch {
+    return null;
+  }
+};
+
+const storeRead = (path: string, body: string) => {
+  try {
+    localStorage.setItem(STORED_PREFIX + path, body);
+  } catch {
+    void 0;
+  }
+};
+
+const forgetStoredReads = () => {
+  try {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(STORED_PREFIX))
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    void 0;
+  }
+};
+
+const forgetReads = () => {
+  cache.clear();
+  forgetStoredReads();
+};
+
+export const clearApiCache = forgetReads;
+
+export const forgetSession = () => {
+  forgetReads();
+  try {
+    localStorage.removeItem(SIGNED_IN_KEY);
+  } catch {
+    void 0;
+  }
+};
+
+const persist = (path: string, response: Promise<Response>) => {
+  const saved = storedRead(path);
+  response.then(
+    async (value) => {
+      if (!value.ok) return;
+      const body = await value.clone().text();
+      if (body === saved) return;
+      storeRead(path, body);
+      if (saved !== null) window.dispatchEvent(new Event(DATA_REFRESHED));
+    },
+    () => undefined,
+  );
+  if (saved === null) return response.then((value) => value.clone());
+  return Promise.resolve(new Response(saved, { status: 200, headers: { "content-type": "application/json" } }));
+};
 
 const send = (path: string, method: string, body?: unknown) =>
   fetch(`/api${path}`, {
@@ -88,7 +150,7 @@ const send = (path: string, method: string, body?: unknown) =>
 const request = (path: string, method = "GET", body?: unknown) => {
   if (method !== "GET") {
     return send(path, method, body).then((response) => {
-      if (response.ok) cache.clear();
+      if (response.ok) forgetReads();
       return response;
     });
   }
@@ -101,7 +163,7 @@ const request = (path: string, method = "GET", body?: unknown) => {
   };
   response.then((value) => value.ok || drop(), drop);
   cache.set(path, entry);
-  return response.then((value) => value.clone());
+  return PERSISTED_READ.test(path) ? persist(path, response) : response.then((value) => value.clone());
 };
 
 const authCall = async (path: string, body: unknown, rejected: string): Promise<AuthResult> => {
@@ -130,6 +192,7 @@ export const signOut = async () => {
   try {
     await request("/auth/sign-out", "POST", {});
   } finally {
+    forgetSession();
     localStorage.removeItem(TICK_QUEUE_KEY);
     await globalThis.caches?.delete(API_CACHE_NAME).catch(() => undefined);
   }
@@ -274,6 +337,10 @@ export const seedPlan = (input?: SeedRequest) => planWrite("/plan/seed", "POST",
 export const updatePlan = (input: PlanPatch) => planWrite("/plan", "PATCH", input);
 
 export const updatePhase = (number: number, input: PhasePatch) => planWrite(`/plan/phases/${number}`, "PATCH", input);
+
+export const addPhase = (input: { name: string; targets?: string; checkpoint?: string }) => planWrite("/plan/phases", "POST", input);
+
+export const deletePhase = (number: number) => planWrite(`/plan/phases/${number}`, "DELETE");
 
 export const addWeek = (input: WeekCreate) => planWrite("/plan/weeks", "POST", input);
 

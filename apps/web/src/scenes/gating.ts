@@ -9,6 +9,7 @@ export type SceneGate = {
   hardwareConcurrency?: number | undefined;
   deviceMemory?: number | undefined;
   batterySaver: boolean;
+  narrowScreen?: boolean;
 };
 
 const full: SceneSettings = { mode: "animated", density: 1, speed: 1, fps: 30 };
@@ -21,6 +22,7 @@ export const sceneMode = (gate: SceneGate): SceneSettings => {
     gate.motionSetting === "off" ||
     gate.saveData ||
     gate.batterySaver ||
+    gate.narrowScreen === true ||
     (gate.deviceMemory !== undefined && gate.deviceMemory <= 2)
   )
     return still;

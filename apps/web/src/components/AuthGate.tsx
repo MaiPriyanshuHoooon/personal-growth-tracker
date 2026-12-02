@@ -1,16 +1,34 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { getSession } from "../lib/api";
+import { SIGNED_IN_KEY, forgetSession, getSession } from "../lib/api";
 import { SignInPage } from "./SignInPage";
 
 type State = "loading" | "out" | "in";
 
+const hinted = (): State => {
+  try {
+    return localStorage.getItem(SIGNED_IN_KEY) === "1" ? "in" : "loading";
+  } catch {
+    return "loading";
+  }
+};
+
+const settle = (signedIn: boolean): State => {
+  try {
+    if (signedIn) localStorage.setItem(SIGNED_IN_KEY, "1");
+    else forgetSession();
+  } catch {
+    void 0;
+  }
+  return signedIn ? "in" : "out";
+};
+
 export const AuthGate = ({ children }: { children: ReactNode }) => {
-  const [state, setState] = useState<State>("loading");
+  const [state, setState] = useState<State>(hinted);
 
   const refresh = useCallback(() => {
     getSession().then(
-      (session) => setState(session ? "in" : "out"),
-      () => setState("out"),
+      (session) => setState(settle(session !== null)),
+      () => setState(settle(false)),
     );
   }, []);
 

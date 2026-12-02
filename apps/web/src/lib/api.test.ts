@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskCreate, TrackCreate, TrackUpdate } from "@pgt/contracts";
 import {
   ApiError,
+  DATA_REFRESHED,
+  SIGNED_IN_KEY,
   clearApiCache,
   getTasks,
   completeTask,
@@ -85,6 +87,7 @@ import {
   mockMessageJson,
   mockSessionJson,
   planJson,
+  never,
   problem,
   requestOf,
   scorecardProposalJson,
@@ -1026,5 +1029,70 @@ describe("signOut clears offline data", () => {
     stubFetch({ "POST /api/auth/sign-out": () => json({ success: true }) });
     await expect(signOut()).resolves.toBeUndefined();
     expect(localStorage.getItem(QUEUE_KEY)).toBeNull();
+  });
+});
+
+describe("persisted reads", () => {
+  const storedKey = (path: string) => `pgt-read:${path}`;
+  const stored = { ...planJson(), plan: { ...planJson().plan, name: "Saved roadmap" } };
+
+  it.each([
+    ["the network is pending", never],
+    ["the network is down", () => Promise.reject(new TypeError("offline"))],
+  ])("shows the saved plan at once while %s", async (_label, answer) => {
+    localStorage.setItem(storedKey("/plan"), JSON.stringify(stored));
+    vi.stubGlobal("fetch", vi.fn(answer));
+    expect((await getPlan()).plan.name).toBe("Saved roadmap");
+  });
+
+  it.each([
+    ["changed data", { ...planJson(), plan: { ...planJson().plan, name: "Fresh roadmap" } }, 1, "Fresh roadmap"],
+    ["the same data", stored, 0, "Saved roadmap"],
+  ])("refreshes in the background and announces %s", async (_label, fresh, events, savedName) => {
+    localStorage.setItem(storedKey("/plan"), JSON.stringify(stored));
+    const listener = vi.fn();
+    window.addEventListener(DATA_REFRESHED, listener);
+    stubFetch({ "GET /api/plan": () => json(fresh) });
+    localStorage.setItem(storedKey("/plan"), JSON.stringify(stored));
+    await getPlan();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    window.removeEventListener(DATA_REFRESHED, listener);
+    expect(listener).toHaveBeenCalledTimes(events);
+    expect(JSON.parse(localStorage.getItem(storedKey("/plan")) ?? "{}").plan.name).toBe(savedName);
+  });
+
+  it.each([
+    ["a persisted read", () => getPlan(), "GET /api/plan", "/plan", true],
+    ["a dated persisted read", () => getToday("2026-12-01"), "GET /api/today?date=2026-12-01", "/today?date=2026-12-01", true],
+    ["a private read", () => listConversations(), "GET /api/chat", "/chat", false],
+  ] as const)("stores %s only when it is persisted", async (_label, call, route, path, kept) => {
+    stubFetch({ [route]: () => json(route.includes("plan") ? planJson() : route.includes("today") ? todayJson([], "2026-12-01") : []) });
+    await call();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(localStorage.getItem(storedKey(path)) !== null).toBe(kept);
+  });
+
+  it.each([
+    ["a successful write", async () => {
+      stubFetch({ "POST /api/tasks": () => json(taskJson()) });
+      await createTask(taskInput);
+    }],
+    ["clearing the cache", async () => clearApiCache()],
+    ["signing out", async () => {
+      stubFetch({ "POST /api/auth/sign-out": () => json({ success: true }) });
+      await signOut();
+    }],
+  ])("forgets saved reads after %s", async (_label, act) => {
+    localStorage.setItem(storedKey("/plan"), JSON.stringify(stored));
+    localStorage.setItem(SIGNED_IN_KEY, "1");
+    await act();
+    expect(localStorage.getItem(storedKey("/plan"))).toBeNull();
+  });
+
+  it("signing out forgets the signed-in hint", async () => {
+    localStorage.setItem(SIGNED_IN_KEY, "1");
+    stubFetch({ "POST /api/auth/sign-out": () => json({ success: true }) });
+    await signOut();
+    expect(localStorage.getItem(SIGNED_IN_KEY)).toBeNull();
   });
 });

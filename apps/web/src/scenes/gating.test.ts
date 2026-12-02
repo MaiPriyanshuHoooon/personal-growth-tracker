@@ -8,6 +8,7 @@ const capable = {
   hardwareConcurrency: 8,
   deviceMemory: 8,
   batterySaver: false,
+  narrowScreen: false,
 } as const;
 
 const full = { mode: "animated", density: 1, speed: 1, fps: 30 } as const;
@@ -32,6 +33,8 @@ const modeCases = [
   ["2 GB memory", still, { deviceMemory: 2 }],
   ["0.5 GB memory", still, { deviceMemory: 0.5 }],
   ["battery saver", still, { batterySaver: true }],
+  ["a narrow phone screen", still, { narrowScreen: true }],
+  ["a narrow screen with motion setting reduced", still, { narrowScreen: true, motionSetting: "reduced" }],
   ["4 cores and 2 GB memory", still, { hardwareConcurrency: 4, deviceMemory: 2 }],
   ["several conditions at once", still, { reducedMotion: true, saveData: true, hardwareConcurrency: 2 }],
 ] as const;
