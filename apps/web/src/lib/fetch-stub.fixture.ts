@@ -112,10 +112,13 @@ const PHASES = [
   { number: 4, name: "Interview sprint", startDate: "2027-05-31", endDate: "2027-07-25", checkpoint: "Offers", weeks: [27, 34] },
 ] as const;
 
+const fixtureId = (kind: number, n: number) => `00000000-0000-4000-8000-${kind}${String(n).padStart(11, "0")}`;
+
 export const planJson = () => ({
   plan: { id: "77777777-7777-4777-8777-777777777777", name: "Job-switch roadmap", startDate: "2026-11-30", endDate: "2027-07-25", dailyCapacityMin: 120 },
-  phases: PHASES.map(({ number, name, startDate, endDate, checkpoint }) => ({ number, name, startDate, endDate, checkpoint, targets: `Targets ${number}` })),
+  phases: PHASES.map(({ number, name, startDate, endDate, checkpoint }) => ({ id: fixtureId(1, number), number, name, startDate, endDate, checkpoint, targets: `Targets ${number}` })),
   weeks: Array.from({ length: 34 }, (_, i) => ({
+    id: fixtureId(2, i + 1),
     weekNo: i + 1,
     phaseNumber: PHASES.find((p) => i + 1 >= p.weeks[0] && i + 1 <= p.weeks[1])!.number,
     startDate: addDays("2026-11-30", i * 7),

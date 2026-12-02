@@ -375,7 +375,7 @@ const WeekTasks = ({
     return () => {
       live = false;
     };
-  }, [week.startDate, scope, show]);
+  }, [week.id, week.startDate, scope, show]);
 
   const replace = (task: Task) => {
     setTasks((list) => (list ?? []).map((item) => (item.id === task.id ? task : item)).filter((item) => inWeek(item.plannedDate)).sort(byDay));
@@ -525,11 +525,13 @@ const WeekPager = ({ index, count, onGo }: { index: number; count: number; onGo:
 );
 
 const WeeksCard = ({
+  today,
   weeks,
   track,
   onPlan,
   onCountChanged,
 }: {
+  today: string;
   weeks: Week[];
   track: Track | undefined;
   onPlan: (next: PlanResponse) => void;
@@ -539,7 +541,7 @@ const WeeksCard = ({
   const [pickedDay, setPickedDay] = useState<number | null>(null);
   const index = Math.min(selected, weeks.length - 1);
   const week = weeks[index];
-  const offset = week ? diffDays(todayLocal(), week.startDate) : -1;
+  const offset = week ? diffDays(today, week.startDate) : -1;
   const dayIndex = pickedDay ?? (offset >= 0 && offset < WEEK_DAYS ? offset : 0);
   const goTo = (target: number) => {
     setPickedDay(dayIndex);
@@ -552,7 +554,7 @@ const WeeksCard = ({
         <>
           <WeekPager index={index} count={weeks.length} onGo={goTo} />
           <WeekPanel
-            key={`${week.weekNo}-${week.startDate}`}
+            key={week.id}
             week={week}
             track={track}
             dayIndex={dayIndex}
@@ -691,7 +693,7 @@ const Choose = ({ onPlan }: { onPlan: (next: PlanResponse) => void }) => {
   );
 };
 
-export const RoadmapEditor = () => {
+export const RoadmapEditor = ({ today }: { today: string }) => {
   const [plan, setPlan] = useState<PlanResponse | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -771,14 +773,14 @@ export const RoadmapEditor = () => {
                 <PlanDetails plan={plan.plan} onPlan={setPlan} />
                 {plan.phases.map((phase) => (
                   <PhaseCard
-                    key={phase.number}
+                    key={phase.id}
                     phase={phase}
                     weekCount={plan.weeks.filter((week) => week.phaseNumber === phase.number).length}
                     onPlan={setPlan}
                   />
                 ))}
                 <AddPhase onPlan={setPlan} />
-                <WeeksCard weeks={plan.weeks} track={firstTrack} onPlan={setPlan} onCountChanged={refreshCounts} />
+                <WeeksCard today={today} weeks={plan.weeks} track={firstTrack} onPlan={setPlan} onCountChanged={refreshCounts} />
                 <StartOver plan={plan} onGone={() => setPlan(null)} />
               </>
             )}

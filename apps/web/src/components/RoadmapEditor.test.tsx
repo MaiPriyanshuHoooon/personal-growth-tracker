@@ -29,16 +29,18 @@ const planRoutes = (routes: Routes = {}): Routes => ({
   ...routes,
 });
 
-const renderEditor = async (routes: Routes = {}) => {
+const TODAY = "2026-11-20";
+
+const renderEditor = async (routes: Routes = {}, today = TODAY) => {
   const fetchMock = stubFetch(planRoutes(routes));
-  render(<RoadmapEditor />);
+  render(<RoadmapEditor today={today} />);
   await screen.findByRole("region", { name: "Plan details" });
   return fetchMock;
 };
 
 const renderEmpty = async (routes: Routes = {}) => {
   const fetchMock = stubFetch({ "GET /api/plan": () => problem(404, "Not Found"), ...routes });
-  render(<RoadmapEditor />);
+  render(<RoadmapEditor today={TODAY} />);
   await screen.findByRole("button", { name: "Use the starter roadmap" });
   return fetchMock;
 };
@@ -185,7 +187,7 @@ describe("RoadmapEditor: phases", () => {
 
 const withEmptyPhase = () =>
   withPlan((p) => {
-    (p.phases as Plan["phases"][number][] as unknown[]).push({ number: 5, name: "Spare", startDate: "2027-07-26", endDate: "2027-07-26", targets: "", checkpoint: "" });
+    (p.phases as Plan["phases"][number][] as unknown[]).push({ id: "00000000-0000-4000-8000-199999999999", number: 5, name: "Spare", startDate: "2027-07-26", endDate: "2027-07-26", targets: "", checkpoint: "" });
   });
 
 describe("RoadmapEditor: add and delete phases", () => {
@@ -290,7 +292,7 @@ describe("RoadmapEditor: weeks", () => {
   });
 
   it("Add week posts the new topics and shows week 35", async () => {
-    const added = withPlan((p) => p.weeks.push({ weekNo: 35, phaseNumber: 4, startDate: addDays(WEEK1, 34 * 7), topics: "Graphs", totalTasks: 0, doneTasks: 0 }));
+    const added = withPlan((p) => p.weeks.push({ id: "00000000-0000-4000-8000-299999999999", weekNo: 35, phaseNumber: 4, startDate: addDays(WEEK1, 34 * 7), topics: "Graphs", totalTasks: 0, doneTasks: 0 }));
     const fetchMock = await renderEditor({ "POST /api/plan/weeks": () => json(added, 201) });
     const changed = listenForTasksChanged();
     type(screen.getByLabelText("New week topics"), "Graphs");
@@ -380,8 +382,7 @@ describe("RoadmapEditor: week days", () => {
   });
 
   it("starts on today's weekday when today is in the week", async () => {
-    vi.setSystemTime(new Date("2026-12-02T10:00:00"));
-    await renderEditor();
+    await renderEditor({}, "2026-12-02");
     const list = await week1Tasks();
     expect(list.getByRole("tab", { name: "Wednesday, 2 Dec" }).getAttribute("aria-selected")).toBe("true");
   });
@@ -499,7 +500,7 @@ describe("RoadmapEditor: start over", () => {
 describe("RoadmapEditor: errors", () => {
   it("shows a generic alert when the plan fails to load", async () => {
     stubFetch({ "GET /api/plan": () => problem(500, "Internal Server Error") });
-    render(<RoadmapEditor />);
+    render(<RoadmapEditor today={TODAY} />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).not.toContain("Internal Server Error");
     expect(screen.queryByRole("button", { name: "Use the starter roadmap" })).toBeNull();

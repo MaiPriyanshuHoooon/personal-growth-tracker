@@ -317,7 +317,7 @@ export const PlanPage = ({ today }: { today: string }) => {
     };
   }, [refresh]);
 
-  const selected = plan ? (week ?? weekOf(plan, today)) : 0;
+  const selected = plan ? Math.min(week ?? weekOf(plan, today), plan.weeks.length) : 0;
   const weekStart = plan?.weeks[selected - 1]?.startDate;
 
   useEffect(() => {
@@ -412,6 +412,17 @@ export const PlanPage = ({ today }: { today: string }) => {
       alert || null
     );
   }
+
+  if (!plan.weeks.length)
+    return (
+      <>
+        {alert}
+        <GlassCard className="stack-lg" label="Roadmap">
+          <h2 className="t-headline">Roadmap</h2>
+          <p className="t-subhead c-2">No weeks yet. Add one in Customize.</p>
+        </GlassCard>
+      </>
+    );
 
   const lastWeek = plan.weeks.length;
   const targets = [1, selected - 1, selected + 1, lastWeek];

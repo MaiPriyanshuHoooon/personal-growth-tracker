@@ -123,6 +123,14 @@ describe("PlanPage: one roadmap card", () => {
   });
 });
 
+describe("PlanPage: no weeks", () => {
+  it("shows an empty state instead of crashing when every phase was deleted", async () => {
+    stubFetch({ "GET /api/plan": () => json({ ...planJson(), phases: [], weeks: [], checkpoints: [], progress: { totalTasks: 0, doneTasks: 0 } }) });
+    render(<PlanPage today={MON} />);
+    expect(await screen.findByText("No weeks yet. Add one in Customize.")).toBeDefined();
+  });
+});
+
 describe("PlanPage: pagination", () => {
   const names = ["First week", "Previous week", "Next week", "Last week"];
   const isDisabled = (name: string) => roadmap().getByRole("button", { name }).hasAttribute("disabled");
