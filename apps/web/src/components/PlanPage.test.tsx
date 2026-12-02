@@ -27,19 +27,19 @@ const byDate = (tasks: TaskJson[]) => (date: string) => tasks.filter((t) => t.pl
 const renderPlan = async ({ today = MON, tasks = [RECALL, NOTES, LESSON], routes = {} }: { today?: string; tasks?: TaskJson[]; routes?: Routes } = {}) => {
   const fetchMock = stubFetch({ "GET /api/plan": () => json(planJson()), ...dayRoutes(byDate(tasks)), ...routes });
   render(<PlanPage today={today} />);
-  await screen.findByRole("region", { name: "Week view" });
+  await screen.findByRole("navigation", { name: "Roadmap pages" });
   return fetchMock;
 };
 
-const weekView = () => within(screen.getByRole("region", { name: "Week view" }));
-const column = (weekday: string) => within(weekView().getByRole("region", { name: weekday }));
+const tabFor = (weekday: string) => roadmap().getByRole("tab", { name: new RegExp(`^${weekday},`) });
+const column = (weekday: string) => {
+  fireEvent.click(tabFor(weekday));
+  return within(roadmap().getByRole("tabpanel"));
+};
+const selectedTab = () => roadmap().getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")!;
 const timeIn = (scope: HTMLElement) => scope.querySelector("time")?.getAttribute("datetime");
-const listNamed = (name: string) => within(screen.getByRole("list", { name }));
-const datetimesIn = (el: HTMLElement) => [...el.querySelectorAll("time")].map((t) => t.getAttribute("datetime"));
-const phaseItems = () => [...screen.getByRole("list", { name: "Phases" }).children] as HTMLElement[];
 const roadmap = () => within(screen.getByRole("region", { name: "Roadmap" }));
-const roadmapWeeks = () => roadmap().getAllByRole("listitem", { name: /^Week \d+$/ });
-const roadmapWeek = (weekNo: number) => roadmap().getByRole("listitem", { name: `Week ${weekNo}` });
+const weekStartOf = (weekNo: number) => addDays(MON, (weekNo - 1) * 7);
 const moveUrl = (id: string) => `/api/tasks/${id}/move`;
 const openMenu = (title: string) => fireEvent.click(screen.getByRole("button", { name: `Move ${title}` }));
 
@@ -61,11 +61,11 @@ describe("PlanPage: empty state", () => {
     });
     render(<PlanPage today={MON} />);
     const load = await screen.findByRole("button", { name: "Load my 34-week roadmap" });
-    expect(screen.queryByRole("region", { name: "Week view" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Roadmap pages" })).toBeNull();
     fireEvent.click(load);
-    expect(await screen.findByRole("region", { name: "Week view" })).toBeDefined();
+    expect(await screen.findByRole("navigation", { name: "Roadmap pages" })).toBeDefined();
     expect(callsTo(fetchMock, "POST", "/api/plan/seed")).toHaveLength(1);
-    expect(phaseItems()).toHaveLength(4);
+    expect(screen.getByText("Phase 1 · AI engineering")).toBeDefined();
     expect(await column("Monday").findByText("Active recall")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Load my 34-week roadmap" })).toBeNull();
   });
@@ -78,41 +78,33 @@ describe("PlanPage: empty state", () => {
     render(<PlanPage today={MON} />);
     if (clickLoad) fireEvent.click(await screen.findByRole("button", { name: "Load my 34-week roadmap" }));
     expect(await screen.findByRole("alert")).toBeDefined();
-    expect(screen.queryByRole("region", { name: "Week view" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Roadmap pages" })).toBeNull();
   });
 });
 
-describe("PlanPage: roadmap overview", () => {
-  it.each([
-    [1, "AI engineering", "2026-11-30", "2027-01-03", "Capstones and badge lab"],
-    [2, "DSA, backend, design", "2027-01-04", "2027-03-28", "About 100 problems, 8 designs, mini API started"],
-    [3, "Depth and project", "2027-03-29", "2027-05-30", "About 220 problems, 15 designs, deployed service, applications out"],
-    [4, "Interview sprint", "2027-05-31", "2027-07-25", "Offers"],
-  ])("phase %i %s shows its date range %s to %s", async (number, name, start, end, checkpoint) => {
+describe("PlanPage: one roadmap card", () => {
+  it("has one card with no Roadmap title, no Week view card, no phase block and one day panel", async () => {
     await renderPlan();
-    const item = phaseItems()[number - 1]!;
-    expect(within(item).getAllByText(name, { exact: false }).length).toBeGreaterThan(0);
-    expect(datetimesIn(item).slice(0, 2)).toEqual([start, end]);
-    const section = roadmap().getByRole("region", { name: new RegExp(`^Phase ${number}\\b`) });
-    const heading = within(section).getByRole("heading", { name: `Phase ${number}: ${name}` });
-    expect(heading).toBeDefined();
-    expect(datetimesIn(section).slice(0, 2)).toEqual([start, end]);
-    expect(within(section).getByText(`Targets ${number}`, { exact: false })).toBeDefined();
-    expect(within(section).getByText(checkpoint, { exact: false })).toBeDefined();
+    expect(screen.queryByRole("region", { name: "Week view" })).toBeNull();
+    expect(screen.getAllByRole("region", { name: "Roadmap" })).toHaveLength(1);
+    expect(roadmap().queryByRole("heading", { name: "Roadmap" })).toBeNull();
+    expect(roadmap().queryByRole("list", { name: /topics|resources|Checkpoints/ })).toBeNull();
+    expect(roadmap().queryByText("Topics for week 1", { exact: false })).toBeNull();
+    expect(roadmap().queryByText("Targets", { exact: false })).toBeNull();
+    expect(roadmap().getAllByRole("tabpanel")).toHaveLength(1);
   });
 
   it.each([
-    ["2027-01-03", "Capstones and badge lab"],
-    ["2027-03-28", "About 100 problems, 8 designs, mini API started"],
-    ["2027-05-30", "About 220 problems, 15 designs, deployed service, applications out"],
-    ["2027-07-25", "Offers"],
-  ])("checkpoint on %s: %s", async (date, title) => {
-    await renderPlan();
-    const items = listNamed("Checkpoints").getAllByRole("listitem");
-    expect(items).toHaveLength(4);
-    const item = items.find((li) => within(li).queryByText(title));
-    expect(item).toBeDefined();
-    expect(datetimesIn(item!)).toEqual([date]);
+    [1, "AI engineering", MON],
+    [2, "DSA, backend, design", "2027-01-04"],
+    [3, "Depth and project", "2027-03-29"],
+    [4, "Interview sprint", "2027-05-31"],
+  ])("phase %i %s shows as one line above the card for a week inside it (%s)", async (number, name, today) => {
+    await renderPlan({ today });
+    const line = screen.getByText(`Phase ${number} · ${name}`);
+    expect(line.classList.contains("t-subhead")).toBe(true);
+    expect(roadmap().queryByText(`Phase ${number}`, { exact: false })).toBeNull();
+    expect(screen.queryAllByText(/^Phase \d+ · /)).toHaveLength(1);
   });
 
   it.each([
@@ -122,40 +114,127 @@ describe("PlanPage: roadmap overview", () => {
     ["the last day", "2027-07-25", 34, 34],
     ["before the plan starts", "2026-11-01", 1, null],
     ["after the plan ends", "2027-08-10", 34, null],
-  ])("on %s (%s) selects week %i and highlights week %s", async (_label, today, selected, current) => {
+  ])("on %s (%s) shows week %i and marks this week as %s", async (_label, today, selected, current) => {
     await renderPlan({ today });
-    expect(weekView().getByRole("heading", { name: new RegExp(`^Week ${selected}\\b`) })).toBeDefined();
-    const weeks = roadmapWeeks();
-    expect(weeks).toHaveLength(34);
-    const highlighted = weeks.filter((li) => li.getAttribute("aria-current") === "date" || li.querySelector('[aria-current="date"]'));
-    expect(highlighted).toHaveLength(current === null ? 0 : 1);
-    if (current !== null) expect(highlighted[0]!.textContent).toContain(`Week ${current}`);
+    expect(roadmap().getByText(`Week ${selected} of 34`)).toBeDefined();
+    const heading = roadmap().getByRole("heading", { name: `Week ${selected}` });
+    expect(heading.classList.contains("t-title3")).toBe(true);
+    expect(heading.getAttribute("aria-current")).toBe(current === null ? null : "date");
   });
 });
 
-describe("PlanPage: week view", () => {
-  it("shows seven day columns Monday to Sunday with their dates", async () => {
+describe("PlanPage: pagination", () => {
+  const names = ["First week", "Previous week", "Next week", "Last week"];
+  const isDisabled = (name: string) => roadmap().getByRole("button", { name }).hasAttribute("disabled");
+
+  it("is a navigation named Roadmap pages with First, Previous, Next and Last", async () => {
     await renderPlan();
-    WEEKDAYS.forEach((weekday, i) => expect(timeIn(weekView().getByRole("region", { name: weekday }))).toBe(addDays(MON, i)));
+    const nav = within(screen.getByRole("navigation", { name: "Roadmap pages" }));
+    expect(nav.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(names);
+    expect(nav.getByText("Week 1 of 34")).toBeDefined();
   });
 
   it.each([
-    ["Monday", "Mon 30 Nov"],
-    ["Tuesday", "Tue 1 Dec"],
-    ["Sunday", "Sun 6 Dec"],
-  ])("labels the %s column %s", async (weekday, label) => {
-    await renderPlan();
-    expect(weekView().getByRole("region", { name: weekday }).querySelector("time")?.textContent).toBe(label);
+    ["the first week", MON, ["First week", "Previous week"], ["Next week", "Last week"]],
+    ["the last week", "2027-07-25", ["Next week", "Last week"], ["First week", "Previous week"]],
+    ["a middle week", "2026-12-09", [], names],
+  ])("on %s disables %j and enables %j", async (_label, today, disabled, enabled) => {
+    await renderPlan({ today, tasks: [] });
+    disabled.forEach((name) => expect(isDisabled(name)).toBe(true));
+    enabled.forEach((name) => expect(isDisabled(name)).toBe(false));
   });
 
-  it("loads the selected week with one /tasks call and puts tasks in their day column", async () => {
+  it.each([
+    ["Next week", MON, 2],
+    ["Last week", MON, 34],
+    ["Previous week", "2026-12-14", 2],
+    ["First week", "2026-12-14", 1],
+  ])("%s from %s lands on week %i and loads its days once", async (name, today, target) => {
+    const lesson = taskJson({ id: "88888888-8888-4888-8888-888888888888", title: "Target lesson", plannedDate: addDays(weekStartOf(target), 2) });
+    const fetchMock = await renderPlan({ today, tasks: [lesson] });
+    fireEvent.click(roadmap().getByRole("button", { name }));
+    expect(await roadmap().findByText(`Week ${target} of 34`)).toBeDefined();
+    expect(timeIn(column("Monday").getByRole("heading").parentElement!)).toBe(weekStartOf(target));
+    expect(await column("Wednesday").findByText("Target lesson")).toBeDefined();
+    expect(callsTo(fetchMock, "GET", weekUrl(weekStartOf(target)))).toHaveLength(1);
+  });
+
+  it("keeps the same weekday when the week changes", async () => {
+    await renderPlan({ today: "2026-12-03", tasks: [] });
+    expect(selectedTab().getAttribute("aria-label")).toBe("Thursday, 3 Dec");
+    fireEvent.click(roadmap().getByRole("button", { name: "Next week" }));
+    expect(selectedTab().getAttribute("aria-label")).toBe("Thursday, 10 Dec");
+    fireEvent.click(roadmap().getByRole("button", { name: "Last week" }));
+    expect(selectedTab().getAttribute("aria-label")).toBe("Thursday, 22 Jul");
+  });
+});
+
+describe("PlanPage: day tabs", () => {
+  it("shows seven tabs Mon to Sun in a tablist with full dates in their names", async () => {
+    await renderPlan();
+    const list = roadmap().getByRole("tablist");
+    const tabs = within(list).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
+      "Monday, 30 Nov", "Tuesday, 1 Dec", "Wednesday, 2 Dec", "Thursday, 3 Dec", "Friday, 4 Dec", "Saturday, 5 Dec", "Sunday, 6 Dec",
+    ]);
+  });
+
+  it.each([
+    ["today in the week", "2026-12-03", "Thursday"],
+    ["the first day", MON, "Monday"],
+    ["before the plan", "2026-11-01", "Monday"],
+    ["after the plan", "2027-08-10", "Monday"],
+  ])("opens on the right day for %s (%s): %s", async (_label, today, weekday) => {
+    await renderPlan({ today, tasks: [] });
+    expect(selectedTab().getAttribute("aria-label")).toMatch(new RegExp(`^${weekday},`));
+    expect(roadmap().getAllByRole("tab").filter((tab) => tab.getAttribute("aria-selected") === "true")).toHaveLength(1);
+  });
+
+  it.each([
+    ["ArrowRight", MON, "Tuesday"],
+    ["ArrowLeft", MON, "Sunday"],
+    ["End", MON, "Sunday"],
+    ["Home", "2026-12-03", "Monday"],
+  ])("%s on the tablist from %s selects and focuses %s", async (key, today, weekday) => {
+    await renderPlan({ today, tasks: [] });
+    fireEvent.keyDown(selectedTab(), { key });
+    expect(selectedTab().getAttribute("aria-label")).toMatch(new RegExp(`^${weekday},`));
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
+  it("only the selected tab is in the tab order", async () => {
+    await renderPlan({ tasks: [] });
+    expect(roadmap().getAllByRole("tab").filter((tab) => tab.getAttribute("tabindex") === "0")).toEqual([selectedTab()]);
+  });
+});
+
+describe("PlanPage: day content", () => {
+  it.each([
+    ["Monday", "Monday, 30 Nov"],
+    ["Tuesday", "Tuesday, 1 Dec"],
+    ["Sunday", "Sunday, 6 Dec"],
+  ])("shows %s as a large heading %s", async (weekday, label) => {
+    await renderPlan();
+    const heading = column(weekday).getByRole("heading", { name: label });
+    expect(heading.classList.contains("t-title3")).toBe(true);
+    expect(heading.querySelector("time")?.getAttribute("datetime")).toBe(addDays(MON, WEEKDAYS.indexOf(weekday)));
+  });
+
+  it("shows only the selected day's tasks as bullets and loads the week with one /tasks call", async () => {
     const fetchMock = await renderPlan();
     expect(await column("Monday").findByText("Active recall")).toBeDefined();
-    expect(column("Monday").getByText("Write notes")).toBeDefined();
+    expect(column("Monday").getByText("Write notes").closest("li")).not.toBeNull();
+    expect(column("Monday").queryByText("Course lesson")).toBeNull();
     expect(column("Tuesday").getByText("Course lesson")).toBeDefined();
-    expect(column("Wednesday").queryByText("Active recall")).toBeNull();
+    expect(column("Tuesday").queryByText("Active recall")).toBeNull();
     expect(callsTo(fetchMock, "GET", weekUrl(MON))).toHaveLength(1);
     expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/today"))).toHaveLength(0);
+  });
+
+  it("says Nothing planned on an empty day", async () => {
+    await renderPlan({ tasks: [] });
+    expect(column("Wednesday").getByText("Nothing planned")).toBeDefined();
   });
 
   it("shows each task's detail under its title", async () => {
@@ -171,26 +250,6 @@ describe("PlanPage: week view", () => {
     await renderPlan({ tasks: [taskJson({ id: "99999999-9999-4999-8999-999999999999", title, plannedDate: "2026-12-01" })] });
     await column("Tuesday").findByText(title);
     expect(column("Tuesday").getByText(resource)).toBeDefined();
-  });
-
-  it("Next week and Previous week change the week and load its days", async () => {
-    const lesson2 = taskJson({ id: "88888888-8888-4888-8888-888888888888", title: "Week two lesson", plannedDate: "2026-12-09" });
-    const fetchMock = await renderPlan({ tasks: [RECALL, lesson2] });
-    expect(weekView().getByRole("button", { name: "Previous week" }).hasAttribute("disabled")).toBe(true);
-    fireEvent.click(weekView().getByRole("button", { name: "Next week" }));
-    expect(await weekView().findByRole("heading", { name: /^Week 2\b/ })).toBeDefined();
-    expect(timeIn(weekView().getByRole("region", { name: "Monday" }))).toBe("2026-12-07");
-    expect(await column("Wednesday").findByText("Week two lesson")).toBeDefined();
-    expect(callsTo(fetchMock, "GET", weekUrl("2026-12-07"))).toHaveLength(1);
-    fireEvent.click(weekView().getByRole("button", { name: "Previous week" }));
-    expect(await weekView().findByRole("heading", { name: /^Week 1\b/ })).toBeDefined();
-    expect(await column("Monday").findByText("Active recall")).toBeDefined();
-  });
-
-  it("Next week is disabled on the last week", async () => {
-    await renderPlan({ today: "2027-07-25", tasks: [] });
-    expect(weekView().getByRole("button", { name: "Next week" }).hasAttribute("disabled")).toBe(true);
-    expect(weekView().getByRole("button", { name: "Previous week" }).hasAttribute("disabled")).toBe(false);
   });
 });
 
@@ -305,7 +364,7 @@ describe("PlanPage: moving tasks", () => {
       effectAllowed: "all",
       dropEffect: "move",
     };
-    const target = weekView().getByRole("region", { name: "Thursday" });
+    const target = tabFor("Thursday");
     fireEvent.dragStart(item, { dataTransfer });
     fireEvent.dragOver(target, { dataTransfer });
     fireEvent.drop(target, { dataTransfer });
@@ -329,7 +388,7 @@ describe("PlanPage: catch up", () => {
     });
     const changed = listenForTasksChanged();
     render(<PlanPage today="2026-12-01" />);
-    await screen.findByRole("region", { name: "Week view" });
+    await screen.findByRole("navigation", { name: "Roadmap pages" });
     await column("Monday").findByText("Active recall");
     fireEvent.click(screen.getByRole("button", { name: "Catch up missed days" }));
     const report = await screen.findByText(/Moved 3 tasks/);
@@ -352,120 +411,3 @@ describe("PlanPage: catch up", () => {
   });
 });
 
-describe("PlanPage: roadmap weeks", () => {
-  const topicsPlan = () => {
-    const plan = planJson();
-    plan.weeks[1] = { ...plan.weeks[1]!, topics: "RAG foundations, advanced RAG; capstones: Document Q&A" };
-    return plan;
-  };
-
-  it.each([
-    [1, 1, 5],
-    [2, 6, 17],
-    [3, 18, 26],
-    [4, 27, 34],
-  ])("phase %i lists weeks %i to %i", async (number, first, last) => {
-    await renderPlan();
-    const list = roadmap().getByRole("list", { name: `Phase ${number} weeks` });
-    const weeks = within(list).getAllByRole("listitem", { name: /^Week \d+$/ });
-    expect(weeks.map((w) => w.getAttribute("aria-label"))).toEqual(Array.from({ length: last - first + 1 }, (_, i) => `Week ${first + i}`));
-    expect(list.classList.contains("weeks")).toBe(false);
-    expect(list.querySelector(".week-card, .chips")).toBeNull();
-    weeks.forEach((week, i) => {
-      const toggle = within(week).getByRole("button", { name: new RegExp(`^Week ${first + i}\\b`) });
-      expect(toggle.hasAttribute("aria-expanded")).toBe(true);
-    });
-  });
-
-  it.each([
-    [2, 10, 25],
-    [3, 0, 25],
-    [6, 25, 25],
-  ])("week %i row shows %i/%i done with a progress bar", async (weekNo, done, total) => {
-    const plan = planJson();
-    plan.weeks[weekNo - 1] = { ...plan.weeks[weekNo - 1]!, doneTasks: done, totalTasks: total };
-    await renderPlan({ routes: { "GET /api/plan": () => json(plan) } });
-    const toggle = within(roadmapWeek(weekNo)).getByRole("button", { name: new RegExp(`^Week ${weekNo}\\b`) });
-    expect(toggle.textContent).toContain(`${done}/${total}`);
-    const bar = within(roadmapWeek(weekNo)).getByRole("progressbar");
-    expect(bar.getAttribute("aria-valuenow")).toBe(String(done));
-    expect(bar.getAttribute("aria-valuemax")).toBe(String(total));
-  });
-
-  it("shows every week with its start date and topics", async () => {
-    await renderPlan();
-    expect(roadmapWeeks()).toHaveLength(34);
-    expect(datetimesIn(roadmapWeek(3))).toContain("2026-12-14");
-    expect(roadmapWeek(3).querySelector('time[datetime="2026-12-14"]')?.textContent).toBe("Mon 14 Dec");
-    expect(within(roadmapWeek(3)).getByText("Topics for week 3", { exact: false })).toBeDefined();
-  });
-
-  it.each([
-    [3, ["Padho with Pratyush · AI Engineer", "Google Skills · Develop Agents with ADK"]],
-    [10, ["Padho with Pratyush · DSA Patterns 2025", "roadmap.sh · Backend", "System Design Primer"]],
-  ])("week %i lists its phase resources", async (weekNo, resources) => {
-    await renderPlan();
-    const week = within(roadmapWeek(weekNo));
-    resources.forEach((name) => expect(week.getByText(name)).toBeDefined());
-  });
-
-  it("links a public resource in a new tab", async () => {
-    await renderPlan();
-    const link = within(roadmapWeek(10)).getByRole("link", { name: "System Design Primer" });
-    expect(link.getAttribute("href")).toBe("https://github.com/donnemartin/system-design-primer");
-    expect(link.getAttribute("rel")).toBe("noreferrer");
-  });
-
-  it.each([
-    ["mixed , and ;", "RAG foundations, advanced RAG; capstones: Document Q&A", ["RAG foundations", "advanced RAG", "capstones: Document Q&A"]],
-    ["middle dots", "Arrays · Hashing · Two pointers", ["Arrays", "Hashing", "Two pointers"]],
-    ["commas", "Trees, Graphs, Heaps", ["Trees", "Graphs", "Heaps"]],
-    ["semicolons", "Caching; Queues; Sharding", ["Caching", "Queues", "Sharding"]],
-  ])("shows topics split on %s as a bulleted list", async (_label, topics, items) => {
-    const plan = topicsPlan();
-    plan.weeks[1] = { ...plan.weeks[1]!, topics };
-    await renderPlan({ routes: { "GET /api/plan": () => json(plan) } });
-    const list = within(roadmapWeek(2)).getByRole("list", { name: "Week 2 topics" });
-    expect(within(list).getAllByRole("listitem").map((li) => li.textContent?.trim())).toEqual(items);
-    expect(list.classList.contains("chips")).toBe(false);
-  });
-
-  it.each([
-    ["week 2", "2026-12-09", 1, 2, 3],
-    ["week 5", "2027-01-03", 4, 5, 6],
-  ])("on %s dims past weeks, highlights this week and expands only it", async (_label, today, past, current, future) => {
-    const lesson = taskJson({ id: "99999999-9999-4999-8999-999999999999", title: "This week lesson", plannedDate: today });
-    await renderPlan({ today, tasks: [lesson] });
-    expect(roadmapWeek(past).getAttribute("data-past")).toBe("true");
-    expect(roadmapWeek(current).getAttribute("aria-current")).toBe("date");
-    expect(roadmapWeek(current).getAttribute("data-past")).not.toBe("true");
-    expect(roadmapWeek(future).getAttribute("data-past")).not.toBe("true");
-    const toggleOf = (weekNo: number) => within(roadmapWeek(weekNo)).getByRole("button", { name: new RegExp(`^Week ${weekNo}\\b`) });
-    expect(toggleOf(current).getAttribute("aria-expanded")).toBe("true");
-    expect(toggleOf(past).getAttribute("aria-expanded")).toBe("false");
-    expect(toggleOf(future).getAttribute("aria-expanded")).toBe("false");
-    const task = await within(roadmapWeek(current)).findByText("This week lesson");
-    expect(task.closest("li")).not.toBeNull();
-  });
-
-  it("expands no week when today is outside the plan", async () => {
-    await renderPlan({ today: "2026-11-01" });
-    expect(roadmapWeeks().filter((week) => within(week).getByRole("button", { name: /^Week \d+\b/ }).getAttribute("aria-expanded") === "true")).toEqual([]);
-  });
-
-  it("expanding a week loads its tasks once and shows days, tasks and detail", async () => {
-    const lesson2 = taskJson({ id: "88888888-8888-4888-8888-888888888888", title: "Week two lesson", plannedDate: "2026-12-09", detail: "advanced RAG" });
-    const fetchMock = await renderPlan({ tasks: [RECALL, lesson2] });
-    const toggle = within(roadmapWeek(2)).getByRole("button", { expanded: false });
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    const week = within(roadmapWeek(2));
-    expect((await week.findByText("Week two lesson")).closest("li")).not.toBeNull();
-    expect(week.getByText("advanced RAG")).toBeDefined();
-    expect(datetimesIn(roadmapWeek(2))).toEqual(expect.arrayContaining(Array.from({ length: 7 }, (_, i) => addDays("2026-12-07", i))));
-    expect(callsTo(fetchMock, "GET", weekUrl("2026-12-07"))).toHaveLength(1);
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(within(roadmapWeek(2)).queryByText("Week two lesson")).toBeNull();
-  });
-});

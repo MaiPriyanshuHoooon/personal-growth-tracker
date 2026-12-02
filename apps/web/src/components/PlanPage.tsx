@@ -1,22 +1,22 @@
 import {
+  type DragEvent,
+  type KeyboardEvent,
   useCallback,
   useEffect,
   useRef,
   useState,
-  type DragEvent,
 } from "react";
 import {
   resourceForTask,
-  resourcesForPhase,
   type PlanResponse,
   type Task,
 } from "@pgt/contracts";
-import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { UndoToast } from "./UndoToast";
-import { ResourceName, topicChips } from "./planParts";
+import { ResourceName } from "./planParts";
 import {
   ApiError,
   getPlan,
@@ -31,6 +31,15 @@ import { snappy } from "../lib/motion";
 import "./plan.css";
 
 type Days = Record<string, Task[]>;
+
+const SHORT_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+const PAGES = [
+  ["First week", "First"],
+  ["Previous week", "Previous"],
+  ["Next week", "Next"],
+  ["Last week", "Last"],
+] as const;
 
 const GENERIC_FAILURE = "Something went wrong. Try again.";
 
@@ -201,6 +210,7 @@ const MoveMenu = ({
 const DayColumn = ({
   date,
   weekday,
+  index,
   tasks,
   weekStart,
   today,
@@ -209,68 +219,59 @@ const DayColumn = ({
 }: {
   date: string;
   weekday: string;
+  index: number;
   tasks: Task[];
   weekStart: string;
   today: string;
   bounds: { min: string; max: string };
   onMove: (id: string, date: string) => void;
-}) => {
-  const [over, setOver] = useState(false);
-
-  const drop = (event: DragEvent) => {
-    event.preventDefault();
-    setOver(false);
-    const id = event.dataTransfer.getData("text/plain");
-    if (id) onMove(id, date);
-  };
-
-  return (
-    <section
-      aria-label={weekday}
-      data-over={over}
-      className="day"
-      onDragOver={(event) => (event.preventDefault(), setOver(true))}
-      onDragLeave={() => setOver(false)}
-      onDrop={drop}
-    >
-      <h4 className="t-footnote c-2 day-head">
-        <time dateTime={date}>{dayLabel(date)}</time>
-      </h4>
-      <ul className="day-list">
-        {tasks.map((task) => (
-          <li
-            key={task.id}
-            draggable
-            onDragStart={(event) =>
-              event.dataTransfer.setData("text/plain", task.id)
-            }
-            className="plan-task"
+}) => (
+  <section
+    role="tabpanel"
+    id={`day-panel-${index}`}
+    aria-labelledby={`day-tab-${index}`}
+    className="day"
+  >
+    <h4 className="t-title3 day-head">
+      <time dateTime={date}>
+        {weekday}, {dayLabel(date).split(" ").slice(1).join(" ")}
+      </time>
+    </h4>
+    {tasks.length === 0 && <p className="t-footnote c-3">Nothing planned</p>}
+    <ul className="day-list">
+      {tasks.map((task) => (
+        <li
+          key={task.id}
+          draggable
+          onDragStart={(event) =>
+            event.dataTransfer.setData("text/plain", task.id)
+          }
+          className="plan-task"
+        >
+          <span
+            className={`t-subhead plan-task-title${task.status === "done" ? " is-done" : ""}`}
           >
-            <span
-              className={`t-subhead plan-task-title${task.status === "done" ? " is-done" : ""}`}
-            >
-              {task.title}
+            {task.title}
+          </span>
+          <span className="t-footnote c-3 num">{task.minutes} min</span>
+          {task.detail && (
+            <span className="t-footnote c-3 plan-task-detail">
+              {task.detail}
             </span>
-            <span className="t-footnote c-3 num">{task.minutes} min</span>
-            {task.detail && (
-              <span className="t-footnote c-3 plan-task-detail">
-                {task.detail}
-              </span>
-            )}
-            <ResourceLabel title={task.title} />
-            <MoveMenu
-              task={task}
-              weekStart={weekStart}
-              today={today}
-              bounds={bounds}
-              onMove={(target) => onMove(task.id, target)}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-};
+          )}
+          <ResourceLabel title={task.title} />
+          <MoveMenu
+            task={task}
+            weekStart={weekStart}
+            today={today}
+            bounds={bounds}
+            onMove={(target) => onMove(task.id, target)}
+          />
+        </li>
+      ))}
+    </ul>
+  </section>
+);
 
 const ResourceLabel = ({ title }: { title: string }) => {
   const resource = resourceForTask(title);
@@ -283,213 +284,12 @@ const ResourceLabel = ({ title }: { title: string }) => {
   );
 };
 
-type SharedDays = { start: string | undefined; days: Days };
-
-const WeekDays = ({ start, shared }: { start: string; shared: SharedDays }) => {
-  const isShared = shared.start === start;
-  const [fetched, setFetched] = useState<Days | null>(null);
-
-  useEffect(() => {
-    if (isShared) return;
-    let live = true;
-    getTasks(start, addDays(start, 6)).then(
-      (range) =>
-        live &&
-        setFetched(
-          Object.fromEntries(range.days.map((day) => [day.date, day.tasks])),
-        ),
-      () => live && setFetched({}),
-    );
-    return () => {
-      live = false;
-    };
-  }, [start, isShared]);
-
-  const days = isShared ? shared.days : fetched;
-
-  return (
-    <ul className="plan-days" aria-busy={days === null}>
-      {Array.from({ length: 7 }, (_, index) => addDays(start, index)).map(
-        (date) => (
-          <li key={date} className="plan-day">
-            <time dateTime={date} className="t-footnote c-2 plan-day-label">
-              {dayLabel(date)}
-            </time>
-            <ul className="plan-tasks">
-              {(days?.[date] ?? []).map((task) => (
-                <li
-                  key={task.id}
-                  data-done={task.status === "done" ? "true" : undefined}
-                >
-                  <span className="t-subhead plan-task-name">{task.title}</span>
-                  <span className="t-footnote c-3 num">
-                    {" "}
-                    · {task.minutes} min
-                  </span>
-                  {task.detail && (
-                    <span className="t-footnote c-3 plan-task-detail">
-                      {task.detail}
-                    </span>
-                  )}
-                  <ResourceLabel title={task.title} />
-                </li>
-              ))}
-            </ul>
-          </li>
-        ),
-      )}
-    </ul>
-  );
-};
-
-const RoadmapWeek = ({
-  week,
-  today,
-  shared,
-}: {
-  week: PlanResponse["weeks"][number];
-  today: string;
-  shared: SharedDays;
-}) => {
-  const current = isCurrentWeek(week.startDate, today);
-  const [open, setOpen] = useState(current);
-  const past = diffDays(today, week.startDate) >= 7;
-  return (
-    <li
-      aria-label={`Week ${week.weekNo}`}
-      aria-current={current ? "date" : undefined}
-      data-past={past ? "true" : undefined}
-      className="week-row"
-    >
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="week-toggle t-subhead"
-      >
-        <ChevronRight aria-hidden="true" className="week-chevron" />
-        <span className="week-name">
-          Week {week.weekNo} ·{" "}
-          <time dateTime={week.startDate}>{dayLabel(week.startDate)}</time> –{" "}
-          <time dateTime={addDays(week.startDate, 6)}>
-            {dayLabel(addDays(week.startDate, 6))}
-          </time>
-          {" · "}
-        </span>
-        <span className="num week-count">
-          {week.doneTasks}/{week.totalTasks}
-        </span>
-        {current && <span className="week-now t-footnote">This week</span>}
-      </button>
-      <div
-        role="progressbar"
-        aria-label={`Week ${week.weekNo} progress`}
-        aria-valuemin={0}
-        aria-valuemax={week.totalTasks}
-        aria-valuenow={week.doneTasks}
-        className="week-bar"
-      >
-        <span
-          className="week-bar-fill"
-          style={{
-            transform: `scaleX(${week.totalTasks ? week.doneTasks / week.totalTasks : 0})`,
-          }}
-        />
-      </div>
-      <div className="week-body">
-        <ul
-          className="topic-list t-subhead"
-          aria-label={`Week ${week.weekNo} topics`}
-        >
-          {topicChips(week.topics).map((topic) => (
-            <li key={topic}>{topic}</li>
-          ))}
-        </ul>
-        <ul
-          className="t-footnote c-2 week-resources"
-          aria-label={`Week ${week.weekNo} resources`}
-        >
-          {resourcesForPhase(week.phaseNumber).map((resource) => (
-            <li key={resource.name}>
-              <ResourceName resource={resource} />
-            </li>
-          ))}
-        </ul>
-        {open && <WeekDays start={week.startDate} shared={shared} />}
-      </div>
-    </li>
-  );
-};
-
-const Overview = ({
-  plan,
-  today,
-  shared,
-}: {
-  plan: PlanResponse;
-  today: string;
-  shared: SharedDays;
-}) => (
-  <GlassCard className="stack-lg plan-roadmap" label="Roadmap">
-    <h2 className="t-headline">Roadmap</h2>
-    <ul aria-label="Phases" className="phase-list">
-      {plan.phases.map((phase) => (
-        <li key={phase.number}>
-          <section
-            aria-label={`Phase ${phase.number}: ${phase.name}`}
-            className="phase-section"
-          >
-            <header className="phase-head">
-              <h3 className="t-title3">
-                Phase {phase.number}: {phase.name}
-              </h3>
-              <p className="t-footnote c-3">
-                <time dateTime={phase.startDate}>{phase.startDate}</time> to{" "}
-                <time dateTime={phase.endDate}>{phase.endDate}</time>
-              </p>
-              <p className="t-subhead c-2">
-                <strong>Targets</strong> {phase.targets}
-              </p>
-              <p className="t-subhead c-2">
-                <strong>Checkpoint</strong> {phase.checkpoint}
-              </p>
-            </header>
-            <ul
-              aria-label={`Phase ${phase.number} weeks`}
-              className="week-list"
-            >
-              {plan.weeks
-                .filter((week) => week.phaseNumber === phase.number)
-                .map((week) => (
-                  <RoadmapWeek
-                    key={week.weekNo}
-                    week={week}
-                    today={today}
-                    shared={shared}
-                  />
-                ))}
-            </ul>
-          </section>
-        </li>
-      ))}
-    </ul>
-    <ul aria-label="Checkpoints" className="rows">
-      {plan.checkpoints.map((checkpoint) => (
-        <li key={checkpoint.date} className="phase">
-          <span className="t-subhead">{checkpoint.title}</span>
-          <time dateTime={checkpoint.date} className="t-footnote c-3">
-            {checkpoint.date}
-          </time>
-        </li>
-      ))}
-    </ul>
-  </GlassCard>
-);
-
 export const PlanPage = ({ today }: { today: string }) => {
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [missing, setMissing] = useState(false);
   const [week, setWeek] = useState<number | null>(null);
+  const [pickedDay, setPickedDay] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
   const [days, setDays] = useState<Days>({});
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
@@ -613,56 +413,114 @@ export const PlanPage = ({ today }: { today: string }) => {
     );
   }
 
+  const lastWeek = plan.weeks.length;
+  const targets = [1, selected - 1, selected + 1, lastWeek];
+  const disabled = [selected <= 1, selected <= 1, selected >= lastWeek, selected >= lastWeek];
+  const weekData = plan.weeks[selected - 1]!;
+  const phase = plan.phases.find((item) => item.number === weekData.phaseNumber);
+  const current = isCurrentWeek(weekData.startDate, today);
+  const dayIndex = pickedDay ?? (current ? diffDays(today, weekData.startDate) : 0);
+  const dates = WEEKDAYS.map((_, index) => addDays(weekStart!, index));
+
+  const goToWeek = (target: number) => {
+    setPickedDay(dayIndex);
+    setWeek(target);
+  };
+
+  const pageButton = (index: number) => {
+    const [label, text] = PAGES[index]!;
+    return (
+      <button
+        key={label}
+        type="button"
+        aria-label={label}
+        disabled={disabled[index]}
+        onClick={() => goToWeek(targets[index]!)}
+        className="pager-btn t-subhead"
+      >
+        {text}
+      </button>
+    );
+  };
+
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const next = {
+      ArrowRight: (dayIndex + 1) % 7,
+      ArrowLeft: (dayIndex + 6) % 7,
+      Home: 0,
+      End: 6,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setPickedDay(next);
+    document.getElementById(`day-tab-${next}`)?.focus();
+  };
+
+  const dropOn = (event: DragEvent, date: string) => {
+    event.preventDefault();
+    setDragOver(null);
+    const id = event.dataTransfer.getData("text/plain");
+    if (id) move(id, date);
+  };
+
   return (
     <>
       {alert}
-      <GlassCard className="stack-lg" label="Week view">
+      {phase && (
+        <p className="t-subhead c-2 phase-line">
+          Phase {phase.number} · {phase.name}
+        </p>
+      )}
+      <GlassCard className="stack-lg plan-roadmap" label="Roadmap">
         <div className="card-head">
-          <h3 className="t-headline">
+          <h3 className="t-title3" aria-current={current ? "date" : undefined}>
             Week {selected}
-            <span className="t-subhead c-3">
-              {" "}
-              · {plan.weeks[selected - 1]?.topics}
-            </span>
           </h3>
-          <div className="card-head">
-            <button
-              type="button"
-              aria-label="Previous week"
-              disabled={selected <= 1}
-              onClick={() => setWeek(selected - 1)}
-              className="icon-btn"
-            >
-              <ChevronLeft aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              aria-label="Next week"
-              disabled={selected >= plan.weeks.length}
-              onClick={() => setWeek(selected + 1)}
-              className="icon-btn"
-            >
-              <ChevronRight aria-hidden="true" />
-            </button>
-          </div>
+          <nav aria-label="Roadmap pages" className="pager">
+            {[0, 1].map(pageButton)}
+            <p aria-live="polite" className="pager-status t-subhead c-2 num">
+              Week {selected} of {lastWeek}
+            </p>
+            {[2, 3].map(pageButton)}
+          </nav>
         </div>
-        <div className="week-grid">
-          {WEEKDAYS.map((weekday, index) => {
-            const date = addDays(weekStart!, index);
-            return (
-              <DayColumn
-                key={weekday}
-                date={date}
-                weekday={weekday}
-                tasks={days[date] ?? []}
-                weekStart={weekStart!}
-                today={today}
-                bounds={{ min: plan.plan.startDate, max: plan.plan.endDate }}
-                onMove={move}
-              />
-            );
-          })}
+        <div
+          role="tablist"
+          aria-label="Days"
+          className="day-tabs"
+          onKeyDown={onTabKey}
+        >
+          {dates.map((date, index) => (
+            <button
+              key={date}
+              id={`day-tab-${index}`}
+              type="button"
+              role="tab"
+              aria-selected={index === dayIndex}
+              aria-controls={`day-panel-${index}`}
+              aria-label={`${WEEKDAYS[index]}, ${dayLabel(date).split(" ").slice(1).join(" ")}`}
+              tabIndex={index === dayIndex ? 0 : -1}
+              data-over={dragOver === index}
+              className="day-tab t-subhead"
+              onClick={() => setPickedDay(index)}
+              onDragOver={(event) => (event.preventDefault(), setDragOver(index))}
+              onDragLeave={() => setDragOver(null)}
+              onDrop={(event) => dropOn(event, date)}
+            >
+              {SHORT_WEEKDAYS[index]}
+            </button>
+          ))}
         </div>
+        <DayColumn
+          date={dates[dayIndex]!}
+          weekday={WEEKDAYS[dayIndex]!}
+          index={dayIndex}
+          tasks={days[dates[dayIndex]!] ?? []}
+          weekStart={weekStart!}
+          today={today}
+          bounds={{ min: plan.plan.startDate, max: plan.plan.endDate }}
+          onMove={move}
+        />
         <div className="card-head">
           <Button onClick={catchUp}>Catch up missed days</Button>
           <p role="status" className="t-subhead c-2">
@@ -670,7 +528,6 @@ export const PlanPage = ({ today }: { today: string }) => {
           </p>
         </div>
       </GlassCard>
-      <Overview plan={plan} today={today} shared={{ start: weekStart, days }} />
       <UndoToast
         message={toast?.message ?? null}
         onUndo={() => toast?.undo()}
