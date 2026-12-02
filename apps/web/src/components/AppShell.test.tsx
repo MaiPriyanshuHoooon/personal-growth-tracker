@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
-import { callsTo, coachThreadJson, insightsChartsJson, insightsSummaryJson, json, planJson, problem, sessionBody, stubFetch, sundayReportJson, todayJson } from "../lib/fetch-stub.fixture";
+import { callsTo, insightsChartsJson, insightsSummaryJson, json, planJson, problem, sessionBody, stubFetch, sundayReportJson, todayJson } from "../lib/fetch-stub.fixture";
 import { storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
 import { installAudio } from "../guitar/audio.fixture";
 import type { Motion } from "../lib/theme";
@@ -13,7 +13,7 @@ const modules = [
   ["Roadmap", "/roadmap"],
   ["Learn", "/learn/review"],
   ["Studio", "/studio/tuner"],
-  ["AI Agents", "/agents/guitar-coach"],
+  ["Chat", "/chat"],
   ["Progress", "/progress"],
   ["Career", "/career"],
   ["Settings", "/settings"],
@@ -25,39 +25,23 @@ const subItems = [
   ["Learn", "Practice", "/learn/practice"],
   ["Learn", "Topics", "/learn/topics"],
   ["Studio", "Tuner", "/studio/tuner"],
-  ["Studio", "Metronome", "/studio/metronome"],
-  ["Studio", "Timer", "/studio/timer"],
-  ["Studio", "Exercises", "/studio/exercises"],
-  ["Studio", "Repertoire", "/studio/repertoire"],
+  ["Studio", "Practice", "/studio/practice"],
   ["Studio", "Tabs", "/studio/tabs"],
-  ["AI Agents", "Guitar coach", "/agents/guitar-coach"],
-  ["AI Agents", "Planner", "/agents/planner"],
-  ["AI Agents", "Skill architect", "/agents/skill-architect"],
-  ["AI Agents", "Revision coach", "/agents/revision-coach"],
-  ["AI Agents", "Insights analyst", "/agents/insights-analyst"],
-  ["AI Agents", "Career coach", "/agents/career-coach"],
+  ["Progress", "Overview", "/progress"],
+  ["Progress", "Activity", "/progress/activity"],
+  ["Progress", "Charts", "/progress/charts"],
 ] as const;
-const disclosures = ["Roadmap", "Learn", "Studio", "AI Agents"];
+const disclosures = ["Roadmap", "Learn", "Studio", "Chat", "Progress"];
+const links = modules.filter(([name]) => !disclosures.includes(name));
 const studioTools = [
   ["Tuner", "/studio/tuner", "Start tuner"],
-  ["Metronome", "/studio/metronome", "Start"],
-  ["Timer", "/studio/timer", "Start"],
-  ["Exercises", "/studio/exercises", "Add exercise"],
-  ["Repertoire", "/studio/repertoire", "Add song"],
+  ["Practice", "/studio/practice", "Start both"],
   ["Tabs", "/studio/tabs", "Open tab viewer"],
 ] as const;
-const agents = [
-  ["Guitar coach", "/agents/guitar-coach", "guitar_coach"],
-  ["Planner", "/agents/planner", "planner"],
-  ["Skill architect", "/agents/skill-architect", "skill_architect"],
-  ["Revision coach", "/agents/revision-coach", "revision_coach"],
-  ["Insights analyst", "/agents/insights-analyst", "insights_analyst"],
-  ["Career coach", "/agents/career-coach", "career_coach"],
-] as const;
 const modes = ["System", "Graphite", "Case File", "Spruce", "Ember", "Violet", "Crimson"];
-const accents = ["Azure", "Spruce", "Ember", "Violet", "Crimson"];
-const scenes = ["Calm", "Autumn", "Spring", "Ocean", "Aurora"];
+const scenes = ["Calm", "Autumn", "Ocean", "Aurora"];
 const motions = ["Full", "Reduced", "Off"];
+const titleAt = (path: string) => subItems.find(([, , subPath]) => subPath === path)?.[1] ?? modules.find(([, modulePath]) => modulePath === path)?.[0];
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
 const isoToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
@@ -67,9 +51,6 @@ const routes = () => ({
   "GET /api/chat": () => json([]),
   "GET /api/plan": () => problem(404, "Not Found"),
   "GET /api/auth/get-session": () => json(sessionBody),
-  "GET /api/guitar/exercises": () => json([]),
-  "GET /api/guitar/repertoire": () => json([]),
-  ...Object.fromEntries(agents.map(([, , agent]) => [`GET /api/coach/${agent}`, () => json(coachThreadJson())])),
   [`GET /api/revision/due?date=${isoToday()}`]: () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
   "GET /api/revision/due": () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
   "GET /api/gaps": () => json([]),
@@ -83,6 +64,12 @@ const navElement = () => screen.getByRole("navigation", { name: "Primary" });
 const nav = () => within(navElement());
 const navItem = (name: string) => nav().queryByRole("link", { name }) ?? nav().getByRole("button", { name });
 const go = (name: string) => fireEvent.click(navItem(name));
+const visit = (name: string) => {
+  if (!disclosures.includes(name)) return go(name);
+  if (navItem(name).getAttribute("aria-expanded") !== "true") go(name);
+  const first = subItems.find(([module]) => module === name);
+  fireEvent.click(nav().getByRole("link", { name: first?.[1] ?? name }));
+};
 const main = () => within(screen.getByRole("main"));
 const heading = () => main().getByRole("heading", { level: 1 }).textContent;
 const renderAt = (path: string) => {
@@ -94,9 +81,10 @@ const popTo = (path: string) =>
     window.history.pushState(null, "", path);
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
-const chatPanel = () => screen.getByRole("complementary", { name: "Chat" });
-const queryChatPanel = () => screen.queryByRole("complementary", { name: "Chat" });
-const chatButton = () => screen.getByRole("button", { name: "Chat" });
+const phoneWidth = () => {
+  const original = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ ...original(query), matches: query.includes("max-width: 767px") }) as MediaQueryList);
+};
 const appearanceButton = () => screen.getByRole("button", { name: "Appearance" });
 const popover = () => screen.getByRole("dialog", { name: "Appearance" });
 const queryPopover = () => screen.queryByRole("dialog", { name: "Appearance" });
@@ -170,27 +158,50 @@ describe("AppShell: sidebar", () => {
     });
   });
 
-  it.each(modules)("clicking %s opens %s and shows its h1", (name, path) => {
-    renderAt(name === "Today" ? "/progress" : "/");
+  it.each(links)("clicking %s opens %s and shows its h1", (name, path) => {
+    renderAt(name === "Today" ? "/career" : "/");
     const push = vi.spyOn(window.history, "pushState");
     go(name);
     expect(push).toHaveBeenCalledWith(expect.anything(), expect.anything(), path);
     expect(window.location.pathname).toBe(path);
     expect(main().getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(heading()).toBe(name);
-    if (disclosures.includes(name)) {
-      expect(navItem(name).getAttribute("aria-expanded")).toBe("true");
-      const first = subItems.find(([module]) => module === name)!;
-      expect(nav().getByRole("link", { name: first[1] }).getAttribute("aria-current")).toBe("page");
-    } else {
-      expect(navItem(name).getAttribute("aria-current")).toBe("page");
-    }
+    expect(navItem(name).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("clicking Chat opens the chat page straight away with its history", async () => {
+    renderAt("/career");
+    go("Chat");
+    expect(window.location.pathname).toBe("/chat");
+    expect(heading()).toBe("Chat");
+    expect(navItem("Chat").getAttribute("aria-expanded")).toBe("true");
+    expect(await main().findByRole("textbox", { name: "Message" })).toBeDefined();
+  });
+
+  it.each(disclosures.filter((name) => name !== "Chat"))("clicking %s on a wide screen only opens its sub-modules", (name) => {
+    renderAt("/career");
+    const push = vi.spyOn(window.history, "pushState");
+    go(name);
+    expect(push).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe("/career");
+    expect(heading()).toBe("Career");
+    expect(navItem(name).getAttribute("aria-expanded")).toBe("true");
     disclosures.filter((other) => other !== name).forEach((other) => expect(navItem(other).getAttribute("aria-expanded")).toBe("false"));
+    go(name);
+    expect(navItem(name).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it.each(modules.filter(([name]) => disclosures.includes(name)))("clicking %s on a phone opens %s", (name, path) => {
+    phoneWidth();
+    renderAt("/career");
+    go(name);
+    expect(window.location.pathname).toBe(path);
+    expect(heading()).toBe(titleAt(path));
   });
 
   it.each(subItems)("initial load inside %s at %s marks it current", (module, name, path) => {
     renderAt(path);
-    expect(heading()).toBe(module);
+    expect(heading()).toBe(name);
     expect(window.location.pathname).toBe(path);
     expect(navItem(module).getAttribute("aria-expanded")).toBe("true");
     expect(nav().getByRole("link", { name }).getAttribute("aria-current")).toBe("page");
@@ -206,15 +217,17 @@ describe("AppShell: sidebar", () => {
     expect(push).toHaveBeenCalledWith(expect.anything(), expect.anything(), path);
     expect(window.location.pathname).toBe(path);
     expect(nav().getByRole("link", { name }).getAttribute("aria-current")).toBe("page");
-    expect(heading()).toBe(module);
+    expect(heading()).toBe(name);
   });
 
   it.each([
     ["/", "Today"],
-    ["/learn", "Learn"],
-    ["/studio", "Studio"],
-    ["/agents", "AI Agents"],
-    ["/progress", "Progress"],
+    ["/learn", "Review"],
+    ["/studio", "Tuner"],
+    ["/agents", "Chat"],
+    ["/agents/planner", "Chat"],
+    ["/chat", "Chat"],
+    ["/progress", "Overview"],
     ["/career", "Career"],
     ["/settings", "Settings"],
   ])("initial load at %s shows %s", (path, title) => {
@@ -222,7 +235,7 @@ describe("AppShell: sidebar", () => {
     expect(heading()).toBe(title);
   });
 
-  it.each(["/nope", "/learn/nope", "/today", "/plan", "/studio/coach", "/agents/nope", "/roadmap/nope"])(
+  it.each(["/nope", "/learn/nope", "/today", "/plan", "/studio/coach", "/studio/metronome", "/chat/nope", "/roadmap/nope"])(
     "unknown path %s shows Today and replaces the URL with /",
     (path) => {
       const replace = vi.spyOn(window.history, "replaceState");
@@ -243,11 +256,11 @@ describe("AppShell: sidebar", () => {
   });
 
   it.each([
-    ["/progress", "Progress"],
-    ["/studio/metronome", "Studio"],
-    ["/learn/practice", "Learn"],
+    ["/progress", "Overview"],
+    ["/studio/practice", "Practice"],
+    ["/learn/practice", "Practice"],
     ["/career", "Career"],
-    ["/agents/planner", "AI Agents"],
+    ["/chat", "Chat"],
     ["/", "Today"],
   ])("popstate to %s switches to %s", (path, title) => {
     renderAt(path === "/" ? "/progress" : "/");
@@ -300,22 +313,24 @@ describe("AppShell: module content", () => {
     expect(main().queryByRole("button", { name: /Back to Studio/ })).toBeNull();
   });
 
-  it("the Coach is not in Studio", async () => {
-    renderAt("/studio");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(nav().queryByRole("link", { name: "Coach" })).toBeNull();
-    for (const [, path] of studioTools) {
-      popTo(path);
-      expect(main().queryByRole("form", { name: "Send message" })).toBeNull();
-    }
-    expect(callsTo(fetchMock, "GET", "/api/coach/guitar_coach")).toHaveLength(0);
+  it("Chat shows a composer with an icon Send button", async () => {
+    renderAt("/chat");
+    expect(await main().findByRole("button", { name: "Send" })).toBeDefined();
   });
 
-  it.each(agents)("AI Agents %s at %s shows the %s coach", async (_name, path, agent) => {
+  it("Chat lists its history under the module in the sidebar", async () => {
+    renderAt("/chat");
+    expect(navItem("Chat").getAttribute("aria-expanded")).toBe("true");
+    expect(await nav().findByRole("button", { name: "New chat" })).toBeDefined();
+  });
+
+  it.each([
+    ["Overview", "/progress", "Forecast"],
+    ["Activity", "/progress/activity", "Activity"],
+    ["Charts", "/progress/charts", "Topics"],
+  ])("Progress %s at %s shows %s", async (_name, path, region) => {
     renderAt(path);
-    expect(await main().findByRole("form", { name: "Send message" })).toBeDefined();
-    await waitFor(() => expect(callsTo(fetchMock, "GET", `/api/coach/${agent}`)).toHaveLength(1));
-    agents.filter(([, , other]) => other !== agent).forEach(([, , other]) => expect(callsTo(fetchMock, "GET", `/api/coach/${other}`)).toHaveLength(0));
+    expect(await main().findByRole("region", { name: region })).toBeDefined();
   });
 });
 
@@ -323,7 +338,7 @@ describe("AppShell: pages stay mounted", () => {
   it("Today -> Learn -> Today fetches /today once", async () => {
     renderAt("/");
     await main().findByText("Nothing planned today");
-    go("Learn");
+    visit("Learn");
     await main().findByText("All caught up");
     go("Today");
     await main().findByText("Nothing planned today");
@@ -333,7 +348,7 @@ describe("AppShell: pages stay mounted", () => {
   it("a visited page that is not active is hidden, not removed", async () => {
     renderAt("/");
     await main().findByText("Nothing planned today");
-    go("Learn");
+    visit("Learn");
     expect(screen.getByText("Nothing planned today").closest("[hidden]")).not.toBeNull();
     go("Today");
     expect(screen.getByText("Nothing planned today").closest("[hidden]")).toBeNull();
@@ -341,55 +356,21 @@ describe("AppShell: pages stay mounted", () => {
 });
 
 describe("AppShell: top-right chrome", () => {
-  it("has Appearance and Chat buttons and no Search, Profile or command bar", () => {
+  it("has only the Appearance button and no Chat panel", () => {
     renderAt("/");
     expect(appearanceButton()).toBeDefined();
-    expect(chatButton()).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Search and ask" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Profile" })).toBeNull();
+    expect(screen.queryAllByRole("button", { name: "Chat" }).filter((button) => !navElement().contains(button))).toHaveLength(0);
+    expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();
   });
-});
 
-describe("AppShell: chat panel", () => {
   it.each([
-    ["Meta+K", () => fireEvent.keyDown(document, { key: "k", metaKey: true })],
-    ["Ctrl+K", () => fireEvent.keyDown(document, { key: "k", ctrlKey: true })],
-    ["the Chat button", () => fireEvent.click(chatButton())],
-  ])("%s toggles the Chat panel", async (_how, toggle) => {
-    renderAt("/");
-    expect(queryChatPanel()).toBeNull();
-    toggle();
-    expect(await within(chatPanel()).findByRole("button", { name: "New chat" })).toBeDefined();
-    toggle();
-    await waitFor(() => expect(queryChatPanel()).toBeNull());
-  });
-
-  it("Escape closes the Chat panel", async () => {
-    renderAt("/");
-    fireEvent.click(chatButton());
-    fireEvent.keyDown(chatPanel(), { key: "Escape" });
-    await waitFor(() => expect(queryChatPanel()).toBeNull());
-  });
-
-  it("stays open across navigation", async () => {
-    renderAt("/");
-    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
-    go("Learn");
-    expect(chatPanel()).toBeDefined();
-    go("Progress");
-    popTo("/career");
-    expect(chatPanel()).toBeDefined();
-    expect(heading()).toBe("Career");
-  });
-
-  it("has no Jump to, Quick add or command bar anywhere", async () => {
-    renderAt("/");
-    fireEvent.click(chatButton());
-    await within(chatPanel()).findByRole("button", { name: "New chat" });
-    expect(screen.queryByText(/Jump to/)).toBeNull();
-    expect(screen.queryByText(/Quick add/)).toBeNull();
-    expect(screen.queryByRole("form", { name: "Quick add task" })).toBeNull();
-    expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull();
+    ["Meta+K", { key: "k", metaKey: true }],
+    ["Ctrl+K", { key: "k", ctrlKey: true }],
+  ])("%s opens the Chat module", (_how, keys) => {
+    renderAt("/career");
+    fireEvent.keyDown(document, keys);
+    expect(window.location.pathname).toBe("/chat");
+    expect(heading()).toBe("Chat");
   });
 });
 
@@ -405,7 +386,6 @@ describe("AppShell: appearance popover", () => {
 
   it.each([
     ["Theme", "Case File"],
-    ["Accent", "Ember"],
     ["Scene", "Aurora"],
     ["Motion", "Reduced"],
   ])("stays open after choosing %s %s", (group, name) => {
@@ -437,7 +417,6 @@ describe("AppShell: appearance popover", () => {
 
   it.each([
     ...modes.map((name) => ["Theme", name]),
-    ...accents.map((name) => ["Accent", name]),
     ...scenes.map((name) => ["Scene", name]),
     ...motions.map((name) => ["Motion", name]),
   ])("%s group offers %s", (group, name) => {
@@ -447,7 +426,6 @@ describe("AppShell: appearance popover", () => {
 
   it.each([
     ["Theme", modes.length],
-    ["Accent", accents.length],
     ["Scene", scenes.length],
     ["Motion", motions.length],
   ] as const)("%s group has exactly %s options", (group, count) => {
@@ -455,23 +433,22 @@ describe("AppShell: appearance popover", () => {
     expect(within(groupOf(group)).getAllByRole("radio")).toHaveLength(count);
   });
 
-  it.each(["Seasonal", "Winter", "Monsoon", "Cosmos"])("Scene group no longer offers %s", (name) => {
+  it.each(["Seasonal", "Winter", "Monsoon", "Cosmos", "Spring"])("Scene group no longer offers %s", (name) => {
     renderWithAppearance();
     expect(within(groupOf("Scene")).queryByRole("radio", { name: exact(name) })).toBeNull();
   });
 
-  it("starts with Graphite, Spruce, Calm and Full checked", () => {
+  it("starts with Graphite, Autumn and Full checked and offers no Accent picker", () => {
     renderWithAppearance();
     const radio = (group: string, name: string) => within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
     expect(radio("Theme", "Graphite").checked).toBe(true);
-    expect(radio("Accent", "Spruce").checked).toBe(true);
-    expect(radio("Scene", "Calm").checked).toBe(true);
+    expect(within(popover()).queryByRole("group", { name: "Accent" })).toBeNull();
+    expect(radio("Scene", "Autumn").checked).toBe(true);
     expect(radio("Motion", "Full").checked).toBe(true);
   });
 
   it.each([
     ["Scene", ["Autumn"], "data-scene", "autumn"],
-    ["Scene", ["Spring"], "data-scene", "spring"],
     ["Scene", ["Aurora"], "data-scene", "aurora"],
     ["Scene", ["Ocean"], "data-scene", "ocean"],
     ["Scene", ["Ocean", "Calm"], "data-scene", "calm"],
@@ -486,21 +463,20 @@ describe("AppShell: appearance popover", () => {
     expect((radios.getByRole("radio", { name: exact(labels.at(-1) ?? "") }) as HTMLInputElement).checked).toBe(true);
   });
 
-  it("keeps mode, accent and motion when the scene changes, and saves all four", () => {
+  it("keeps mode, accent and motion when the scene changes, and saves all three", () => {
     renderWithAppearance();
     const pick = (group: string, name: string) => fireEvent.click(within(groupOf(group)).getByRole("radio", { name: exact(name) }));
     pick("Theme", "Graphite");
-    pick("Accent", "Ember");
     pick("Motion", "Reduced");
     pick("Scene", "Aurora");
     const root = document.documentElement;
     expect([root.getAttribute("data-mode"), root.getAttribute("data-accent"), root.getAttribute("data-motion"), root.getAttribute("data-scene")]).toEqual([
       "dark",
-      "ember",
+      "mono",
       "reduced",
       "aurora",
     ]);
-    expect(JSON.parse(localStorage.getItem("pgt-theme") ?? "null")).toEqual({ look: "graphite", accent: "ember", scene: "aurora", motion: "reduced" });
+    expect(JSON.parse(localStorage.getItem("pgt-theme") ?? "null")).toEqual({ look: "graphite", scene: "aurora", motion: "reduced" });
   });
 
   it.each([
@@ -525,15 +501,6 @@ describe("AppShell: appearance popover", () => {
     expect(radio("Motion", "Off").checked).toBe(true);
   });
 
-  it.each(accents.map((name, i) => [accents[(i + 1) % accents.length] ?? name, name]))("choosing %s then %s sets data-accent to the latter", (first, second) => {
-    renderWithAppearance();
-    const group = within(groupOf("Accent"));
-    fireEvent.click(group.getByRole("radio", { name: exact(first) }));
-    fireEvent.click(group.getByRole("radio", { name: exact(second) }));
-    expect(document.documentElement.getAttribute("data-accent")).toBe(second.toLowerCase());
-    expect((group.getByRole("radio", { name: exact(second) }) as HTMLInputElement).checked).toBe(true);
-  });
-
   it.each([
     [["Case File"], "light"],
     [["Graphite"], "dark"],
@@ -548,12 +515,15 @@ describe("AppShell: appearance popover", () => {
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
   });
 
-  it("keeps the chosen accent when the mode changes", () => {
+  it.each([
+    ["Graphite", "mono"],
+    ["Case File", "mono"],
+    ["Violet", "violet"],
+    ["Crimson", "crimson"],
+  ])("theme %s gives buttons the %s accent", (look, accent) => {
     renderWithAppearance();
-    fireEvent.click(within(groupOf("Accent")).getByRole("radio", { name: exact("Violet") }));
-    fireEvent.click(within(groupOf("Theme")).getByRole("radio", { name: exact("Case File") }));
-    expect(document.documentElement.getAttribute("data-mode")).toBe("light");
-    expect(document.documentElement.getAttribute("data-accent")).toBe("violet");
+    fireEvent.click(within(groupOf("Theme")).getByRole("radio", { name: exact(look) }));
+    expect(document.documentElement.getAttribute("data-accent")).toBe(accent);
   });
 });
 
@@ -627,9 +597,9 @@ describe("AppShell: route changes", () => {
     storeTheme({ motion });
     const startViewTransition = stubViewTransition();
     renderAt("/");
-    go("Learn");
-    expect(heading()).toBe("Learn");
-    go("Progress");
+    visit("Learn");
+    expect(heading()).toBe("Review");
+    visit("Progress");
     go("Career");
     expect(heading()).toBe("Career");
     expect(startViewTransition).not.toHaveBeenCalled();

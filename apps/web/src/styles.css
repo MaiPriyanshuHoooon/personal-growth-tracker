@@ -963,27 +963,9 @@
     outline: none;
   }
   .popover .card { padding: var(--s4); background: none; box-shadow: none; }
-  .chat-panel {
-    position: fixed;
-    z-index: 30;
-    top: 0;
-    bottom: 0;
-    right: 0;
-    display: flex;
-    flex-direction: column;
-    width: min(400px, 100vw);
-    background: var(--mat-sheet);
-    box-shadow: var(--shadow-sheet);
-    outline: none;
-  }
-  .chat-panel-bar { display: flex; justify-content: flex-end; padding: var(--s3) var(--s3) 0; }
-  .chat-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s3); }
-  .chat-panel .card { padding: var(--s2); background: none; box-shadow: none; }
-  .chat-panel .chat-layout { grid-template-columns: minmax(0, 1fr); }
-  .chat-panel .chat-conversations { max-height: calc(var(--s16) * 3); overflow-y: auto; }
-  .chat-handle { display: none; position: absolute; top: 0; bottom: 0; left: calc(var(--s2) * -1); width: var(--s4); cursor: col-resize; touch-action: none; }
-  .chat-handle::after { content: ""; position: absolute; top: var(--s12); bottom: var(--s12); left: calc(50% - 1px); width: 2px; border-radius: var(--r-pill); background: transparent; }
-  .chat-handle:hover::after, .chat-handle:focus-visible::after { background: var(--tint); }
+  .chat-mobile-history { border-radius: var(--r-card); background: var(--fill-3); padding: var(--s2) var(--s3); }
+  .chat-mobile-history summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+  .nav-history { padding-inline-start: var(--s6); }
   .sub-switch { overflow-x: auto; grid-auto-columns: minmax(max-content, 1fr); scrollbar-width: none; }
   .sub-switch .seg-switch-opt { padding: 0 var(--s4); white-space: nowrap; }
   .seg-switch {
@@ -1031,11 +1013,15 @@
   }
 }
 
-@media (min-width: 1024px) {
-  .chat-panel { top: var(--s3); bottom: var(--s3); right: var(--s3); width: var(--chat-w); border-radius: var(--r-card); }
-  .chat-handle { display: block; }
-  .app[data-chat="open"] .main { margin-right: calc(var(--chat-w) + var(--s6)); }
-  .app[data-chat="open"] .chrome { right: calc(var(--chat-w) + var(--s6) + var(--s10)); }
+@media (min-width: 768px) {
+  .chat-mobile-history, .sub-switch { display: none; }
+}
+
+@media (max-width: 767px) {
+  .lg-refract .liquid-refract {
+    -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate));
+    backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate));
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -1,30 +1,59 @@
-import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { ChevronDown, MessageSquare, Sprout } from "lucide-react";
+import { Suspense, lazy, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { ChevronDown, Sprout } from "lucide-react";
 import { motion } from "motion/react";
 import { TodayPage } from "./TodayPage";
 import { AppearanceMenu } from "./AppearanceMenu";
 import { SkeletonCard } from "./SkeletonCard";
 import { SegmentedSwitch } from "./SegmentedSwitch";
 import { LiquidDefs } from "./LiquidGlass";
-import { agentOf, entryPath, modules, resolveRoute, type AppModule } from "./modules";
-import { ChatPanel } from "../chat/ChatPanel";
-import { useChatWidth } from "../chat/chatWidth";
+import { chatIdOf, entryPath, modules, resolveRoute, type AppModule } from "./modules";
+import { ChatHistoryNav } from "../chat/ChatHistoryNav";
+import { DATA_REFRESHED } from "../lib/api";
+import type { ProgressSection } from "../insights/InsightsPage";
 import type { Motion } from "../lib/theme";
 import { snappy } from "../lib/motion";
 import { useTheme } from "../lib/useTheme";
 import { SceneLayer } from "../scenes/SceneLayer";
 import { sceneMode } from "../scenes/gating";
 
-const TopicsPath = lazy(() => import("./TopicsPath").then((m) => ({ default: m.TopicsPath })));
-const PlanPage = lazy(() => import("./PlanPage").then((m) => ({ default: m.PlanPage })));
-const RoadmapEditor = lazy(() => import("./RoadmapEditor").then((m) => ({ default: m.RoadmapEditor })));
-const InsightsPage = lazy(() => import("../insights/InsightsPage").then((m) => ({ default: m.InsightsPage })));
-const CoachCard = lazy(() => import("../guitar/CoachCard").then((m) => ({ default: m.CoachCard })));
-const CareerBoard = lazy(() => import("../career/CareerBoard").then((m) => ({ default: m.CareerBoard })));
-const StudioTool = lazy(() => import("../guitar/GuitarPage").then((m) => ({ default: m.StudioTool })));
-const SettingsPage = lazy(() => import("../settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
-const PracticePage = lazy(() => import("../interview/PracticePage").then((m) => ({ default: m.PracticePage })));
-const RevisePage = lazy(() => import("../revision/RevisePage").then((m) => ({ default: m.RevisePage })));
+const loaders = {
+  topics: () => import("./TopicsPath").then((m) => ({ default: m.TopicsPath })),
+  plan: () => import("./PlanPage").then((m) => ({ default: m.PlanPage })),
+  editor: () => import("./RoadmapEditor").then((m) => ({ default: m.RoadmapEditor })),
+  insights: () => import("../insights/InsightsPage").then((m) => ({ default: m.InsightsPage })),
+  chat: () => import("../chat/ChatPage").then((m) => ({ default: m.ChatPage })),
+  career: () => import("../career/CareerBoard").then((m) => ({ default: m.CareerBoard })),
+  studio: () => import("../guitar/GuitarPage").then((m) => ({ default: m.StudioTool })),
+  settings: () => import("../settings/SettingsPage").then((m) => ({ default: m.SettingsPage })),
+  practice: () => import("../interview/PracticePage").then((m) => ({ default: m.PracticePage })),
+  revise: () => import("../revision/RevisePage").then((m) => ({ default: m.RevisePage })),
+};
+
+const TopicsPath = lazy(loaders.topics);
+const PlanPage = lazy(loaders.plan);
+const RoadmapEditor = lazy(loaders.editor);
+const InsightsPage = lazy(loaders.insights);
+const ChatPage = lazy(loaders.chat);
+const CareerBoard = lazy(loaders.career);
+const StudioTool = lazy(loaders.studio);
+const SettingsPage = lazy(loaders.settings);
+const PracticePage = lazy(loaders.practice);
+const RevisePage = lazy(loaders.revise);
+
+const whenIdle = (task: () => void) => {
+  if (typeof window.requestIdleCallback === "function") {
+    const handle = window.requestIdleCallback(task, { timeout: 4000 });
+    return () => window.cancelIdleCallback?.(handle);
+  }
+  const handle = window.setTimeout(task, 1500);
+  return () => window.clearTimeout(handle);
+};
+
+const preloadPages = () => Object.values(loaders).forEach((load) => void load().catch(() => undefined));
+
+const progressSections: Record<string, ProgressSection> = { "/progress": "overview", "/progress/activity": "activity", "/progress/charts": "charts" };
+
+const phone = () => window.matchMedia("(max-width: 767px)").matches;
 
 const normalise = (raw: string) => (raw.length > 1 ? raw.replace(/\/+$/, "") : raw);
 
@@ -33,6 +62,10 @@ const readPath = () => {
   if (path === "/profile") {
     window.history.replaceState({}, "", "/settings");
     return "/settings";
+  }
+  if (path === "/agents" || path.startsWith("/agents/")) {
+    window.history.replaceState({}, "", "/chat");
+    return "/chat";
   }
   if (resolveRoute(path)) return path;
   window.history.replaceState({}, "", "/");
@@ -62,6 +95,7 @@ const useSceneMode = (motionSetting: Motion) => {
     hardwareConcurrency: hints.hardwareConcurrency,
     deviceMemory: hints.deviceMemory,
     batterySaver: false,
+    narrowScreen: window.matchMedia("(max-width: 767px)").matches,
   });
 };
 
@@ -82,7 +116,7 @@ type Head = { module: AppModule; path: string; date: string; onNavigate: (path: 
 const PageHead = ({ module, path, date, onNavigate }: Head) => (
   <>
     <header className="page-head">
-      <h1 className="t-title1">{module.title}</h1>
+      <h1 className="t-title1">{(resolveRoute(path)?.module.id === module.id && resolveRoute(path)?.sub?.title) || module.title}</h1>
       <p className="t-callout c-2">{date}</p>
     </header>
     {module.subs.length > 0 && (
@@ -104,9 +138,10 @@ type NavProps = {
   expandedId: string | null;
   onModule: (module: AppModule) => void;
   onLink: (event: MouseEvent, path: string) => void;
+  onOpenThread: (id: string | null) => void;
 };
 
-const NavItem = ({ module, path, expandedId, onModule, onLink }: NavProps & { module: AppModule }) => {
+const NavItem = ({ module, path, expandedId, onModule, onLink, onOpenThread }: NavProps & { module: AppModule }) => {
   const route = resolveRoute(path);
   const active = route?.module.id === module.id;
   const Icon = module.icon;
@@ -120,7 +155,7 @@ const NavItem = ({ module, path, expandedId, onModule, onLink }: NavProps & { mo
     </>
   );
 
-  if (module.subs.length === 0) {
+  if (module.subs.length === 0 && !module.history) {
     return (
       <motion.a href={entryPath(module)} aria-current={active ? "page" : undefined} onClick={(event) => onLink(event, entryPath(module))} whileTap={{ scale: 0.94 }} transition={snappy} className="nav-item">
         {inner}
@@ -144,6 +179,11 @@ const NavItem = ({ module, path, expandedId, onModule, onLink }: NavProps & { mo
         {inner}
         <ChevronDown aria-hidden="true" className="nav-chevron" />
       </motion.button>
+      {module.history ? (
+        <div id={`nav-sub-${module.id}`} hidden={!expanded} className="nav-sub nav-history">
+          {expanded && <ChatHistoryNav activeId={chatIdOf(path)} onOpen={onOpenThread} />}
+        </div>
+      ) : (
       <ul id={`nav-sub-${module.id}`} hidden={!expanded} className="nav-sub">
         {module.subs.map((sub) => (
           <li key={sub.path}>
@@ -153,6 +193,7 @@ const NavItem = ({ module, path, expandedId, onModule, onLink }: NavProps & { mo
           </li>
         ))}
       </ul>
+      )}
     </div>
   );
 };
@@ -161,18 +202,18 @@ export const AppShell = () => {
   const theme = useTheme();
   const settings = useSceneMode(theme.motion);
   const [path, setPath] = useState(readPath);
-  const [collapsed, setCollapsed] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(() => resolveRoute(path)?.module.id ?? null);
   const [routed, setRouted] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatWidth, setChatWidth] = useChatWidth();
-  const chatButton = useRef<HTMLButtonElement>(null);
-  const chatWasOpen = useRef(false);
+  const [dataVersion, setDataVersion] = useState(0);
+  const [chatKey, setChatKey] = useState(0);
   const [today, setToday] = useState(() => dateFormat.format(new Date()));
   const [isoToday, setIsoToday] = useState(() => isoFormat.format(new Date()));
 
   const route = resolveRoute(path) ?? { module: moduleById("today"), sub: null };
   const active = route.module.id;
   const subPath = route.sub?.path ?? null;
+  const [chatId, setChatId] = useState(() => chatIdOf(path));
+  if (active === "chat" && chatIdOf(path) !== chatId) setChatId(chatIdOf(path));
 
   useEffect(() => {
     const refresh = () => {
@@ -191,13 +232,15 @@ export const AppShell = () => {
 
   useEffect(() => {
     const onPop = () => {
-      setPath(readPath());
-      setCollapsed(false);
+      const next = readPath();
+      setPath(next);
+      setExpandedId(resolveRoute(next)?.module.id ?? null);
+      setChatKey((key) => key + 1);
     };
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setChatOpen((open) => !open);
+        navigateRef.current("/chat");
       }
     };
     window.addEventListener("popstate", onPop);
@@ -208,18 +251,35 @@ export const AppShell = () => {
     };
   }, []);
 
+  useEffect(() => whenIdle(preloadPages), []);
+
   useEffect(() => {
-    if (!chatOpen && chatWasOpen.current) chatButton.current?.focus();
-    chatWasOpen.current = chatOpen;
-  }, [chatOpen]);
+    let timer = 0;
+    const onRefreshed = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setDataVersion((version) => version + 1), 250);
+    };
+    window.addEventListener(DATA_REFRESHED, onRefreshed);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(DATA_REFRESHED, onRefreshed);
+    };
+  }, []);
 
   const navigate = (next: string) => {
-    setCollapsed(false);
+    const module = resolveRoute(next)?.module;
+    if (module) setExpandedId((current) => (current === module.id ? current : module.subs.length > 0 || module.history ? module.id : current));
     if (next === window.location.pathname) return;
     window.history.pushState({}, "", next);
     setPath(next);
     setRouted(true);
   };
+  const openThread = (id: string | null) => {
+    setChatKey((key) => key + 1);
+    navigate(id ? `/chat/${id}` : "/chat");
+  };
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
 
   const onLink = (event: MouseEvent, next: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -228,18 +288,21 @@ export const AppShell = () => {
   };
 
   const onModule = (module: AppModule) => {
-    if (module.id === active) setCollapsed((current) => !current);
-    else navigate(entryPath(module));
+    if (phone()) return navigate(entryPath(module));
+    if (module.history && active !== module.id) {
+      setExpandedId(module.id);
+      return navigate(entryPath(module));
+    }
+    setExpandedId((current) => (current === module.id ? null : module.id));
   };
 
   const head = (module: AppModule): Head => ({ module, path, date: today, onNavigate: navigate });
-  const expandedId = collapsed ? null : active;
-  const navProps = { path, expandedId, onModule, onLink };
+  const navProps = { path, expandedId, onModule, onLink, onOpenThread: openThread };
   const pinned = modules.slice(-1);
   const primary = modules.slice(0, -1);
 
   return (
-    <div className="app" data-routed={routed || undefined} data-chat={chatOpen ? "open" : undefined} style={{ "--chat-w": `${chatWidth}px` } as CSSProperties}>
+    <div className="app" data-routed={routed || undefined}>
       <SceneLayer scene={theme.scene} settings={settings} />
       <LiquidDefs />
       <a href="#main" className="skip-link">
@@ -265,12 +328,9 @@ export const AppShell = () => {
 
       <div className="chrome">
         <AppearanceMenu />
-        <button ref={chatButton} type="button" aria-label="Chat" aria-expanded={chatOpen} onClick={() => setChatOpen((open) => !open)} className="chrome-btn">
-          <MessageSquare aria-hidden="true" />
-        </button>
       </div>
 
-      <main id="main" className="main">
+      <main key={dataVersion} id="main" className="main">
         <Kept active={active === "today"} className="page">
           <PageHead {...head(moduleById("today"))} />
           <div className="stack">
@@ -318,23 +378,25 @@ export const AppShell = () => {
             </div>
           </div>
         )}
-        {active === "agents" && (
-          <div className="page">
-            <PageHead {...head(moduleById("agents"))} />
-            <div className="stack">
-              <Lazy>
-                <CoachCard key={subPath} agent={(subPath !== null && agentOf[subPath]) || "guitar_coach"} />
-              </Lazy>
-            </div>
-          </div>
-        )}
+        <Kept active={active === "chat"} className="page page-chat">
+          <PageHead {...head(moduleById("chat"))} />
+          <details className="chat-mobile-history">
+            <summary className="t-subhead">History</summary>
+            <ChatHistoryNav activeId={chatIdOf(path)} onOpen={openThread} />
+          </details>
+          <Lazy>
+            <ChatPage key={chatKey} conversationId={chatId} onConversation={(id) => navigate(`/chat/${id}`)} />
+          </Lazy>
+        </Kept>
         <Kept active={active === "progress"} className="page">
           <PageHead {...head(moduleById("progress"))} />
-          <div className="stack">
-            <Lazy>
-              <InsightsPage today={isoToday} />
-            </Lazy>
-          </div>
+          {Object.entries(progressSections).map(([sectionPath, section]) => (
+            <Kept key={section} active={active === "progress" && subPath === sectionPath} className="stack">
+              <Lazy>
+                <InsightsPage today={isoToday} section={section} />
+              </Lazy>
+            </Kept>
+          ))}
         </Kept>
         <Kept active={active === "career"} className="page">
           <PageHead {...head(moduleById("career"))} />
@@ -354,7 +416,6 @@ export const AppShell = () => {
         )}
       </main>
 
-      {chatOpen && <ChatPanel width={chatWidth} onResize={setChatWidth} onClose={() => setChatOpen(false)} />}
     </div>
   );
 };

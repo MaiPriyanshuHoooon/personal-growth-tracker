@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowUp } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import { ChatSend, type ChatMessage, type Conversation } from "@pgt/contracts";
-import { Button } from "../components/Button";
-import { GlassCard } from "../components/GlassCard";
-import { ApiError, createConversation, getConversation, listConversations, streamChat, updateConversation } from "../lib/api";
+import { ApiError, createConversation, getConversation, streamChat, updateConversation } from "../lib/api";
+import { notifyConversationsChanged } from "./conversationsChanged";
+import "../interview/practice.css";
 import "./chat.css";
 
 const GENERIC_FAILURE = "Something went wrong. Try again.";
@@ -53,49 +54,51 @@ const Markdown = ({ text }: { text: string }) => (
 type Shown = Pick<ChatMessage, "id" | "role" | "text">;
 
 const MessageRow = ({ message }: { message: Shown }) => (
-  <li className="chat-message" data-role={message.role}>
-    {message.role === "model" ? <Markdown text={message.text} /> : <p className="t-body chat-plain">{message.text}</p>}
+  <li className="practice-message chat-message t-body" data-role={message.role}>
+    {message.role === "model" ? <Markdown text={message.text} /> : message.text}
   </li>
 );
 
-export const ChatPage = () => {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+const TITLE_MAX = 60;
+
+const titleFrom = (text: string) => {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= TITLE_MAX) return line;
+  const cut = line.slice(0, TITLE_MAX - 4);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : cut.length)}…`;
+};
+
+type Props = { conversationId: string | null; onConversation: (id: string) => void };
+
+export const ChatPage = ({ conversationId, onConversation }: Props) => {
+  const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Shown[]>([]);
   const [streaming, setStreaming] = useState("");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const counter = useRef(0);
-
-  const active = conversations.find((conversation) => conversation.id === activeId) ?? null;
-
-  useEffect(() => {
-    let cancelled = false;
-    listConversations()
-      .then((list) => {
-        if (cancelled) return;
-        setConversations(list);
-        setActiveId(list[0]?.id ?? null);
-      })
-      .catch(() => {
-        if (!cancelled) setFailure(GENERIC_FAILURE);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const adopted = useRef<string | null>(null);
+  const threadEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!activeId) {
+    if (!conversationId) {
+      adopted.current = null;
+      setConversation(null);
       setMessages([]);
+      setStreaming("");
+      setFailure("");
       return;
     }
+    if (adopted.current === conversationId) return;
     let cancelled = false;
     setStreaming("");
-    getConversation(activeId)
+    setFailure("");
+    getConversation(conversationId)
       .then((thread) => {
-        if (!cancelled) setMessages(thread.messages);
+        if (cancelled) return;
+        setConversation(thread.conversation);
+        setMessages(thread.messages);
       })
       .catch(() => {
         if (!cancelled) setFailure(GENERIC_FAILURE);
@@ -103,25 +106,17 @@ export const ChatPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeId]);
+  }, [conversationId]);
 
-  const startConversation = async () => {
-    setFailure("");
-    try {
-      const created = await createConversation();
-      setConversations((list) => [created, ...list]);
-      setActiveId(created.id);
-    } catch (error) {
-      setFailure(failureMessage(error));
-    }
-  };
+  useEffect(() => {
+    threadEnd.current?.scrollIntoView?.({ block: "end" });
+  }, [messages, streaming]);
 
   const toggleUseMyData = async () => {
-    if (!active) return;
+    if (!conversation) return;
     setFailure("");
     try {
-      const updated = await updateConversation(active.id, { useMyData: !active.useMyData });
-      setConversations((list) => list.map((conversation) => (conversation.id === updated.id ? updated : conversation)));
+      setConversation(await updateConversation(conversation.id, { useMyData: !conversation.useMyData }));
     } catch (error) {
       setFailure(failureMessage(error));
     }
@@ -129,7 +124,7 @@ export const ChatPage = () => {
 
   const send = async (event: FormEvent) => {
     event.preventDefault();
-    if (!activeId || busy) return;
+    if (busy) return;
     const parsed = ChatSend.safeParse({ text: draft });
     if (!parsed.success) return;
     const { text } = parsed.data;
@@ -140,11 +135,21 @@ export const ChatPage = () => {
     setMessages((list) => [...list, { id: `local-user-${counter.current}`, role: "user", text }]);
     let reply = "";
     try {
-      const done = await streamChat(activeId, text, (delta) => {
+      let id = conversationId;
+      if (!id) {
+        const created = await createConversation(titleFrom(text));
+        id = created.id;
+        adopted.current = id;
+        setConversation(created);
+        notifyConversationsChanged();
+        onConversation(id);
+      }
+      const done = await streamChat(id, text, (delta) => {
         reply += delta;
         setStreaming(reply);
       });
       setMessages((list) => [...list, { id: done.messageId, role: "model", text: reply }]);
+      notifyConversationsChanged();
     } catch (error) {
       setDraft(text);
       setFailure(failureMessage(error));
@@ -161,76 +166,46 @@ export const ChatPage = () => {
   };
 
   return (
-    <GlassCard className="stack-lg" label="Chat">
-      <div className="card-head">
-        <h2 className="t-headline">Chat</h2>
-        <Button onClick={() => void startConversation()}>New chat</Button>
-      </div>
-      <div className="chat-layout">
-        <ul aria-label="Conversations" className="chat-conversations">
-          {conversations.map((conversation) => (
-            <li key={conversation.id}>
-              <button
-                type="button"
-                className="chat-conversation t-callout"
-                aria-current={conversation.id === activeId ? "true" : undefined}
-                disabled={busy}
-                onClick={() => setActiveId(conversation.id)}
-              >
-                {conversation.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {active && (
-          <div className="chat-main">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={active.useMyData}
-              className="chat-switch t-callout"
-              onClick={() => void toggleUseMyData()}
-            >
-              <span className="chat-switch-track" aria-hidden="true">
-                <span className="chat-switch-knob" />
-              </span>
-              Use my data
-            </button>
-            <ul aria-label="Conversation" aria-busy={busy} className="chat-thread">
-              {messages.map((message) => (
-                <MessageRow key={message.id} message={message} />
-              ))}
-              {streaming && <MessageRow message={{ id: "streaming", role: "model", text: streaming }} />}
-            </ul>
-            {failure && (
-              <p role="alert" className="t-subhead chat-error">
-                {failure}
-              </p>
-            )}
-            <form className="chat-composer" onSubmit={(event) => void send(event)}>
-              <label htmlFor="chat-message" className="sr-only">
-                Message
-              </label>
-              <textarea
-                id="chat-message"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={submitOnEnter}
-                className="field-control chat-input"
-                rows={2}
-              />
-              <Button type="submit" disabled={busy}>
-                Send
-              </Button>
-            </form>
-          </div>
+    <section aria-label="Chat" className="chat-page">
+      <div className="chat-scroll">
+        {conversation && (
+          <button type="button" role="switch" aria-checked={conversation.useMyData} className="chat-switch t-callout" onClick={() => void toggleUseMyData()}>
+            <span className="chat-switch-track" aria-hidden="true">
+              <span className="chat-switch-knob" />
+            </span>
+            Use my data
+          </button>
         )}
+        <ul aria-label="Conversation" aria-busy={busy} className="practice-thread">
+          {messages.map((message) => (
+            <MessageRow key={message.id} message={message} />
+          ))}
+          {streaming && <MessageRow message={{ id: "streaming", role: "model", text: streaming }} />}
+        </ul>
+        {failure && (
+          <p role="alert" className="t-subhead chat-error">
+            {failure}
+          </p>
+        )}
+        <div ref={threadEnd} />
       </div>
-      {!active && failure && (
-        <p role="alert" className="t-subhead chat-error">
-          {failure}
-        </p>
-      )}
-    </GlassCard>
+      <form className="chat-composer" aria-label="Send message" onSubmit={(event) => void send(event)}>
+        <label htmlFor="chat-message" className="sr-only">
+          Message
+        </label>
+        <textarea
+          id="chat-message"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={submitOnEnter}
+          className="field-control chat-input"
+          rows={1}
+          placeholder="Message"
+        />
+        <button type="submit" className="chat-send" aria-label="Send" disabled={busy}>
+          <ArrowUp aria-hidden="true" />
+        </button>
+      </form>
+    </section>
   );
 };

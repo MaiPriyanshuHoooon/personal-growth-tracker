@@ -10,15 +10,14 @@ const second = conversationJson({ title: "Guitar goals" });
 const threadUrl = (id: string) => `/api/chat/${id}`;
 const sendUrl = (id: string) => `/api/chat/${id}/messages`;
 
-const renderChat = async (messages: unknown[] = [], routes: Routes = {}, conversations: Record<string, unknown>[] = [first, second]) => {
+const renderChat = async (messages: unknown[] = [], routes: Routes = {}, conversationId: string | null = first.id, onConversation = vi.fn()) => {
   const fetchMock = stubFetch({
-    "GET /api/chat": () => json(conversations),
-    ...Object.fromEntries(conversations.map((c) => [`GET ${threadUrl(c.id as string)}`, () => json(chatThreadJson(c, c === conversations[0] ? messages : []))])),
+    [`GET ${threadUrl(first.id)}`]: () => json(chatThreadJson(first, messages)),
+    [`GET ${threadUrl(second.id)}`]: () => json(chatThreadJson(second, [])),
     ...routes,
   });
-  render(<ChatPage />);
-  await screen.findByRole("list", { name: "Conversations" });
-  if (conversations.length) await screen.findByRole("list", { name: "Conversation" });
+  render(<ChatPage conversationId={conversationId} onConversation={onConversation} />);
+  if (conversationId) await screen.findByRole("switch", { name: "Use my data" });
   return fetchMock;
 };
 
@@ -41,29 +40,58 @@ afterEach(() => {
 });
 
 describe("ChatPage: conversations", () => {
-  it("lists conversations and opens the most recent one", async () => {
+  it("loads the thread of the given conversation", async () => {
     const fetchMock = await renderChat([chatMessageJson("user", "Hi"), chatMessageJson("model", "Hello")]);
-    const conversations = within(screen.getByRole("list", { name: "Conversations" }));
-    expect(conversations.getByText("Rust plans")).toBeDefined();
-    expect(conversations.getByText("Guitar goals")).toBeDefined();
     expect(await thread().findByText("Hello")).toBeDefined();
     expect(callsTo(fetchMock, "GET", threadUrl(first.id))).toHaveLength(1);
   });
 
-  it("picking another conversation loads its thread", async () => {
-    const fetchMock = await renderChat();
-    fireEvent.click(within(screen.getByRole("list", { name: "Conversations" })).getByText("Guitar goals"));
-    await waitFor(() => expect(callsTo(fetchMock, "GET", threadUrl(second.id))).toHaveLength(1));
+  it("a null conversation starts empty and loads nothing", async () => {
+    const fetchMock = await renderChat([], {}, null);
+    expect(thread().queryAllByRole("listitem")).toHaveLength(0);
+    expect(callsTo(fetchMock, "GET", threadUrl(first.id))).toHaveLength(0);
   });
 
-  it("New chat creates a conversation and opens it", async () => {
+  it("the first send in a new chat creates the conversation, reports it and streams the reply", async () => {
     const created = conversationJson();
-    const fetchMock = await renderChat([], { "POST /api/chat": () => json(created, 201), [`GET ${threadUrl(created.id)}`]: () => json(chatThreadJson(created)) }, []);
-    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    const onConversation = vi.fn();
+    const changed = vi.fn();
+    window.addEventListener("pgt:conversations-changed", changed);
+    const fetchMock = await renderChat([], { "POST /api/chat": () => json(created, 201), [`POST ${sendUrl(created.id)}`]: () => sseResponse(sseChunk("delta", { text: "Hey" }), sseChunk("done", { messageId: "dededede-dede-4ede-8ede-ffffffffffff" })) }, null, onConversation);
+    send("Hello");
+    await waitFor(() => expect(onConversation).toHaveBeenCalledWith(created.id));
+    expect(callsTo(fetchMock, "POST", "/api/chat")).toHaveLength(1);
+    expect(await thread().findByText("Hey")).toBeDefined();
+    expect(changed).toHaveBeenCalled();
+    expect(callsTo(fetchMock, "GET", threadUrl(created.id))).toHaveLength(0);
+    window.removeEventListener("pgt:conversations-changed", changed);
+  });
+});
+
+describe("ChatPage: titles", () => {
+  it.each([
+    ["a short message", "How do I learn Rust?", "How do I learn Rust?"],
+    ["extra whitespace", "  plan   my\n week  ", "plan my week"],
+    ["a long message cut at a word", "Explain the difference between breadth first search and depth first search with examples", "Explain the difference between breadth first search and…"],
+  ])("a new chat from %s is titled %j", async (_label, text, title) => {
+    const created = conversationJson();
+    const fetchMock = await renderChat([], { "POST /api/chat": () => json(created, 201), [`POST ${sendUrl(created.id)}`]: () => sseResponse(sseChunk("done", { messageId: "dededede-dede-4ede-8ede-ffffffffffff" })) }, null, vi.fn());
+    send(text);
     await waitFor(() => expect(callsTo(fetchMock, "POST", "/api/chat")).toHaveLength(1));
-    expect(callsTo(fetchMock, "POST", "/api/chat")[0]).toMatchObject({ credentials: "include" });
-    expect(await within(screen.getByRole("list", { name: "Conversations" })).findByText("New chat")).toBeDefined();
-    expect(await screen.findByRole("list", { name: "Conversation" })).toBeDefined();
+    expect(callsTo(fetchMock, "POST", "/api/chat")[0]?.body).toEqual({ title });
+  });
+});
+
+describe("ChatPage: composer", () => {
+  it("sends with an icon button and Enter, and Shift+Enter does not send", async () => {
+    const fetchMock = await renderChat([], { [`POST ${sendUrl(first.id)}`]: () => sseResponse(sseChunk("done", { messageId: "dededede-dede-4ede-8ede-ffffffffffff" })) });
+    const box = screen.getByRole("textbox", { name: "Message" });
+    expect(screen.getByRole("button", { name: "Send" }).textContent).toBe("");
+    fireEvent.change(box, { target: { value: "line" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(callsTo(fetchMock, "POST", sendUrl(first.id))).toHaveLength(0);
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(callsTo(fetchMock, "POST", sendUrl(first.id))).toHaveLength(1));
   });
 });
 
@@ -83,21 +111,6 @@ describe("ChatPage: streaming", () => {
     await waitFor(() => expect((screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe(""));
     expect(thread().getByText("Lifetimes scope references.")).toBeDefined();
     expect(callsTo(fetchMock, "POST", sendUrl(first.id))[0]).toMatchObject({ body: { text: "How do lifetimes work?" }, credentials: "include" });
-  });
-
-  it("disables switching conversations while a reply streams and enables it once done", async () => {
-    const stream = sseStream();
-    const fetchMock = await renderChat([], { [`POST ${sendUrl(first.id)}`]: () => stream.response() });
-    const switches = () => within(screen.getByRole("list", { name: "Conversations" })).getAllByRole("button") as HTMLButtonElement[];
-    send("How do lifetimes work?");
-    stream.push(sseChunk("delta", { text: "Lifetimes " }));
-    await thread().findByText(/Lifetimes/);
-    switches().forEach((button) => expect(button.disabled).toBe(true));
-    fireEvent.click(within(screen.getByRole("list", { name: "Conversations" })).getByText("Guitar goals"));
-    expect(callsTo(fetchMock, "GET", threadUrl(second.id))).toHaveLength(0);
-    stream.push(sseChunk("done", { messageId: "dededede-dede-4ede-8ede-ffffffffffff" }));
-    stream.close();
-    await waitFor(() => switches().forEach((button) => expect(button.disabled).toBe(false)));
   });
 
   it.each([["empty", ""], ["whitespace only", "   "], ["over 4000 characters", "a".repeat(4001)]])("does not send an %s message", async (_label, text) => {
@@ -179,7 +192,7 @@ describe("ChatPage: Use my data", () => {
     [true, false],
   ])("from %s, toggling PATCHes useMyData %s", async (from, to) => {
     const conversation = { ...first, useMyData: from };
-    const fetchMock = await renderChat([], { [`PATCH ${threadUrl(first.id)}`]: () => json({ ...conversation, useMyData: to }) }, [conversation, second]);
+    const fetchMock = await renderChat([], { [`GET ${threadUrl(first.id)}`]: () => json(chatThreadJson(conversation, [])), [`PATCH ${threadUrl(first.id)}`]: () => json({ ...conversation, useMyData: to }) });
     const toggle = screen.getByRole("switch", { name: "Use my data" });
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe(String(from)));
     fireEvent.click(toggle);
