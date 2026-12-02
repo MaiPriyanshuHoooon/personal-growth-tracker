@@ -21,3 +21,4 @@ test-results/
 .claude/worktrees/
 apps/web/public/alphatab/
 .vitest/
+apps/api/.data/
