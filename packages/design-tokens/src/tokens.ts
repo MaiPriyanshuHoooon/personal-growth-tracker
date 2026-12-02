@@ -377,12 +377,8 @@ export const rooms = {
 
 export const sceneWorlds = {
   calm: { sky: ["#2a2a33", "#1c1c22", "#121216"], particle: "#ffffff" },
-  seasonal: { sky: ["#1d2a55", "#9a5b86", "#f0a868"], particle: "#ffffff" },
-  winter: { sky: ["#0b1030", "#1c2352", "#3a3f7a"], particle: "#eaf4ff" },
   autumn: { sky: ["#6a2f3a", "#d2713a", "#f2b35c"], particle: "#e0812e" },
   spring: { sky: ["#c9b8e8", "#f4c6d6", "#fde7d8"], particle: "#ffc2d1" },
-  monsoon: { sky: ["#1b222e", "#3a4658", "#5a6678"], particle: "#a9c7ff" },
   ocean: { sky: ["#f7a35c", "#d4627a", "#0b3a52"], particle: "#ffe2b0" },
   aurora: { sky: ["#050a1c", "#0f4a46", "#3a2a78"], particle: "#7dffc8" },
-  cosmos: { sky: ["#05060f", "#2a1a5c", "#12103a"], particle: "#ffffff" },
 } as const;

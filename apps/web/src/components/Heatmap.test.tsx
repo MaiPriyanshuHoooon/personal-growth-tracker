@@ -61,6 +61,28 @@ describe("Heatmap: grid", () => {
     expect(cell(date, minutes).getAttribute("data-level")).toBe(level);
   });
 
+  it("labels every month in the range once per month, oldest first", async () => {
+    await renderHeatmap();
+    const labels = [...screen.getByRole("region", { name: "Activity" }).querySelectorAll("time")]
+      .filter((t) => /^\d{4}-\d{2}$/.test(t.getAttribute("datetime") ?? ""))
+      .map((t) => [t.getAttribute("datetime"), t.textContent]);
+    expect(labels).toEqual([
+      ["2025-11", "Nov"],
+      ["2025-12", "Dec"],
+      ["2026-01", "Jan"],
+      ["2026-02", "Feb"],
+      ["2026-03", "Mar"],
+      ["2026-04", "Apr"],
+      ["2026-05", "May"],
+      ["2026-06", "Jun"],
+      ["2026-07", "Jul"],
+      ["2026-08", "Aug"],
+      ["2026-09", "Sep"],
+      ["2026-10", "Oct"],
+      ["2026-11", "Nov"],
+    ]);
+  });
+
   it("fills days missing from the response as 0 min", async () => {
     await renderHeatmap();
     expect(cell(addDays(TODAY, -100), 0).getAttribute("data-level")).toBe("0");

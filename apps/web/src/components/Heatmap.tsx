@@ -4,9 +4,17 @@ import { GlassCard } from "./GlassCard";
 import { getActivity, getActivityDay } from "../lib/api";
 import { addDays, mondayIndex } from "../lib/dates";
 import { HEATMAP_DAYS, heatmapDays, levelFor } from "../lib/heatmap";
+import "./heatmap.css";
 
 const LOAD_FAILED = "Couldn't load your activity. Try again in a moment.";
 const DAY_FAILED = "Couldn't load that day. Try again in a moment.";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const monthLabels = (days: string[], offset: number) => {
+  const firsts = days.flatMap((date, index) => (index === 0 || date.endsWith("-01") ? [{ month: date.slice(0, 7), name: MONTHS[Number(date.slice(5, 7)) - 1]!, column: Math.floor((offset + index) / 7) }] : []));
+  return firsts.map((label, index) => ({ ...label, crowded: (firsts[index + 1]?.column ?? Infinity) - label.column < 3 }));
+};
 
 const DayDetails = ({ date, view }: { date: string; view: ActivityDayResponse | null }) => (
   <section aria-label="Day details" aria-busy={view === null} className="stack-lg heatmap-details">
@@ -90,6 +98,13 @@ export const Heatmap = ({ today }: { today: string }) => {
       )}
       {loaded && (
         <div ref={scroller} className="heatmap-scroll">
+          <div className="heatmap-months" aria-hidden="true">
+            {monthLabels(days, mondayIndex(days[0]!)).map((label) => (
+              <time key={label.month} dateTime={label.month} data-crowded={label.crowded || undefined} style={{ gridColumn: label.column + 1 }} className="t-footnote c-3">
+                {label.name}
+              </time>
+            ))}
+          </div>
           <div role="group" aria-label="Activity heatmap" className="heatmap" onPointerLeave={() => setTip(null)}>
             {Array.from({ length: mondayIndex(days[0]!) }, (_, i) => (
               <span key={`pad-${i}`} aria-hidden="true" className="heatmap-pad" />

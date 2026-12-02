@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
+import { SettingsRow } from "../settings/SettingsRow";
 import { addPasskey, deletePasskey, listPasskeys, passkeysSupported, type PasskeySummary } from "../lib/passkey";
 
 export const PasskeysCard = () => {
@@ -42,12 +43,7 @@ export const PasskeysCard = () => {
 
   return (
     <GlassCard className="stack-lg" label="Passkeys">
-      <div className="card-head">
-        <h2 className="t-headline">Passkeys</h2>
-        <Button className="btn-quiet" disabled={busy} onClick={add}>
-          Add a passkey
-        </Button>
-      </div>
+      <h2 className="t-headline">Passkeys</h2>
       {passkeys?.length === 0 && (
         <p role="status" className="t-subhead c-2">
           No passkeys yet. Add one to sign in without a password.
@@ -60,7 +56,7 @@ export const PasskeysCard = () => {
             return (
               <li key={passkey.id} className="track-row">
                 <span className="t-body track-name">{name}</span>
-                <Button aria-label={`Delete ${name}`} onClick={() => remove(passkey.id)}>
+                <Button className="btn-sm" aria-label={`Delete ${name}`} onClick={() => remove(passkey.id)}>
                   Delete
                 </Button>
               </li>
@@ -68,6 +64,11 @@ export const PasskeysCard = () => {
           })}
         </ul>
       )}
+      <SettingsRow label="Add passkey" detail="Sign in without a password.">
+        <Button className="btn-quiet btn-sm" disabled={busy} onClick={add}>
+          Add a passkey
+        </Button>
+      </SettingsRow>
       {message && (
         <p role="alert" className="field-error t-subhead">
           {message}

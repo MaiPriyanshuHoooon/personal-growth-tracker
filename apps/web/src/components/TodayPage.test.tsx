@@ -312,11 +312,11 @@ type MotionCase = [label: string, scene: Scene, motion: Motion, prefersReduced: 
 
 const motionCases: MotionCase[] = [
   ["calm scene, full motion", "calm", "full", false, "burst"],
-  ["seasonal scene, full motion", "seasonal", "full", false, "burst"],
-  ["cosmos scene, full motion", "cosmos", "full", false, "shooting-star"],
+  ["autumn scene, full motion", "autumn", "full", false, "burst"],
+  ["aurora scene, full motion", "aurora", "full", false, "burst"],
   ["reduced motion setting", "calm", "reduced", false, null],
-  ["motion off", "cosmos", "off", false, null],
-  ["prefers-reduced-motion", "cosmos", "full", true, null],
+  ["motion off", "aurora", "off", false, null],
+  ["prefers-reduced-motion", "aurora", "full", true, null],
 ];
 
 describe("TodayPage: tick burst", () => {
@@ -423,7 +423,7 @@ describe("TodayPage: all-done milestone", () => {
   const lastTick = (routes: Parameters<typeof stubFetch>[0] = {}) =>
     renderDay([DONE_NOTES, RECALL], { [`POST ${completeUrl(RECALL.id)}`]: () => json(doneJson(RECALL)), [`POST ${uncompleteUrl(RECALL.id)}`]: () => json(RECALL), ...routes });
 
-  it.each(motionCases.map(([label, scene, motion, prefersReduced, variant]) => [label, scene, motion, prefersReduced, variant && (scene === "cosmos" ? "supernova" : "confetti")] as MotionCase))(
+  it.each(motionCases.map(([label, scene, motion, prefersReduced, variant]) => [label, scene, motion, prefersReduced, variant && "confetti"] as MotionCase))(
     "%s: finishing the last task plays the expected celebration and announces it",
     async (_label, scene, motion, prefersReduced, variant) => {
       stubReducedMotion(prefersReduced);

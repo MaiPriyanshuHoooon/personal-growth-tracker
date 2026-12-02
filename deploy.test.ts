@@ -369,6 +369,18 @@ describe("styles.css: heatmap cell hover", () => {
     expect(scalesAnywhere).toBe(true);
     expect(scalesWhenAllowed || disabledWhenReduced).toBe(true);
   });
+
+  it.each([".heatmap-cell:hover", ".heatmap-cell:focus-visible"])("%s gets a 2px ring in var(--heat-ring)", (selector) => {
+    const ring = /0 0 0 2px var\(--heat-ring\)|^2px solid var\(--heat-ring\)$/;
+    expect(bodiesOf(css, selector).some((b) => declares(b, "box-shadow", ring) || declares(b, "outline", ring))).toBe(true);
+  });
+
+  it("--heat-ring is declared and white in every room", async () => {
+    const { toCss } = await import("./packages/design-tokens/src/css");
+    const values = [...toCss().matchAll(/--heat-ring:\s*([^;]+);/g)].map((m) => m[1]!.trim().toLowerCase());
+    expect(values.length).toBeGreaterThan(0);
+    values.forEach((value) => expect(value).toMatch(/^(#fff|#ffffff|white)$/));
+  });
 });
 
 type Manifest = {

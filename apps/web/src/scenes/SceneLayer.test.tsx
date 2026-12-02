@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { SceneLayer } from "./SceneLayer";
 import type { Scene } from "../lib/theme";
 
-const worlds = ["seasonal", "winter", "autumn", "spring", "monsoon", "ocean", "aurora", "cosmos"] as const;
+const worlds = ["autumn", "spring", "ocean", "aurora"] as const;
 const full = { mode: "animated", density: 1, speed: 1, fps: 30 } as const;
 const reduced = { mode: "animated", density: 0.4, speed: 0.5, fps: 24 } as const;
 const still = { mode: "still", density: 1, speed: 0, fps: 0 } as const;
@@ -83,7 +83,7 @@ describe("SceneLayer", () => {
     vi.stubGlobal("requestIdleCallback", undefined);
     vi.useFakeTimers();
     const { gl, props } = stubFactories();
-    const { container } = render(show("cosmos", full, props));
+    const { container } = render(show("aurora", full, props));
     expect(container.querySelector("canvas")).toBeNull();
     act(() => {
       vi.runAllTimers();
@@ -107,28 +107,14 @@ describe("SceneLayer", () => {
   );
 
   it.each([
-    ["winter", "winter"],
+    ["autumn", "autumn"],
     ["ocean", "ocean"],
-    ["cosmos", "cosmos"],
+    ["aurora", "aurora"],
   ] as const)("passes the %s world and reduced settings to the renderer", (scene, world) => {
     const { gl, props } = stubFactories();
     render(show(scene, reduced, props));
     runIdle();
     expect(gl.create).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), { scene: world, density: 0.4, speed: 0.5, fps: 24 });
-  });
-
-  it.each([
-    ["2026-12-02T06:00:00Z", "winter"],
-    ["2026-03-15T06:00:00Z", "spring"],
-    ["2026-07-15T06:00:00Z", "monsoon"],
-    ["2026-10-15T06:00:00Z", "autumn"],
-  ] as const)("seasonal on %s renders the %s world", (instant, world) => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(instant));
-    const { gl, props } = stubFactories();
-    render(show("seasonal", full, props));
-    runIdle();
-    expect(gl.create).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), expect.objectContaining({ scene: world }));
   });
 
   it.each([full, still])("uses the 2D fallback when WebGL is unavailable with %j", (settings) => {
@@ -187,9 +173,9 @@ describe("SceneLayer", () => {
   });
 
   it.each([
-    ["cosmos", "ocean"],
-    ["winter", "autumn"],
-    ["seasonal", "aurora"],
+    ["aurora", "ocean"],
+    ["spring", "autumn"],
+    ["ocean", "aurora"],
   ] as const)("changing %s to %s disposes the old renderer and creates a new one", (first, next) => {
     const { gl, props } = stubFactories();
     const { rerender } = render(show(first, full, props));
@@ -203,7 +189,7 @@ describe("SceneLayer", () => {
 
   it("switching to calm disposes the renderer and drops the canvas and scrim", () => {
     const { gl, props } = stubFactories();
-    const { container, rerender } = render(show("cosmos", full, props));
+    const { container, rerender } = render(show("aurora", full, props));
     runIdle();
     rerender(show("calm", full, props));
     runIdle();
@@ -215,9 +201,9 @@ describe("SceneLayer", () => {
 
   it("gating turning still stops the loop and keeps one still frame on screen", () => {
     const { gl, props } = stubFactories();
-    const { container, rerender } = render(show("cosmos", full, props));
+    const { container, rerender } = render(show("aurora", full, props));
     runIdle();
-    rerender(show("cosmos", still, props));
+    rerender(show("aurora", still, props));
     runIdle();
     expect(gl.renderer.stop).toHaveBeenCalled();
     expect(gl.renderer.renderFrame).toHaveBeenLastCalledWith(37);
@@ -228,7 +214,7 @@ describe("SceneLayer", () => {
   it("never starts when hidden before first paint completes", () => {
     const { gl, props } = stubFactories();
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-    render(show("seasonal", full, props));
+    render(show("spring", full, props));
     runIdle();
     expect(gl.renderer.start).not.toHaveBeenCalled();
     setVisibility("visible");

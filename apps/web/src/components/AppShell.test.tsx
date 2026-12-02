@@ -1,19 +1,62 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
-import { callsTo, insightsChartsJson, insightsSummaryJson, json, planJson, problem, stubFetch, sundayReportJson, taskJson, todayJson, trackJson } from "../lib/fetch-stub.fixture";
+import { callsTo, coachThreadJson, insightsChartsJson, insightsSummaryJson, json, planJson, problem, sessionBody, stubFetch, sundayReportJson, todayJson } from "../lib/fetch-stub.fixture";
 import { storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
+import { installAudio } from "../guitar/audio.fixture";
 import type { Motion } from "../lib/theme";
 
-const destinations = [
+vi.mock("@coderline/alphatab", () => ({ AlphaTabApi: class {} }));
+
+const modules = [
   ["Today", "/"],
-  ["Learn", "/learn"],
+  ["Roadmap", "/roadmap"],
+  ["Learn", "/learn/review"],
+  ["Studio", "/studio/tuner"],
+  ["AI Agents", "/agents/guitar-coach"],
   ["Progress", "/progress"],
-  ["Studio", "/studio"],
+  ["Career", "/career"],
+  ["Settings", "/settings"],
+] as const;
+const subItems = [
+  ["Roadmap", "Plan", "/roadmap"],
+  ["Roadmap", "Customize", "/roadmap/edit"],
+  ["Learn", "Review", "/learn/review"],
+  ["Learn", "Practice", "/learn/practice"],
+  ["Learn", "Topics", "/learn/topics"],
+  ["Studio", "Tuner", "/studio/tuner"],
+  ["Studio", "Metronome", "/studio/metronome"],
+  ["Studio", "Timer", "/studio/timer"],
+  ["Studio", "Exercises", "/studio/exercises"],
+  ["Studio", "Repertoire", "/studio/repertoire"],
+  ["Studio", "Tabs", "/studio/tabs"],
+  ["AI Agents", "Guitar coach", "/agents/guitar-coach"],
+  ["AI Agents", "Planner", "/agents/planner"],
+  ["AI Agents", "Skill architect", "/agents/skill-architect"],
+  ["AI Agents", "Revision coach", "/agents/revision-coach"],
+  ["AI Agents", "Insights analyst", "/agents/insights-analyst"],
+  ["AI Agents", "Career coach", "/agents/career-coach"],
+] as const;
+const disclosures = ["Roadmap", "Learn", "Studio", "AI Agents"];
+const studioTools = [
+  ["Tuner", "/studio/tuner", "Start tuner"],
+  ["Metronome", "/studio/metronome", "Start"],
+  ["Timer", "/studio/timer", "Start"],
+  ["Exercises", "/studio/exercises", "Add exercise"],
+  ["Repertoire", "/studio/repertoire", "Add song"],
+  ["Tabs", "/studio/tabs", "Open tab viewer"],
+] as const;
+const agents = [
+  ["Guitar coach", "/agents/guitar-coach", "guitar_coach"],
+  ["Planner", "/agents/planner", "planner"],
+  ["Skill architect", "/agents/skill-architect", "skill_architect"],
+  ["Revision coach", "/agents/revision-coach", "revision_coach"],
+  ["Insights analyst", "/agents/insights-analyst", "insights_analyst"],
+  ["Career coach", "/agents/career-coach", "career_coach"],
 ] as const;
 const modes = ["System", "Graphite", "Case File", "Spruce", "Ember", "Violet", "Crimson"];
 const accents = ["Azure", "Spruce", "Ember", "Violet", "Crimson"];
-const scenes = ["Calm", "Seasonal", "Winter", "Autumn", "Spring", "Monsoon", "Ocean", "Aurora", "Cosmos"];
+const scenes = ["Calm", "Autumn", "Spring", "Ocean", "Aurora"];
 const motions = ["Full", "Reduced", "Off"];
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
 const isoToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
@@ -23,6 +66,10 @@ const routes = () => ({
   "GET /api/tracks": () => json([]),
   "GET /api/chat": () => json([]),
   "GET /api/plan": () => problem(404, "Not Found"),
+  "GET /api/auth/get-session": () => json(sessionBody),
+  "GET /api/guitar/exercises": () => json([]),
+  "GET /api/guitar/repertoire": () => json([]),
+  ...Object.fromEntries(agents.map(([, , agent]) => [`GET /api/coach/${agent}`, () => json(coachThreadJson())])),
   [`GET /api/revision/due?date=${isoToday()}`]: () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
   "GET /api/revision/due": () => json({ date: isoToday(), due: [], cumulative: [], upcoming: [] }),
   "GET /api/gaps": () => json([]),
@@ -32,43 +79,41 @@ const routes = () => ({
   [`GET /api/insights/report?week=${isoToday()}`]: () => json(sundayReportJson()),
 });
 
-const nav = () => within(screen.getByRole("navigation", { name: "Primary" }));
+const navElement = () => screen.getByRole("navigation", { name: "Primary" });
+const nav = () => within(navElement());
 const navItem = (name: string) => nav().queryByRole("link", { name }) ?? nav().getByRole("button", { name });
 const go = (name: string) => fireEvent.click(navItem(name));
 const main = () => within(screen.getByRole("main"));
 const heading = () => main().getByRole("heading", { level: 1 }).textContent;
-const segmented = (name: string, hidden = false) => screen.queryByRole("radiogroup", { name, hidden }) ?? screen.getByRole("tablist", { name, hidden });
-const option = (group: HTMLElement, name: string) => within(group).queryByRole("radio", { name }) ?? within(group).getByRole("tab", { name });
-const isSelected = (element: HTMLElement) =>
-  element.getAttribute("aria-checked") === "true" || element.getAttribute("aria-selected") === "true" || (element as HTMLInputElement).checked === true;
-const profileDialog = () => screen.getByRole("dialog", { name: "Profile" });
-const openProfile = () => fireEvent.click(screen.getByRole("button", { name: "Profile" }));
-const groupOf = (name: string) => within(profileDialog()).queryByRole("radiogroup", { name }) ?? within(profileDialog()).getByRole("group", { name });
 const renderAt = (path: string) => {
   window.history.replaceState(null, "", path);
   return render(<AppShell />);
-};
-const renderWithProfile = () => {
-  renderAt("/");
-  openProfile();
 };
 const popTo = (path: string) =>
   act(() => {
     window.history.pushState(null, "", path);
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
-const commandBar = () => screen.getByRole("dialog", { name: "Command bar" });
-const barSection = (name: string) => within(commandBar()).queryByRole("tab", { name }) ?? within(commandBar()).getByRole("button", { name });
-const jumpItem = (name: string) => {
-  const bar = within(commandBar());
-  return bar.queryByRole("option", { name }) ?? bar.queryByRole("link", { name }) ?? bar.getByRole("button", { name });
+const chatPanel = () => screen.getByRole("complementary", { name: "Chat" });
+const queryChatPanel = () => screen.queryByRole("complementary", { name: "Chat" });
+const chatButton = () => screen.getByRole("button", { name: "Chat" });
+const appearanceButton = () => screen.getByRole("button", { name: "Appearance" });
+const popover = () => screen.getByRole("dialog", { name: "Appearance" });
+const queryPopover = () => screen.queryByRole("dialog", { name: "Appearance" });
+const openAppearance = () => fireEvent.click(appearanceButton());
+const groupOf = (name: string) => within(popover()).queryByRole("radiogroup", { name }) ?? within(popover()).getByRole("group", { name });
+const renderWithAppearance = () => {
+  renderAt("/");
+  openAppearance();
 };
+const brand = "Personal Growth Tracker";
 
 let fetchMock: ReturnType<typeof stubFetch>;
 
 beforeEach(() => {
   storeTheme({ look: "graphite" });
   window.history.replaceState(null, "", "/");
+  installAudio();
   fetchMock = stubFetch(routes());
   vi.stubGlobal(
     "ResizeObserver",
@@ -95,136 +140,181 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-motion");
 });
 
-describe("AppShell: primary navigation", () => {
-  it("has exactly the four destinations Today, Learn, Progress, Studio", () => {
+describe("AppShell: sidebar", () => {
+  it("shows the brand text Personal Growth Tracker", () => {
     renderAt("/");
-    const items = [...nav().queryAllByRole("link"), ...nav().queryAllByRole("button")];
-    expect(items.map((item) => item.textContent?.trim())).toEqual(destinations.map(([name]) => name));
+    expect(nav().getByText(brand)).toBeDefined();
+    expect(screen.queryByText(exact("Growth"))).toBeNull();
   });
 
-  it.each(destinations)("clicking %s pushes %s, marks it current and shows its h1", (name, path) => {
-    renderAt(name === "Today" ? "/studio" : "/");
+  it("lists the eight modules in order with Settings last", () => {
+    renderAt("/");
+    const items = [...nav().queryAllByRole("link"), ...nav().queryAllByRole("button")]
+      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+      .map((item) => item.textContent?.trim())
+      .filter((text) => text !== brand);
+    expect(items).toEqual(modules.map(([name]) => name));
+  });
+
+  it("does not track the pointer on the nav", async () => {
+    stubReducedMotion(false);
+    renderAt("/");
+    const element = navElement();
+    fireEvent.pointerMove(element, { clientX: 40, clientY: 40 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(element.classList.contains("liquid")).toBe(false);
+    [element, ...element.querySelectorAll<HTMLElement>("*")].forEach((node) => {
+      expect(node.style?.getPropertyValue("--lg-x") ?? "").toBe("");
+      expect(node.style?.getPropertyValue("--lg-y") ?? "").toBe("");
+    });
+  });
+
+  it.each(modules)("clicking %s opens %s and shows its h1", (name, path) => {
+    renderAt(name === "Today" ? "/progress" : "/");
     const push = vi.spyOn(window.history, "pushState");
     go(name);
     expect(push).toHaveBeenCalledWith(expect.anything(), expect.anything(), path);
     expect(window.location.pathname).toBe(path);
-    expect(navItem(name).getAttribute("aria-current")).toBe("page");
-    destinations.filter(([other]) => other !== name).forEach(([other]) => expect(navItem(other).getAttribute("aria-current")).toBeNull());
     expect(main().getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(heading()).toBe(name);
+    if (disclosures.includes(name)) {
+      expect(navItem(name).getAttribute("aria-expanded")).toBe("true");
+      const first = subItems.find(([module]) => module === name)!;
+      expect(nav().getByRole("link", { name: first[1] }).getAttribute("aria-current")).toBe("page");
+    } else {
+      expect(navItem(name).getAttribute("aria-current")).toBe("page");
+    }
+    disclosures.filter((other) => other !== name).forEach((other) => expect(navItem(other).getAttribute("aria-expanded")).toBe("false"));
+  });
+
+  it.each(subItems)("initial load inside %s at %s marks it current", (module, name, path) => {
+    renderAt(path);
+    expect(heading()).toBe(module);
+    expect(window.location.pathname).toBe(path);
+    expect(navItem(module).getAttribute("aria-expanded")).toBe("true");
+    expect(nav().getByRole("link", { name }).getAttribute("aria-current")).toBe("page");
+    subItems
+      .filter(([other, otherName]) => other === module && otherName !== name)
+      .forEach(([, otherName]) => expect(nav().getByRole("link", { name: otherName }).getAttribute("aria-current")).toBeNull());
+  });
+
+  it.each(subItems)("clicking %s sub-item %s pushes %s", (module, name, path) => {
+    renderAt(subItems.find(([other, otherName]) => other === module && otherName !== name)![2]);
+    const push = vi.spyOn(window.history, "pushState");
+    fireEvent.click(nav().getByRole("link", { name }));
+    expect(push).toHaveBeenCalledWith(expect.anything(), expect.anything(), path);
+    expect(window.location.pathname).toBe(path);
+    expect(nav().getByRole("link", { name }).getAttribute("aria-current")).toBe("page");
+    expect(heading()).toBe(module);
   });
 
   it.each([
-    ["/", "Today", "Today"],
-    ["/learn", "Learn", "Learn"],
-    ["/learn/review", "Learn", "Learn"],
-    ["/learn/practice", "Learn", "Learn"],
-    ["/learn/topics", "Learn", "Learn"],
-    ["/progress", "Progress", "Progress"],
-    ["/studio", "Studio", "Studio"],
-    ["/profile", "Today", "Today"],
-  ])("initial load at %s shows %s", (path, title, current) => {
+    ["/", "Today"],
+    ["/learn", "Learn"],
+    ["/studio", "Studio"],
+    ["/agents", "AI Agents"],
+    ["/progress", "Progress"],
+    ["/career", "Career"],
+    ["/settings", "Settings"],
+  ])("initial load at %s shows %s", (path, title) => {
     renderAt(path);
     expect(heading()).toBe(title);
-    expect(navItem(current).getAttribute("aria-current")).toBe("page");
-    expect(window.location.pathname).toBe(path);
   });
 
-  it.each(["/nope", "/learn/nope", "/today", "/plan"])("unknown path %s shows Today and replaces the URL with /", (path) => {
+  it.each(["/nope", "/learn/nope", "/today", "/plan", "/studio/coach", "/agents/nope", "/roadmap/nope"])(
+    "unknown path %s shows Today and replaces the URL with /",
+    (path) => {
+      const replace = vi.spyOn(window.history, "replaceState");
+      renderAt(path);
+      expect(heading()).toBe("Today");
+      expect(window.location.pathname).toBe("/");
+      expect(replace).toHaveBeenCalledWith(expect.anything(), expect.anything(), "/");
+    },
+  );
+
+  it("/profile redirects to /settings", () => {
     const replace = vi.spyOn(window.history, "replaceState");
-    renderAt(path);
-    expect(heading()).toBe("Today");
-    expect(window.location.pathname).toBe("/");
-    expect(replace).toHaveBeenCalledWith(expect.anything(), expect.anything(), "/");
+    renderAt("/profile");
+    expect(window.location.pathname).toBe("/settings");
+    expect(replace).toHaveBeenCalledWith(expect.anything(), expect.anything(), "/settings");
+    expect(heading()).toBe("Settings");
+    expect(screen.queryByRole("dialog", { name: "Profile" })).toBeNull();
   });
 
   it.each([
     ["/progress", "Progress"],
-    ["/studio", "Studio"],
+    ["/studio/metronome", "Studio"],
     ["/learn/practice", "Learn"],
+    ["/career", "Career"],
+    ["/agents/planner", "AI Agents"],
     ["/", "Today"],
   ])("popstate to %s switches to %s", (path, title) => {
-    renderAt(path === "/" ? "/studio" : "/");
+    renderAt(path === "/" ? "/progress" : "/");
     popTo(path);
     expect(heading()).toBe(title);
-    expect(navItem(title).getAttribute("aria-current")).toBe("page");
   });
 });
 
-describe("AppShell: destinations", () => {
-  it("Today shows the day view with a Day | Roadmap switch on Day", async () => {
-    renderAt("/");
-    expect(await main().findByText("Nothing planned today")).toBeDefined();
-    const view = segmented("Today view");
-    expect(isSelected(option(view, "Day"))).toBe(true);
-    expect(isSelected(option(view, "Roadmap"))).toBe(false);
-  });
-
-  it("Today Roadmap shows the plan board and roadmap", async () => {
-    renderAt("/");
-    fireEvent.click(option(segmented("Today view"), "Roadmap"));
-    expect(await main().findByRole("button", { name: "Load my 34-week roadmap" })).toBeDefined();
-    expect(isSelected(option(segmented("Today view"), "Roadmap"))).toBe(true);
-  });
-
+describe("AppShell: module content", () => {
   it.each([
-    ["Review", "/learn/review", {}, async () => {
+    ["/", {}, async () => {
+      expect(await main().findByText("Nothing planned today")).toBeDefined();
+      expect(screen.queryByRole("radiogroup", { name: "Today view" })).toBeNull();
+      expect(screen.queryByRole("tablist", { name: "Today view" })).toBeNull();
+    }],
+    ["/roadmap", {}, async () => {
+      expect(await main().findByRole("button", { name: "Load my 34-week roadmap" })).toBeDefined();
+    }],
+    ["/learn/review", {}, async () => {
       expect(await main().findByText("All caught up")).toBeDefined();
       expect(main().getByRole("form", { name: "Add card" })).toBeDefined();
     }],
-    ["Practice", "/learn/practice", {}, async () => {
+    ["/learn/practice", {}, async () => {
       expect(await main().findByRole("form", { name: "Start mock" })).toBeDefined();
     }],
-    ["Topics", "/learn/topics", { "GET /api/plan": () => json(planJson()) }, async () => {
+    ["/learn/topics", { "GET /api/plan": () => json(planJson()) }, async () => {
       expect(await main().findByRole("list", { name: "Topics path" })).toBeDefined();
-      expect(main().queryByRole("region", { name: "Week view" })).toBeNull();
     }],
-  ])("Learn section %s pushes %s and shows its content", async (name, path, extraRoutes, expectContent) => {
+    ["/progress", {}, async () => {
+      expect(await main().findByRole("region", { name: "Forecast" })).toBeDefined();
+      expect(main().queryByRole("region", { name: "Career" })).toBeNull();
+      expect(main().queryByRole("form", { name: "Add application" })).toBeNull();
+    }],
+    ["/career", {}, async () => {
+      expect(await main().findByRole("form", { name: "Add application" })).toBeDefined();
+      expect(main().queryByRole("region", { name: "Forecast" })).toBeNull();
+    }],
+  ])("%s shows its content", async (path, extraRoutes, expectContent) => {
     fetchMock = stubFetch({ ...routes(), ...extraRoutes });
-    renderAt(name === "Review" ? "/learn/practice" : "/learn");
-    const push = vi.spyOn(window.history, "pushState");
-    fireEvent.click(option(segmented("Learn section"), name));
-    expect(push).toHaveBeenCalledWith(expect.anything(), expect.anything(), path);
-    expect(window.location.pathname).toBe(path);
-    expect(isSelected(option(segmented("Learn section"), name))).toBe(true);
+    renderAt(path);
     await expectContent();
   });
 
-  it.each([
-    ["/learn", "Review"],
-    ["/learn/review", "Review"],
-    ["/learn/practice", "Practice"],
-    ["/learn/topics", "Topics"],
-  ])("loading %s selects the %s section", (path, name) => {
+  it.each(studioTools)("Studio %s at %s shows only that tool with its %s button", async (tool, path, button) => {
     renderAt(path);
-    expect(isSelected(option(segmented("Learn section"), name))).toBe(true);
+    const region = await main().findByRole("region", { name: tool });
+    expect(await within(region).findByRole("button", { name: button })).toBeDefined();
+    studioTools.filter(([other]) => other !== tool).forEach(([other]) => expect(main().queryByRole("region", { name: other })).toBeNull());
+    expect(main().queryByRole("list", { name: "Studio tools" })).toBeNull();
+    expect(main().queryByRole("button", { name: /Back to Studio/ })).toBeNull();
   });
 
-  it("Progress shows insights followed by a Career region", async () => {
-    renderAt("/progress");
-    const forecast = await main().findByRole("region", { name: "Forecast" });
-    const career = await main().findByRole("region", { name: "Career" });
-    expect(await main().findByRole("heading", { name: "Activity" })).toBeDefined();
-    expect(within(career).getByRole("form", { name: "Add application" })).toBeDefined();
-    expect(forecast.compareDocumentPosition(career) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("Studio shows the Studio tools tiles", async () => {
+  it("the Coach is not in Studio", async () => {
     renderAt("/studio");
-    const tiles = await main().findByRole("list", { name: "Studio tools" });
-    expect(within(tiles).getAllByRole("button")).toHaveLength(7);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(nav().queryByRole("link", { name: "Coach" })).toBeNull();
+    for (const [, path] of studioTools) {
+      popTo(path);
+      expect(main().queryByRole("form", { name: "Send message" })).toBeNull();
+    }
+    expect(callsTo(fetchMock, "GET", "/api/coach/guitar_coach")).toHaveLength(0);
   });
 
-  it("Chat and Agents are not pages anywhere", async () => {
-    renderAt("/");
-    go("Learn");
-    fireEvent.click(option(segmented("Learn section"), "Practice"));
-    fireEvent.click(option(segmented("Learn section"), "Topics"));
-    go("Progress");
-    go("Studio");
-    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
-    expect(screen.queryByRole("radiogroup", { name: "Agent" })).toBeNull();
-    expect(screen.queryByText("Arriving in a later milestone.")).toBeNull();
+  it.each(agents)("AI Agents %s at %s shows the %s coach", async (_name, path, agent) => {
+    renderAt(path);
+    expect(await main().findByRole("form", { name: "Send message" })).toBeDefined();
+    await waitFor(() => expect(callsTo(fetchMock, "GET", `/api/coach/${agent}`)).toHaveLength(1));
+    agents.filter(([, , other]) => other !== agent).forEach(([, , other]) => expect(callsTo(fetchMock, "GET", `/api/coach/${other}`)).toHaveLength(0));
   });
 });
 
@@ -241,193 +331,116 @@ describe("AppShell: pages stay mounted", () => {
 
   it("a visited page that is not active is hidden, not removed", async () => {
     renderAt("/");
+    await main().findByText("Nothing planned today");
     go("Learn");
-    expect(segmented("Today view", true).closest("[hidden]")).not.toBeNull();
+    expect(screen.getByText("Nothing planned today").closest("[hidden]")).not.toBeNull();
     go("Today");
-    expect(segmented("Today view").closest("[hidden]")).toBeNull();
-    expect(segmented("Learn section", true).closest("[hidden]")).not.toBeNull();
+    expect(screen.getByText("Nothing planned today").closest("[hidden]")).toBeNull();
   });
 });
 
-describe("AppShell: profile sheet", () => {
-  it("the Profile button opens the Profile dialog and pushes /profile", () => {
-    renderAt("/learn");
-    const push = vi.spyOn(window.history, "pushState");
-    openProfile();
-    expect(profileDialog()).toBeDefined();
-    expect(push).toHaveBeenCalledWith(expect.anything(), expect.anything(), "/profile");
-  });
-
-  it.each([
-    ["Escape", () => fireEvent.keyDown(profileDialog(), { key: "Escape" })],
-    ["Close", () => fireEvent.click(within(profileDialog()).getByRole("button", { name: "Close" }))],
-  ])("%s closes the dialog and returns to the previous path", async (_how, close) => {
-    renderAt("/learn");
-    openProfile();
-    close();
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Profile" })).toBeNull());
-    await waitFor(() => expect(window.location.pathname).toBe("/learn"));
-    expect(heading()).toBe("Learn");
-  });
-
-  it("opens on load at /profile over Today", () => {
-    renderAt("/profile");
-    expect(profileDialog()).toBeDefined();
-  });
-
-  it.each([
-    ["the Theme radiogroup", (dialog: ReturnType<typeof within>) => dialog.findByRole("radiogroup", { name: "Theme" })],
-    ["Tracks", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "Tracks" })],
-    ["AI usage", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "AI usage" })],
-    ["Passkeys", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "Passkeys" })],
-    ["Your data", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "Your data" })],
-    ["Download my data", (dialog: ReturnType<typeof within>) => dialog.findByRole("button", { name: "Download my data" })],
-    ["Delete account", (dialog: ReturnType<typeof within>) => dialog.findByRole("button", { name: "Delete account" })],
-    ["Sign out", (dialog: ReturnType<typeof within>) => dialog.findByRole("button", { name: "Sign out" })],
-  ])("contains %s", async (_label, find) => {
-    renderWithProfile();
-    expect(await find(within(profileDialog()))).toBeDefined();
-  });
-
-  it("theme settings are not on the Today page", () => {
+describe("AppShell: top-right chrome", () => {
+  it("has Appearance and Chat buttons and no Search, Profile or command bar", () => {
     renderAt("/");
-    expect(screen.queryByRole("radiogroup", { name: "Theme" })).toBeNull();
+    expect(appearanceButton()).toBeDefined();
+    expect(chatButton()).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Search and ask" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Profile" })).toBeNull();
   });
 });
 
-describe("AppShell: command bar", () => {
+describe("AppShell: chat panel", () => {
   it.each([
     ["Meta+K", () => fireEvent.keyDown(document, { key: "k", metaKey: true })],
     ["Ctrl+K", () => fireEvent.keyDown(document, { key: "k", ctrlKey: true })],
-    ["the Search and ask button", () => fireEvent.click(screen.getByRole("button", { name: "Search and ask" }))],
-  ])("%s opens the Command bar", (_how, open) => {
+    ["the Chat button", () => fireEvent.click(chatButton())],
+  ])("%s toggles the Chat panel", async (_how, toggle) => {
     renderAt("/");
+    expect(queryChatPanel()).toBeNull();
+    toggle();
+    expect(await within(chatPanel()).findByRole("button", { name: "New chat" })).toBeDefined();
+    toggle();
+    await waitFor(() => expect(queryChatPanel()).toBeNull());
+  });
+
+  it("Escape closes the Chat panel", async () => {
+    renderAt("/");
+    fireEvent.click(chatButton());
+    fireEvent.keyDown(chatPanel(), { key: "Escape" });
+    await waitFor(() => expect(queryChatPanel()).toBeNull());
+  });
+
+  it("stays open across navigation", async () => {
+    renderAt("/");
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    go("Learn");
+    expect(chatPanel()).toBeDefined();
+    go("Progress");
+    popTo("/career");
+    expect(chatPanel()).toBeDefined();
+    expect(heading()).toBe("Career");
+  });
+
+  it("has no Jump to, Quick add or command bar anywhere", async () => {
+    renderAt("/");
+    fireEvent.click(chatButton());
+    await within(chatPanel()).findByRole("button", { name: "New chat" });
+    expect(screen.queryByText(/Jump to/)).toBeNull();
+    expect(screen.queryByText(/Quick add/)).toBeNull();
+    expect(screen.queryByRole("form", { name: "Quick add task" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull();
-    open();
-    expect(commandBar()).toBeDefined();
-  });
-
-  it.each([
-    ["Ask AI", async () => expect(await within(commandBar()).findByRole("button", { name: "New chat" })).toBeDefined()],
-    ["Proposals", async () => expect(await within(commandBar()).findByRole("radiogroup", { name: "Agent" })).toBeDefined()],
-    ["Jump to", async () => expect(jumpItem("Studio")).toBeDefined()],
-    ["Quick add", async () => expect(await within(commandBar()).findByRole("form", { name: "Quick add task" })).toBeDefined()],
-  ])("the %s section shows its content", async (name, expectContent) => {
-    renderAt("/");
-    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
-    fireEvent.click(barSection(name));
-    await expectContent();
-  });
-
-  it.each([...destinations, ["Profile", "/profile"]] as const)("Jump to %s goes to %s and closes the bar", async (name, path) => {
-    renderAt(name === "Today" ? "/studio" : "/");
-    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
-    fireEvent.click(barSection("Jump to"));
-    fireEvent.click(jumpItem(name));
-    expect(window.location.pathname).toBe(path);
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull());
-    if (name === "Profile") expect(profileDialog()).toBeDefined();
-    else expect(heading()).toBe(name);
-  });
-
-  it("Escape closes the bar and returns focus to the opener", async () => {
-    renderAt("/");
-    const opener = screen.getByRole("button", { name: "Search and ask" });
-    opener.focus();
-    fireEvent.click(opener);
-    fireEvent.keyDown(commandBar(), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull());
-    expect(document.activeElement).toBe(opener);
   });
 });
 
-describe("AppShell: command bar quick add", () => {
-  const NEW_TASK = taskJson({ id: "77777777-7777-4777-8777-777777777777", title: "Practise scales", minutes: 20, plannedDate: isoToday() });
-  const form = () => within(within(commandBar()).getByRole("form", { name: "Quick add task" }));
-
-  const openQuickAdd = async (extraRoutes: Parameters<typeof stubFetch>[0] = {}) => {
-    let added = false;
-    fetchMock = stubFetch({
-      ...routes(),
-      "GET /api/tracks": () => json([trackJson(), trackJson({ id: "22222222-2222-4222-8222-222222222222", name: "Guitar" })]),
-      "GET /api/today": () => json(todayJson(added ? [NEW_TASK] : [], isoToday())),
-      "POST /api/tasks": () => {
-        added = true;
-        return json(NEW_TASK, 201);
-      },
-      ...extraRoutes,
-    });
+describe("AppShell: appearance popover", () => {
+  it("opens under its button with focus inside", () => {
     renderAt("/");
-    await main().findByText("Nothing planned today");
-    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
-    fireEvent.click(barSection("Quick add"));
-    await form().findByRole("option", { name: "Guitar" });
-  };
-
-  it("has Title, Minutes, Track from /api/tracks and a Date defaulting to today", async () => {
-    await openQuickAdd();
-    expect(form().getByRole("textbox", { name: "Title" })).toBeDefined();
-    expect(form().getByRole("spinbutton", { name: "Minutes" })).toBeDefined();
-    const track = form().getByRole("combobox", { name: "Track" });
-    expect(within(track).getAllByRole("option").map((option) => option.textContent)).toEqual(["DSA", "Guitar"]);
-    expect((form().getByLabelText("Date") as HTMLInputElement).value).toBe(isoToday());
-  });
-
-  it("posts the task to /api/tasks and says Added", async () => {
-    await openQuickAdd();
-    fireEvent.change(form().getByRole("textbox", { name: "Title" }), { target: { value: "Practise scales" } });
-    fireEvent.change(form().getByRole("spinbutton", { name: "Minutes" }), { target: { value: "20" } });
-    fireEvent.change(form().getByRole("combobox", { name: "Track" }), { target: { value: "22222222-2222-4222-8222-222222222222" } });
-    fireEvent.click(form().getByRole("button", { name: "Add" }));
-    expect((await form().findByRole("status")).textContent).toMatch(/Added/);
-    expect(callsTo(fetchMock, "POST", "/api/tasks")).toHaveLength(1);
-    expect(callsTo(fetchMock, "POST", "/api/tasks")[0]).toMatchObject({
-      body: { title: "Practise scales", minutes: 20, trackId: "22222222-2222-4222-8222-222222222222", plannedDate: isoToday() },
-      credentials: "include",
-    });
-  });
-
-  it("the new task shows on Today without a reload", async () => {
-    await openQuickAdd();
-    fireEvent.change(form().getByRole("textbox", { name: "Title" }), { target: { value: "Practise scales" } });
-    fireEvent.change(form().getByRole("spinbutton", { name: "Minutes" }), { target: { value: "20" } });
-    fireEvent.click(form().getByRole("button", { name: "Add" }));
-    await form().findByRole("status");
-    fireEvent.keyDown(commandBar(), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Command bar" })).toBeNull());
-    expect(await main().findByRole("checkbox", { name: "Practise scales" })).toBeDefined();
+    expect(queryPopover()).toBeNull();
+    openAppearance();
+    expect(appearanceButton().getAttribute("aria-expanded")).toBe("true");
+    expect(within(popover()).getByRole("radiogroup", { name: "Theme" })).toBeDefined();
+    expect(popover().contains(document.activeElement)).toBe(true);
   });
 
   it.each([
-    ["an empty title", "", "20"],
-    ["zero minutes", "Practise scales", "0"],
-  ])("rejects %s without posting", async (_label, title, minutes) => {
-    await openQuickAdd();
-    fireEvent.change(form().getByRole("textbox", { name: "Title" }), { target: { value: title } });
-    fireEvent.change(form().getByRole("spinbutton", { name: "Minutes" }), { target: { value: minutes } });
-    fireEvent.click(form().getByRole("button", { name: "Add" }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(callsTo(fetchMock, "POST", "/api/tasks")).toHaveLength(0);
-    expect(form().queryByText(/Added/)).toBeNull();
+    ["Theme", "Case File"],
+    ["Accent", "Ember"],
+    ["Scene", "Aurora"],
+    ["Motion", "Reduced"],
+  ])("stays open after choosing %s %s", (group, name) => {
+    renderWithAppearance();
+    fireEvent.click(within(groupOf(group)).getByRole("radio", { name: exact(name) }));
+    expect(queryPopover()).not.toBeNull();
+    expect((within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement).checked).toBe(true);
   });
 
-  it("a failed post shows an alert and no Added", async () => {
-    await openQuickAdd({ "POST /api/tasks": () => problem(500, "Internal Server Error") });
-    fireEvent.change(form().getByRole("textbox", { name: "Title" }), { target: { value: "Practise scales" } });
-    fireEvent.click(form().getByRole("button", { name: "Add" }));
-    expect(await form().findByRole("alert")).toBeDefined();
-    expect(form().queryByText(/Added/)).toBeNull();
+  it.each([
+    ["Escape", () => fireEvent.keyDown(document.activeElement ?? popover(), { key: "Escape" })],
+    ["the Appearance button", () => fireEvent.click(appearanceButton())],
+  ])("%s closes it and returns focus to the button", async (_how, close) => {
+    renderWithAppearance();
+    close();
+    await waitFor(() => expect(queryPopover()).toBeNull());
+    expect(document.activeElement).toBe(appearanceButton());
+    expect(appearanceButton().getAttribute("aria-expanded")).toBe("false");
   });
-});
 
-describe("AppShell: appearance in the profile sheet", () => {
+  it("an outside click closes it", async () => {
+    renderWithAppearance();
+    const outside = screen.getByRole("main");
+    fireEvent.pointerDown(outside);
+    fireEvent.mouseDown(outside);
+    fireEvent.click(outside);
+    await waitFor(() => expect(queryPopover()).toBeNull());
+  });
+
   it.each([
     ...modes.map((name) => ["Theme", name]),
     ...accents.map((name) => ["Accent", name]),
     ...scenes.map((name) => ["Scene", name]),
     ...motions.map((name) => ["Motion", name]),
   ])("%s group offers %s", (group, name) => {
-    renderWithProfile();
+    renderWithAppearance();
     expect(within(groupOf(group)).getByRole("radio", { name: exact(name) })).toBeDefined();
   });
 
@@ -437,12 +450,17 @@ describe("AppShell: appearance in the profile sheet", () => {
     ["Scene", scenes.length],
     ["Motion", motions.length],
   ] as const)("%s group has exactly %s options", (group, count) => {
-    renderWithProfile();
+    renderWithAppearance();
     expect(within(groupOf(group)).getAllByRole("radio")).toHaveLength(count);
   });
 
+  it.each(["Seasonal", "Winter", "Monsoon", "Cosmos"])("Scene group no longer offers %s", (name) => {
+    renderWithAppearance();
+    expect(within(groupOf("Scene")).queryByRole("radio", { name: exact(name) })).toBeNull();
+  });
+
   it("starts with Graphite, Spruce, Calm and Full checked", () => {
-    renderWithProfile();
+    renderWithAppearance();
     const radio = (group: string, name: string) => within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
     expect(radio("Theme", "Graphite").checked).toBe(true);
     expect(radio("Accent", "Spruce").checked).toBe(true);
@@ -451,10 +469,8 @@ describe("AppShell: appearance in the profile sheet", () => {
   });
 
   it.each([
-    ["Scene", ["Cosmos"], "data-scene", "cosmos"],
-    ["Scene", ["Seasonal"], "data-scene", "seasonal"],
-    ["Scene", ["Winter"], "data-scene", "winter"],
-    ["Scene", ["Monsoon"], "data-scene", "monsoon"],
+    ["Scene", ["Autumn"], "data-scene", "autumn"],
+    ["Scene", ["Spring"], "data-scene", "spring"],
     ["Scene", ["Aurora"], "data-scene", "aurora"],
     ["Scene", ["Ocean"], "data-scene", "ocean"],
     ["Scene", ["Ocean", "Calm"], "data-scene", "calm"],
@@ -462,7 +478,7 @@ describe("AppShell: appearance in the profile sheet", () => {
     ["Motion", ["Off"], "data-motion", "off"],
     ["Motion", ["Off", "Full"], "data-motion", "full"],
   ] as const)("%s choosing %j sets %s to %s", (group, labels, attribute, expected) => {
-    renderWithProfile();
+    renderWithAppearance();
     const radios = within(groupOf(group));
     labels.forEach((label) => fireEvent.click(radios.getByRole("radio", { name: exact(label) })));
     expect(document.documentElement.getAttribute(attribute)).toBe(expected);
@@ -470,20 +486,20 @@ describe("AppShell: appearance in the profile sheet", () => {
   });
 
   it("keeps mode, accent and motion when the scene changes, and saves all four", () => {
-    renderWithProfile();
+    renderWithAppearance();
     const pick = (group: string, name: string) => fireEvent.click(within(groupOf(group)).getByRole("radio", { name: exact(name) }));
     pick("Theme", "Graphite");
     pick("Accent", "Ember");
     pick("Motion", "Reduced");
-    pick("Scene", "Cosmos");
+    pick("Scene", "Aurora");
     const root = document.documentElement;
     expect([root.getAttribute("data-mode"), root.getAttribute("data-accent"), root.getAttribute("data-motion"), root.getAttribute("data-scene")]).toEqual([
       "dark",
       "ember",
       "reduced",
-      "cosmos",
+      "aurora",
     ]);
-    expect(JSON.parse(localStorage.getItem("pgt-theme") ?? "null")).toEqual({ look: "graphite", accent: "ember", scene: "cosmos", motion: "reduced" });
+    expect(JSON.parse(localStorage.getItem("pgt-theme") ?? "null")).toEqual({ look: "graphite", accent: "ember", scene: "aurora", motion: "reduced" });
   });
 
   it.each([
@@ -491,8 +507,8 @@ describe("AppShell: appearance in the profile sheet", () => {
     ["Reduced", "animated", "0.4"],
     ["Off", "still", "1"],
   ] as const)("Motion %s keeps the scene on screen as %s with density %s", (motionName, sceneMode, density) => {
-    renderWithProfile();
-    fireEvent.click(within(groupOf("Scene")).getByRole("radio", { name: exact("Cosmos") }));
+    renderWithAppearance();
+    fireEvent.click(within(groupOf("Scene")).getByRole("radio", { name: exact("Aurora") }));
     fireEvent.click(within(groupOf("Motion")).getByRole("radio", { name: exact(motionName) }));
     const layer = document.querySelector("[data-testid='scene-layer']");
     expect(layer?.getAttribute("data-scene-mode")).toBe(sceneMode);
@@ -502,14 +518,14 @@ describe("AppShell: appearance in the profile sheet", () => {
 
   it("restores a saved scene and motion on first render", () => {
     localStorage.setItem("pgt-theme", JSON.stringify({ look: "casefile", accent: "azure", scene: "ocean", motion: "off" }));
-    renderWithProfile();
+    renderWithAppearance();
     const radio = (group: string, name: string) => within(groupOf(group)).getByRole("radio", { name: exact(name) }) as HTMLInputElement;
     expect(radio("Scene", "Ocean").checked).toBe(true);
     expect(radio("Motion", "Off").checked).toBe(true);
   });
 
   it.each(accents.map((name, i) => [accents[(i + 1) % accents.length] ?? name, name]))("choosing %s then %s sets data-accent to the latter", (first, second) => {
-    renderWithProfile();
+    renderWithAppearance();
     const group = within(groupOf("Accent"));
     fireEvent.click(group.getByRole("radio", { name: exact(first) }));
     fireEvent.click(group.getByRole("radio", { name: exact(second) }));
@@ -524,7 +540,7 @@ describe("AppShell: appearance in the profile sheet", () => {
     [["Case File", "System"], null],
     [["Graphite", "Case File"], "light"],
   ])("choosing %j sets data-mode to %s", (labels, expected) => {
-    renderWithProfile();
+    renderWithAppearance();
     const group = within(groupOf("Theme"));
     labels.forEach((label) => fireEvent.click(group.getByRole("radio", { name: exact(label) })));
     expect(document.documentElement.getAttribute("data-mode")).toBe(expected);
@@ -532,7 +548,7 @@ describe("AppShell: appearance in the profile sheet", () => {
   });
 
   it("keeps the chosen accent when the mode changes", () => {
-    renderWithProfile();
+    renderWithAppearance();
     fireEvent.click(within(groupOf("Accent")).getByRole("radio", { name: exact("Violet") }));
     fireEvent.click(within(groupOf("Theme")).getByRole("radio", { name: exact("Case File") }));
     expect(document.documentElement.getAttribute("data-mode")).toBe("light");
@@ -540,41 +556,82 @@ describe("AppShell: appearance in the profile sheet", () => {
   });
 });
 
-describe("AppShell: route transitions", () => {
+describe("AppShell: settings page", () => {
+  const dataRegion = async () => within(await main().findByRole("region", { name: "Your data" }));
+
+  it.each([
+    ["Tracks", () => main().findByRole("heading", { name: "Tracks" })],
+    ["AI usage", () => main().findByRole("heading", { name: "AI usage" })],
+    ["Passkeys", () => main().findByRole("heading", { name: "Passkeys" })],
+    ["Your data", () => main().findByRole("heading", { name: "Your data" })],
+    ["Account", () => main().findByRole("heading", { name: "Account" })],
+    ["Add track", () => main().findByRole("button", { name: "Add track" })],
+    ["Sign out", () => main().findByRole("button", { name: "Sign out" })],
+    ["Download my data", () => main().findByText("Download my data")],
+    ["Delete account", () => main().findByText("Delete account")],
+  ])("contains %s", async (_label, find) => {
+    renderAt("/settings");
+    expect(await find()).toBeDefined();
+  });
+
+  it("does not hold the appearance controls", async () => {
+    renderAt("/settings");
+    await main().findByRole("heading", { name: "Your data" });
+    expect(screen.queryByRole("radiogroup", { name: "Theme" })).toBeNull();
+  });
+
+  it("Download and Delete buttons share the btn-sm size and Delete is danger-styled", async () => {
+    renderAt("/settings");
+    const data = await dataRegion();
+    const download = data.getByRole("button", { name: /^download/i });
+    const remove = data.getByRole("button", { name: /^delete/i });
+    expect(download.classList.contains("btn-sm")).toBe(true);
+    expect(remove.classList.contains("btn-sm")).toBe(true);
+    expect(remove.classList.contains("btn-danger")).toBe(true);
+    expect(download.classList.contains("btn-danger")).toBe(false);
+  });
+
+  it("Sign out uses the same btn-sm size", async () => {
+    renderAt("/settings");
+    expect((await main().findByRole("button", { name: "Sign out" })).classList.contains("btn-sm")).toBe(true);
+  });
+
+  it("Delete opens the confirm-by-email step inline", async () => {
+    renderAt("/settings");
+    const data = await dataRegion();
+    fireEvent.click(data.getByRole("button", { name: /^delete/i }));
+    expect(await data.findByRole("textbox", { name: /email/i })).toBeDefined();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("AppShell: route changes", () => {
   const stubViewTransition = () => {
-    const callbacks: (() => void)[] = [];
     const startViewTransition = vi.fn((callback: () => void) => {
-      callbacks.push(callback);
+      callback();
       const done = Promise.resolve();
       return { finished: done, ready: done, updateCallbackDone: done, skipTransition: () => undefined };
     });
     Object.defineProperty(document, "startViewTransition", { value: startViewTransition, configurable: true, writable: true });
-    return { startViewTransition, callbacks };
+    return startViewTransition;
   };
 
   it.each([
-    ["supported", "full", false, true],
-    ["supported", "reduced", false, false],
-    ["supported", "off", false, false],
-    ["supported", "full", true, false],
-    ["unsupported", "full", false, false],
-    ["unsupported", "reduced", false, false],
-    ["unsupported", "full", true, false],
-  ] as [string, Motion, boolean, boolean][])("view transitions %s, %s motion, prefers-reduced %s -> transition %s", (support, motion, prefersReduced, transitions) => {
+    ["full", false],
+    ["reduced", false],
+    ["off", false],
+    ["full", true],
+  ] as [Motion, boolean][])("never calls startViewTransition with %s motion and prefers-reduced %s", (motion, prefersReduced) => {
     stubReducedMotion(prefersReduced);
     storeTheme({ motion });
-    const stub = support === "supported" ? stubViewTransition() : null;
+    const startViewTransition = stubViewTransition();
     renderAt("/");
     go("Learn");
-    if (!transitions) {
-      expect(heading()).toBe("Learn");
-      if (stub) expect(stub.startViewTransition).not.toHaveBeenCalled();
-      return;
-    }
-    expect(stub!.startViewTransition).toHaveBeenCalledTimes(1);
-    expect(heading()).toBe("Today");
-    act(() => stub!.callbacks[0]!());
     expect(heading()).toBe("Learn");
+    go("Progress");
+    go("Career");
+    expect(heading()).toBe("Career");
+    expect(startViewTransition).not.toHaveBeenCalled();
   });
 });
 

@@ -37,25 +37,15 @@ describe("seasonFor", () => {
 });
 
 const accentCases = [
-  ["seasons", "2026-01-15T06:00:00Z", "azure"],
-  ["seasons", "2026-03-15T06:00:00Z", "spruce"],
-  ["seasons", "2026-05-20T06:00:00Z", "ember"],
-  ["seasons", "2026-08-15T06:00:00Z", "violet"],
-  ["seasons", "2026-10-15T06:00:00Z", "crimson"],
-  ["seasons", "2026-11-30T18:29:59Z", "crimson"],
-  ["seasons", "2026-11-30T19:00:00Z", "azure"],
-  ["cosmos", "2026-05-20T06:00:00Z", "violet"],
-  ["cosmos", "2026-11-30T19:00:00Z", "violet"],
-  ["ocean", "2026-10-15T06:00:00Z", "azure"],
-  ["ocean", "2026-05-20T06:00:00Z", "azure"],
-  ["calm", "2026-01-15T06:00:00Z", null],
-  ["calm", "2026-08-15T06:00:00Z", null],
-  ["aurora", "2026-03-15T06:00:00Z", null],
-  ["aurora", "2026-10-15T06:00:00Z", null],
+  ["ocean", "azure"],
+  ["calm", null],
+  ["autumn", null],
+  ["spring", null],
+  ["aurora", null],
 ] as const;
 
 describe("suggestedAccent", () => {
-  it.each(accentCases)("%s on %s suggests %s", (scene, instant, accent) => {
-    expect(suggestedAccent(scene, new Date(instant))).toBe(accent);
+  it.each(accentCases)("%s suggests %s", (scene, accent) => {
+    expect(suggestedAccent(scene)).toBe(accent);
   });
 });

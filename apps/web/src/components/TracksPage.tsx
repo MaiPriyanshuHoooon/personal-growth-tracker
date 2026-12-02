@@ -72,13 +72,13 @@ const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
       <span aria-hidden="true" className="track-dot" style={{ background: `var(--swatch-${track.color})` }} />
       <span className="t-body track-name">{track.name}</span>
       <span className="t-subhead c-2">{capitalised(track.template)}</span>
-      <Button aria-expanded={panel === "metrics"} onClick={() => (panel === "metrics" ? setPanel(null) : open("metrics"))}>
+      <Button className="btn-sm" aria-expanded={panel === "metrics"} onClick={() => (panel === "metrics" ? setPanel(null) : open("metrics"))}>
         Metrics
       </Button>
-      <Button aria-label={`Edit ${track.name}`} onClick={() => open("edit")}>
+      <Button className="btn-sm" aria-label={`Edit ${track.name}`} onClick={() => open("edit")}>
         Edit
       </Button>
-      <Button aria-label={`Delete ${track.name}`} onClick={() => open("delete")}>
+      <Button className="btn-sm" aria-label={`Delete ${track.name}`} onClick={() => open("delete")}>
         Delete
       </Button>
       {panel === "edit" && (
@@ -86,10 +86,10 @@ const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
           <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} error={nameError} autoComplete="off" />
           <ColorPicker name={`color-${track.id}`} value={color} onChange={setColor} />
           <div className="track-actions">
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" className="btn-sm" disabled={busy}>
               Save
             </Button>
-            <Button onClick={() => setPanel(null)}>Cancel</Button>
+            <Button className="btn-sm" onClick={() => setPanel(null)}>Cancel</Button>
           </div>
         </form>
       )}
@@ -97,10 +97,10 @@ const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
         <div className="track-panel stack-lg">
           <p className="t-subhead">This removes the track from your list.</p>
           <div className="track-actions">
-            <Button disabled={busy} onClick={() => run(async () => { await deleteTrack(track.id); onDeleted(track.id); })}>
+            <Button className="btn-sm" disabled={busy} onClick={() => run(async () => { await deleteTrack(track.id); onDeleted(track.id); })}>
               Delete track
             </Button>
-            <Button onClick={() => setPanel(null)}>Cancel</Button>
+            <Button className="btn-sm" onClick={() => setPanel(null)}>Cancel</Button>
           </div>
         </div>
       )}
@@ -153,7 +153,7 @@ export const TracksPage = () => {
 
   return (
     <>
-      <GlassCard className="stack-lg">
+      <GlassCard className="stack-lg settings-group">
         <h2 className="t-headline">Tracks</h2>
         {loadFailed && (
           <p role="alert" className="field-error t-subhead">
@@ -213,7 +213,7 @@ export const TracksPage = () => {
               Couldn't save the track. Try again.
             </p>
           )}
-          <Button type="submit" disabled={saving} className="btn-block">
+          <Button type="submit" disabled={saving} className="btn-sm">
             Add track
           </Button>
         </form>

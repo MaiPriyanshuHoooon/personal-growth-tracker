@@ -13,7 +13,6 @@ import { StreakFlame } from "../delight/StreakFlame";
 import { TASKS_CHANGED, completeTask, createTask, getDue, getInsightsSummary, getTasks, getToday, listTracks, uncompleteTask } from "../lib/api";
 import { addDays, dayLabel, diffDays, mondayIndex } from "../lib/dates";
 import { useMotionAllowed } from "../lib/useMotionAllowed";
-import { useTheme } from "../lib/useTheme";
 import { pop, ring } from "../lib/motion";
 
 type Totals = TodayResponse["totals"];
@@ -238,10 +237,9 @@ const QuickAdd = ({ date, tracks, onCreated, onFailed }: { date: string; tracks:
   );
 };
 
-const BlocksCard = ({ day, tracks, burst, cosmos, onToggle, onCreated, onFailed }: {
+const BlocksCard = ({ day, tracks, burst, onToggle, onCreated, onFailed }: {
   day: TodayResponse;
   burst: { taskId: string; seed: number } | null;
-  cosmos: boolean;
   tracks: Track[];
   onToggle: (task: Task) => void;
   onCreated: (task: Task) => void;
@@ -277,7 +275,7 @@ const BlocksCard = ({ day, tracks, burst, cosmos, onToggle, onCreated, onFailed 
                 </span>
                 <span className="t-subhead c-3 num">{task.minutes} min</span>
               </button>
-              {burst?.taskId === task.id && <TickBurst seed={burst.seed} cosmos={cosmos} />}
+              {burst?.taskId === task.id && <TickBurst seed={burst.seed} />}
             </li>
           );
         })}
@@ -322,7 +320,6 @@ export const TodayPage = ({ today }: { today: string }) => {
   const [announced, setAnnounced] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const motionAllowed = useMotionAllowed();
-  const cosmos = useTheme().scene === "cosmos";
 
   useEffect(() => {
     if (!burst) return;
@@ -439,7 +436,7 @@ export const TodayPage = ({ today }: { today: string }) => {
         <>
           <NextUp task={day.tasks.find((task) => task.status !== "done")} onDone={(task) => void toggle(task)} />
           <HeroCard totals={day.totals} streak={streak} animated={motionAllowed()} />
-          <BlocksCard day={day} tracks={tracks} burst={burst} cosmos={cosmos} onToggle={(task) => void toggle(task)} onCreated={created} onFailed={() => setError("Couldn't add that task. Try again.")} />
+          <BlocksCard day={day} tracks={tracks} burst={burst} onToggle={(task) => void toggle(task)} onCreated={created} onFailed={() => setError("Couldn't add that task. Try again.")} />
         </>
       )}
       {selected === today && <RevisionCard cards={dueCards} today={today} />}
@@ -447,7 +444,7 @@ export const TodayPage = ({ today }: { today: string }) => {
         {allDone && <p className="t-subhead c-2">All done for today</p>}
         {savedOffline && <p className="t-subhead c-2">Saved offline — will sync</p>}
       </div>
-      {celebration !== null && <Celebration seed={celebration} cosmos={cosmos} />}
+      {celebration !== null && <Celebration seed={celebration} />}
       <UndoToast message={toastTaskId !== null ? "Marked done" : null} onUndo={() => void undo()} />
     </>
   );

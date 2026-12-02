@@ -44,7 +44,13 @@ import {
   type GapCreate,
   type GapToCard,
   type InterviewCreate,
+  type PhasePatch,
+  type PlanPatch,
+  type SeedRequest,
   type TaskCreate,
+  type TaskPatch,
+  type WeekCreate,
+  type WeekPatch,
   type TaskMove,
   type TrackCreate,
   type TrackUpdate,
@@ -255,7 +261,38 @@ export const startTickSync = () => {
   return () => window.removeEventListener("online", flushAgain);
 };
 
-export const seedPlan = async () => PlanResponse.parse(await payloadOf(await request("/plan/seed", "POST")));
+const announced = <T>(value: T) => {
+  notifyTasksChanged();
+  return value;
+};
+
+const planWrite = async (path: string, method: string, body?: unknown) =>
+  announced(PlanResponse.parse(await payloadOf(await request(path, method, body))));
+
+export const seedPlan = (input?: SeedRequest) => planWrite("/plan/seed", "POST", input);
+
+export const updatePlan = (input: PlanPatch) => planWrite("/plan", "PATCH", input);
+
+export const updatePhase = (number: number, input: PhasePatch) => planWrite(`/plan/phases/${number}`, "PATCH", input);
+
+export const addWeek = (input: WeekCreate) => planWrite("/plan/weeks", "POST", input);
+
+export const updateWeek = (weekNo: number, input: WeekPatch) => planWrite(`/plan/weeks/${weekNo}`, "PATCH", input);
+
+export const deleteWeek = (weekNo: number) => planWrite(`/plan/weeks/${weekNo}`, "DELETE");
+
+export const deletePlan = async () => {
+  await payloadOf(await request("/plan", "DELETE"));
+  announced(undefined);
+};
+
+export const updateTask = async (id: string, input: TaskPatch) =>
+  announced(Task.parse(await payloadOf(await request(`/tasks/${id}`, "PATCH", input))));
+
+export const deleteTask = async (id: string) => {
+  await payloadOf(await request(`/tasks/${id}`, "DELETE"));
+  announced(undefined);
+};
 
 export const getPlan = async () => PlanResponse.parse(await payloadOf(await request("/plan")));
 

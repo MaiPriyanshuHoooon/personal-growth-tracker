@@ -35,7 +35,7 @@ export const SceneLayer = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [lost, setLost] = useState(false);
-  const world = resolveScene(scene, new Date());
+  const world = resolveScene(scene);
   const { mode, density, speed, fps } = settings;
 
   useEffect(() => {

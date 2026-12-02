@@ -8,6 +8,7 @@ import { Heatmap } from "../components/Heatmap";
 import { getInsightsCharts, getInsightsSummary, getSundayReport } from "../lib/api";
 import { addDays, mondayIndex } from "../lib/dates";
 import { Constellation } from "./Constellation";
+import { ForecastChart, StreakGraphics } from "./Graphics";
 import { formatDate, formatDayMonth, hourLabel, percent, plural } from "./format";
 
 const Charts = lazy(() => import("./Charts").then((module) => ({ default: module.Charts })));
@@ -36,7 +37,7 @@ const insightText = (insight: AutoInsight, goal: string) => {
   }
 };
 
-const ForecastCard = ({ forecast }: { forecast: InsightsSummary["forecast"] }) => {
+const ForecastCard = ({ forecast, weeks }: { forecast: InsightsSummary["forecast"]; weeks: InsightsCharts["planVsActual"] | null }) => {
   const { finish, early, late, goal, daysAhead } = forecast;
   const verdict =
     daysAhead === null
@@ -56,15 +57,17 @@ const ForecastCard = ({ forecast }: { forecast: InsightsSummary["forecast"] }) =
         </p>
       )}
       <p className="t-subhead c-3 num">{formatDate(goal)}</p>
+      {weeks && <ForecastChart weeks={weeks} />}
     </GlassCard>
   );
 };
 
-const StreakCard = ({ streak }: { streak: InsightsSummary["streak"] }) => (
+const StreakCard = ({ streak, today }: { streak: InsightsSummary["streak"]; today: string }) => (
   <GlassCard className="stack-lg" label="Streak">
     <h2 className="t-headline">Streak</h2>
     <p className="t-title2 num">{plural(streak.current, "day")}</p>
     <p className="t-subhead c-2 num">Longest {plural(streak.longest, "day")}</p>
+    <StreakGraphics streak={streak} today={today} />
     <span role="img" aria-label={plural(streak.freezes, "freeze")} className="freezes">
       {Array.from({ length: streak.freezes }, (_, index) => (
         <Snowflake key={index} aria-hidden="true" className="freeze-icon" />
@@ -172,8 +175,8 @@ export const InsightsPage = ({ today }: { today: string }) => {
       )}
       {summary ? (
         <>
-          <ForecastCard forecast={summary.forecast} />
-          <StreakCard streak={summary.streak} />
+          <ForecastCard forecast={summary.forecast} weeks={charts?.planVsActual ?? null} />
+          <StreakCard streak={summary.streak} today={today} />
           <InsightList insights={summary.insights} goal={summary.forecast.goal} />
         </>
       ) : (

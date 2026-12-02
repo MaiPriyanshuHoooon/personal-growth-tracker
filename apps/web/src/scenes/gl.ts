@@ -117,7 +117,7 @@ export const createGlRenderer = (canvas: HTMLCanvasElement, options: RenderOptio
   };
   window.addEventListener("resize", onResize);
 
-  const load = loaderFor(options.scene, new Date());
+  const load = loaderFor(options.scene);
   void (load ? load() : Promise.reject(new Error("unknown scene")))
     .then(({ fragmentSource }) => {
       if (disposed) return;

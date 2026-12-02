@@ -766,8 +766,16 @@ describe("toCss", () => {
     expect(swatch).toContain(roomValues[room].to);
   });
 
-  it.each(["--swatch-graphite", "--swatch-casefile"])(":root emits %s", (name) => {
-    expect(squash(declsFor(":root")[name])).not.toBe("");
+  it.each(["--swatch-graphite", "--swatch-casefile", "--scene-swatch-calm", "--scene-swatch-autumn", "--scene-swatch-spring", "--scene-swatch-ocean", "--scene-swatch-aurora"])(
+    ":root emits %s",
+    (name) => {
+      expect(squash(declsFor(":root")[name])).not.toBe("");
+    },
+  );
+
+  it.each(["seasonal", "winter", "monsoon", "cosmos"])("drops the removed %s scene from sceneWorlds and the swatches", (scene) => {
+    expect(Object.keys(tokens.sceneWorlds)).not.toContain(scene);
+    expect(declsFor(":root")[`--scene-swatch-${scene}`]).toBeUndefined();
   });
 
   it.each([

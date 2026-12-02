@@ -1,0 +1,82 @@
+@layer components {
+  .roadmap-editor { display: grid; gap: var(--s4); min-width: 0; }
+  .editor-head { padding: var(--s2) var(--s1); }
+  .editor-card { display: grid; gap: var(--s4); }
+  .editor-fields { display: grid; gap: var(--s3); }
+  .editor-hint { color: var(--label-2); overflow-wrap: anywhere; }
+  .editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+  .editor-how {
+    display: grid;
+    gap: var(--s2);
+    margin: 0;
+    padding: 0 var(--s2) 0 var(--s6);
+    color: var(--label-2);
+  }
+  .editor-choices { display: grid; gap: var(--s4); }
+  .editor-note { display: inline-flex; align-items: center; gap: var(--s1); margin: 0; font-weight: 560; }
+  .editor-note svg { width: var(--s4); height: var(--s4); }
+  .editor-note-ok { color: var(--tint-strong); }
+  .editor-note-bad { color: var(--bad); }
+  .editor-confirm {
+    display: grid;
+    gap: var(--s3);
+    padding: var(--s4);
+    border-radius: var(--r-control);
+    background: var(--fill-1);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+  .week-edit-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+  .week-edit {
+    display: grid;
+    gap: var(--s3);
+    min-width: 0;
+    padding: var(--s3);
+    border-radius: var(--r-control);
+    background: var(--fill-1);
+  }
+  .week-edit-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s2);
+    width: 100%;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--label-1);
+    font: inherit;
+    text-align: start;
+  }
+  .week-edit-toggle:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; border-radius: var(--r-control); }
+  .week-edit-name { font-weight: 600; }
+  .edit-chevron { flex: none; width: var(--s4); height: var(--s4); color: var(--label-3); }
+  .week-edit-toggle[aria-expanded="true"] .edit-chevron { transform: rotate(90deg); }
+  .week-tasks { display: grid; gap: var(--s4); }
+  .task-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+  .task-edit, .task-add {
+    display: grid;
+    gap: var(--s3);
+    padding: var(--s3);
+    border-radius: var(--r-control);
+    background: var(--card-bg);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+  .task-edit-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+  .week-add { display: grid; gap: var(--s3); margin-top: var(--s4); }
+}
+
+@media (min-width: 720px) {
+  @layer components {
+    .editor-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .editor-fields { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @layer components {
+    .edit-chevron { transition: transform var(--t-fast) var(--ease); }
+    .editor-note, .editor-confirm { animation: editor-in var(--t-fast) var(--ease); }
+    @keyframes editor-in { from { opacity: 0; transform: translateY(4px); } }
+  }
+}

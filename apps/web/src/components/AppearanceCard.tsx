@@ -31,14 +31,10 @@ const lookLabels: Record<Look, string> = {
 const swatchOf = (look: Look) => (roomLooks.includes(look) ? `--swatch-room-${look}` : look === "system" ? "--swatch-graphite" : `--swatch-${look}`);
 const sceneLabels: Record<Scene, string> = {
   calm: "Calm",
-  seasonal: "Seasonal",
-  winter: "Winter",
   autumn: "Autumn",
   spring: "Spring",
-  monsoon: "Monsoon",
   ocean: "Ocean",
   aurora: "Aurora",
-  cosmos: "Cosmos",
 };
 const motionLabels: Record<Motion, string> = { full: "Full", reduced: "Reduced", off: "Off" };
 const accentLabels: Record<Accent, string> = {

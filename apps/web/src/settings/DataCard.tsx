@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "../components/Button";
 import { GlassCard } from "../components/GlassCard";
+import { SettingsRow } from "./SettingsRow";
 import { deleteAccount, downloadExport, getSession } from "../lib/api";
 
 export const DataCard = () => {
@@ -48,19 +49,22 @@ export const DataCard = () => {
   };
 
   return (
-    <GlassCard className="stack-lg" label="Your data">
-      <div className="card-head">
-        <h2 className="t-headline">Your data</h2>
-        <Button className="btn-quiet" disabled={busy} onClick={download}>
+    <GlassCard className="settings-group" label="Your data">
+      <h2 className="t-headline">Your data</h2>
+      <SettingsRow label="Export" detail="Save everything you have added as one file.">
+        <Button className="btn-quiet btn-sm" disabled={busy} onClick={download}>
           Download my data
         </Button>
-      </div>
-      {!confirming ? (
-        <Button className="btn-quiet btn-danger" onClick={() => setConfirming(true)}>
-          Delete account
-        </Button>
-      ) : (
-        <div className="stack">
+      </SettingsRow>
+      <SettingsRow label="Remove your account" detail="Permanently deletes your account and all your data.">
+        {!confirming && (
+          <Button className="btn-quiet btn-sm btn-danger" onClick={() => setConfirming(true)}>
+            Delete account
+          </Button>
+        )}
+      </SettingsRow>
+      {confirming && (
+        <div className="stack settings-confirm">
           <p className="t-subhead c-2">This permanently deletes your account and all your data. Download your data first.</p>
           <label className="field">
             <span className="field-label t-subhead">{`Type ${email ?? "your email"} to confirm your email`}</span>
@@ -72,7 +76,7 @@ export const DataCard = () => {
               onChange={(event) => setTyped(event.target.value)}
             />
           </label>
-          <Button className="btn-danger" disabled={busy || email === null || typed !== email} onClick={remove}>
+          <Button className="btn-sm btn-danger" disabled={busy || email === null || typed !== email} onClick={remove}>
             Delete my account
           </Button>
         </div>

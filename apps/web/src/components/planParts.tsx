@@ -9,4 +9,4 @@ export const ResourceName = ({ resource }: { resource: Resource }) =>
     <span>{resource.name}</span>
   );
 
-export const topicChips = (topics: string) => topics.split(/[;,](?![^(]*\))/).map((topic) => topic.trim()).filter(Boolean);
+export const topicChips = (topics: string) => topics.split(/[;,·](?![^(]*\))/).map((topic) => topic.trim()).filter(Boolean);

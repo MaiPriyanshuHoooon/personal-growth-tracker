@@ -15,15 +15,12 @@ const rooms = looks.filter(([, look]) => ["spruce", "ember", "violet", "crimson"
 const plain = looks.filter(([, look]) => ["system", "graphite", "casefile"].includes(look));
 const scenes = [
   ["Calm", "calm"],
-  ["Seasonal", "seasonal"],
-  ["Winter", "winter"],
   ["Autumn", "autumn"],
   ["Spring", "spring"],
-  ["Monsoon", "monsoon"],
   ["Ocean", "ocean"],
   ["Aurora", "aurora"],
-  ["Cosmos", "cosmos"],
 ] as const;
+const removedScenes = ["seasonal", "winter", "monsoon", "cosmos", "seasons"] as const;
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
 
 const themeGroup = () => within(screen.getByRole("radiogroup", { name: "Theme" }));
@@ -81,7 +78,7 @@ describe("AppearanceCard", () => {
     expect(within(group("Motion")!).getAllByRole("radio")).toHaveLength(3);
   });
 
-  it("lists the nine scenes in picker order", () => {
+  it("lists the five scenes in picker order", () => {
     render(<AppearanceCard />);
     const names = within(group("Scene")!)
       .getAllByRole("radio")
@@ -104,10 +101,10 @@ describe("AppearanceCard", () => {
     expect(document.documentElement.getAttribute("data-scene")).toBe(scene);
   });
 
-  it("restores an old saved seasons scene as Seasonal", () => {
-    localStorage.setItem("pgt-theme", JSON.stringify({ look: "violet", accent: "spruce", scene: "seasons", motion: "full" }));
+  it.each(removedScenes)("restores a removed saved %s scene as Calm", (scene) => {
+    localStorage.setItem("pgt-theme", JSON.stringify({ look: "violet", accent: "spruce", scene, motion: "full" }));
     render(<AppearanceCard />);
-    expect((within(group("Scene")!).getByRole("radio", { name: exact("Seasonal") }) as HTMLInputElement).checked).toBe(true);
+    expect((within(group("Scene")!).getByRole("radio", { name: exact("Calm") }) as HTMLInputElement).checked).toBe(true);
   });
 
   it.each(looks)("choosing %s persists look %s to pgt-theme", (name, look) => {
@@ -132,10 +129,10 @@ describe("AppearanceCard", () => {
     render(<AppearanceCard />);
     pickLook("Graphite");
     fireEvent.click(within(group("Accent")!).getByRole("radio", { name: exact("Ember") }));
-    fireEvent.click(within(group("Scene")!).getByRole("radio", { name: exact("Cosmos") }));
+    fireEvent.click(within(group("Scene")!).getByRole("radio", { name: exact("Aurora") }));
     fireEvent.click(within(group("Motion")!).getByRole("radio", { name: exact("Reduced") }));
     pickLook("Crimson");
-    expect(saved()).toEqual({ look: "crimson", accent: "ember", scene: "cosmos", motion: "reduced" });
+    expect(saved()).toEqual({ look: "crimson", accent: "ember", scene: "aurora", motion: "reduced" });
   });
 
   it("restores a saved theme on first render", () => {

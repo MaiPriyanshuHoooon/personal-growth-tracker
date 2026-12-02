@@ -1,0 +1,12 @@
+@layer components {
+  .heatmap-months {
+    display: grid;
+    grid-auto-columns: 16px;
+    column-gap: 4px;
+    grid-template-rows: var(--s5);
+    width: max-content;
+    margin-bottom: var(--s1);
+  }
+  .heatmap-months time { white-space: nowrap; grid-row: 1; }
+  .heatmap-months time[data-crowded] { visibility: hidden; }
+}

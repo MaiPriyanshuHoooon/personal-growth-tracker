@@ -14,7 +14,7 @@ const lookAttributes: Record<Look, { mode: "dark" | "light" | null; room: string
 const migratedModes: Record<string, Look> = { light: "casefile", dark: "graphite", system: "system" };
 export const roomLooks: readonly Look[] = lookNames.filter((look) => lookAttributes[look].room);
 export type Accent = keyof typeof accents;
-export const sceneNames = ["calm", "seasonal", "winter", "autumn", "spring", "monsoon", "ocean", "aurora", "cosmos"] as const;
+export const sceneNames = ["calm", "autumn", "spring", "ocean", "aurora"] as const;
 export const motionPreferences = ["full", "reduced", "off"] as const;
 export type Scene = (typeof sceneNames)[number];
 export type Motion = (typeof motionPreferences)[number];
@@ -43,7 +43,7 @@ const savedLook = (saved: { look?: unknown; mode?: unknown } | null): Look => {
   return mode ?? defaultTheme.look;
 };
 
-const savedScene = (value: unknown): Scene => (value === "seasons" ? "seasonal" : (sceneNames.find((n) => n === value) ?? defaultTheme.scene));
+const savedScene = (value: unknown): Scene => sceneNames.find((n) => n === value) ?? defaultTheme.scene;
 
 export const loadTheme = (): Theme => {
   try {

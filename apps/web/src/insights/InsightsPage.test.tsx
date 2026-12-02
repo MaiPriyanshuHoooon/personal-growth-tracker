@@ -51,16 +51,23 @@ afterEach(() => {
 });
 
 describe("InsightsPage: forecast card", () => {
-  it.each<[string, Record<string, unknown>, string[]]>([
+  it.each<[string, Record<string, unknown>, string[], Record<string, unknown>?]>([
     ["ahead of the goal", {}, ["10 Dec 2026", "25 Jul 2027", "227 days ahead", "8 Dec 2026 – 14 Dec 2026"]],
     ["behind the goal", { finish: "2027-08-26", early: "2027-08-10", late: "2027-10-30", daysAhead: -32 }, ["26 Aug 2027", "25 Jul 2027", "32 days behind", "10 Aug 2027 – 30 Oct 2027"]],
     ["one day ahead", { finish: "2027-07-24", early: "2027-07-24", late: "2027-07-24", daysAhead: 1 }, ["24 Jul 2027", "1 day ahead"]],
     ["one day behind", { finish: "2027-07-26", early: "2027-07-26", late: "2027-07-26", daysAhead: -1 }, ["26 Jul 2027", "1 day behind"]],
     ["exactly on the goal", { finish: "2027-07-25", early: "2027-07-25", late: "2027-07-25", daysAhead: 0 }, ["On the goal date"]],
     ["no pace yet", { pace: 0, finish: null, early: null, late: null, daysAhead: null }, ["Not enough data yet", "25 Jul 2027"]],
-  ])("%s", async (_label, overrides, texts) => {
-    await renderPage(MONDAY, insightsSummaryJson({ forecast: forecastJson(overrides) }));
+    ["no completions at all", { pace: 0, finish: null, early: null, late: null, daysAhead: null }, ["25 Jul 2027"], { planVsActual: [] }],
+  ])("%s", async (_label, overrides, texts, charts = {}) => {
+    await renderPage(MONDAY, insightsSummaryJson({ forecast: forecastJson(overrides) }), {
+      [`GET /api/insights/charts?date=${MONDAY}`]: () => json(insightsChartsJson(charts)),
+    });
     for (const text of texts) expect(region("Forecast").getByText(text)).toBeDefined();
+    expect(await region("Forecast").findByRole("img", { name: /planned.*done/i })).toBeDefined();
+    const card = screen.getByRole("region", { name: "Forecast" });
+    const withoutHeading = card.textContent!.replace("Forecast", "").replace(/Not enough data( yet)?/g, "").trim();
+    expect(withoutHeading.length).toBeGreaterThan(0);
   });
 
   it("asks for the summary for today once", async () => {
@@ -82,12 +89,16 @@ describe("InsightsPage: streak card", () => {
     ["safe 4-day streak with 2 freezes", { current: 4, longest: 9, freezes: 2, atRisk: false }, ["4 days", "Longest 9 days"], "2 freezes", false],
     ["1-day streak at risk", { current: 1, longest: 1, freezes: 1, atRisk: true }, ["1 day", "Longest 1 day"], "1 freeze", true],
     ["no streak to lose", { current: 0, longest: 5, freezes: 0, atRisk: true }, ["0 days", "Longest 5 days"], "0 freezes", false],
+    ["brand new with no data", { current: 0, longest: 0, freezes: 0, atRisk: false, states: [] }, [], "0 freezes", false],
   ])("%s", async (_label, overrides, texts, freezes, atRisk) => {
-    await renderPage(MONDAY, insightsSummaryJson({ streak: streakJson(overrides) }));
+    const streak = streakJson(overrides);
+    await renderPage(MONDAY, insightsSummaryJson({ streak }));
     const card = region("Streak");
     for (const text of texts) expect(card.getByText(text)).toBeDefined();
     expect(card.getByRole("img", { name: freezes })).toBeDefined();
     expect(card.queryByText(AT_RISK) !== null).toBe(atRisk);
+    expect(within(card.getByRole("list", { name: "Last 30 days" })).getAllByRole("listitem")).toHaveLength(30);
+    expect(card.getByRole("img", { name: new RegExp(`current ${streak.current}\\b.*best ${streak.longest}\\b`, "i") })).toBeDefined();
   });
 });
 
@@ -131,6 +142,14 @@ describe("InsightsPage: sections", () => {
     const fetchMock = await renderPage();
     expect(await screen.findByRole("heading", { name: "Am I doing what I planned each week?" })).toBeDefined();
     expect(callsTo(fetchMock, "GET", `/api/insights/charts?date=${MONDAY}`)).toHaveLength(1);
+  });
+
+  it("does not render the Career board", async () => {
+    const fetchMock = await renderPage();
+    await screen.findByRole("heading", { name: "Am I doing what I planned each week?" });
+    expect(screen.queryByRole("region", { name: "Career" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Add application" })).toBeNull();
+    expect(callsTo(fetchMock, "GET", "/api/career/applications")).toHaveLength(0);
   });
 
   it("shows the topic constellation", async () => {

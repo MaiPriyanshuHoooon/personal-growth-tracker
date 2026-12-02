@@ -1,0 +1,12 @@
+@layer components {
+  .forecast-chart { display: grid; gap: var(--s2); }
+  .forecast-svg { width: 100%; height: 120px; display: block; }
+  .streak-graphics { display: flex; align-items: center; gap: var(--s5); flex-wrap: wrap; }
+  .streak-ring { width: var(--s16); height: var(--s16); flex: none; }
+  .streak-strip { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 2px; flex: 1 1 240px; margin: 0; padding: 0; list-style: none; }
+  .streak-strip li { height: var(--s5); border-radius: 2px; background: var(--fill-2); }
+  .streak-strip li[data-state="active"] { background: var(--tint); }
+  .streak-strip li[data-state="frozen"] { background: var(--data); }
+  .streak-strip li[data-state="rest"] { background: var(--data-soft); }
+  .streak-strip li[data-state="missed"] { background: var(--fill-3); }
+}

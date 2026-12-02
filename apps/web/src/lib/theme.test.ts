@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyTheme, defaultTheme, lookNames, loadTheme, motionPreferences, sceneNames } from "./theme";
 
 const accents = ["azure", "spruce", "ember", "violet", "crimson"] as const;
-const scenes = ["calm", "seasonal", "winter", "autumn", "spring", "monsoon", "ocean", "aurora", "cosmos"] as const;
+const scenes = ["calm", "autumn", "spring", "ocean", "aurora"] as const;
+const removedScenes = ["seasonal", "winter", "monsoon", "cosmos", "seasons"] as const;
 const motions = ["full", "reduced", "off"] as const;
 const looks = ["system", "graphite", "casefile", "spruce", "ember", "violet", "crimson"] as const;
 const base = { look: "casefile", accent: "azure", scene: "calm", motion: "full" } as const;
@@ -123,12 +124,12 @@ const storedCases = [
   ["markup as scene", stored({ look: "graphite", accent: "azure", scene: "<img>", motion: "reduced" }), "graphite", "azure", "calm", "reduced"],
   ["prototype key as scene", stored({ look: "casefile", accent: "violet", scene: "__proto__" }), "casefile", "violet", "calm", "full"],
   ["non-string scene", stored({ look: "casefile", accent: "violet", scene: 3 }), "casefile", "violet", "calm", "full"],
-  ["invalid motion", stored({ look: "casefile", accent: "ember", scene: "cosmos", motion: "fast" }), "casefile", "ember", "cosmos", "full"],
+  ["invalid motion", stored({ look: "casefile", accent: "ember", scene: "autumn", motion: "fast" }), "casefile", "ember", "autumn", "full"],
   ["prototype key as motion", stored({ look: "casefile", accent: "ember", scene: "ocean", motion: "constructor" }), "casefile", "ember", "ocean", "full"],
   ...looks.map((look) => [`valid look ${look}`, stored({ look, accent: "azure", scene: "aurora", motion: "reduced" }), look, "azure", "aurora", "reduced"] as const),
   ...scenes.map((scene) => [`valid scene ${scene}`, stored({ look: "spruce", accent: "spruce", scene, motion: "off" }), "spruce", "spruce", scene, "off"] as const),
-  ["old seasons migrates to seasonal", stored({ look: "spruce", accent: "spruce", scene: "seasons", motion: "off" }), "spruce", "spruce", "seasonal", "off"],
-  ["old seasons with reduced motion migrates to seasonal", stored({ look: "graphite", accent: "azure", scene: "seasons", motion: "reduced" }), "graphite", "azure", "seasonal", "reduced"],
+  ...removedScenes.map((scene) => [`removed scene ${scene} migrates to calm`, stored({ look: "spruce", accent: "spruce", scene, motion: "off" }), "spruce", "spruce", "calm", "off"] as const),
+  ["old seasons with reduced motion migrates to calm", stored({ look: "graphite", accent: "azure", scene: "seasons", motion: "reduced" }), "graphite", "azure", "calm", "reduced"],
   ["valid ocean", stored({ look: "crimson", accent: "crimson", scene: "ocean", motion: "full" }), "crimson", "crimson", "ocean", "full"],
 ] as const;
 
@@ -160,6 +161,10 @@ describe("index.html inline theme script", () => {
     expect(root.getAttribute("data-scene")).toBe(scene);
     expect(root.getAttribute("data-motion")).toBe(motion);
     expect(root.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it.each(removedScenes.filter((scene) => scene !== "seasons"))("no longer lists the removed %s scene", (scene) => {
+    expect(script).not.toMatch(new RegExp(`["']${scene}["']`));
   });
 
   it.each(storedCases)("matches applyTheme for %s", (_name, read) => {

@@ -2,7 +2,7 @@ import { useRef, type KeyboardEvent } from "react";
 
 type Option<T extends string> = { value: T; label: string };
 
-export const SegmentedSwitch = <T extends string>({ label, options, value, onChoose }: { label: string; options: readonly Option<T>[]; value: T; onChoose: (value: T) => void }) => {
+export const SegmentedSwitch = <T extends string>({ label, options, value, onChoose, className = "" }: { label: string; options: readonly Option<T>[]; value: T; onChoose: (value: T) => void; className?: string }) => {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const onKeyDown = (event: KeyboardEvent, index: number) => {
@@ -16,7 +16,7 @@ export const SegmentedSwitch = <T extends string>({ label, options, value, onCho
   };
 
   return (
-    <div role="radiogroup" aria-label={label} className="seg-switch">
+    <div role="radiogroup" aria-label={label} className={`seg-switch ${className}`}>
       {options.map((option, index) => (
         <button
           key={option.value}

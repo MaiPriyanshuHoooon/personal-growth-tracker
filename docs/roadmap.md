@@ -13,6 +13,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 | M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ✅ |
 | M6 | Chatbot + remaining agents + career board + usage dashboard | ✅ (live Gemini evals + hosting pending) |
 | M7 | Hardening: offline sync, security, performance | ✅ |
+| M8 | Modules, chat panel, readable roadmap, roadmap editor | ✅ |
 
 ## M0 — Foundation
 - ✅ Public GitHub repo, plan in `docs/plan.md`
@@ -90,3 +91,9 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ✅ Exact ForenSight rooms, WebGL living worlds (winter, autumn, spring, monsoon, ocean, aurora, cosmos) with working Reduced mode, password eye button — `a7e2f79`; local dev on persisted PGlite — `999e150`; deployed 2 Dec 2026
 - ✅ Security headers test; Lighthouse on live 2 Dec 2026: mobile Perf 93 · A11y 100 · BP 96, LCP 2.4 s, CLS 0, TBT 10 ms; desktop Perf 100, LCP 0.4 s; meta description added; ➖ signed images (no user images)
 - Acceptance: LCP < 2.5 s, API p95 < 300 ms, checklist all ✅
+
+## M8 — Modules, chat panel, roadmap editor (spec `docs/specs/m8-modules-chat-panel-roadmap-editor.md`)
+- ✅ Sidebar of 8 modules with sub-items (Today, Roadmap, Learn, Studio, AI Agents, Progress, Career, Settings); no glow, translucent; "Personal Growth Tracker"; no black flash (view transitions removed)
+- ✅ Chat in a resizable right panel (⌘K) with history; Appearance popover stays open; Settings list page; scenes trimmed to calm, autumn, spring, ocean, aurora
+- ✅ Readable roadmap (phase sections, full-width weeks, bullet topics), Progress graphics (forecast chart, streak ring + 30-day strip), heatmap white ring + month labels
+- ✅ Roadmap editor: starter or blank template, plan details, phases, weeks, tasks, start over (API + Customize page)

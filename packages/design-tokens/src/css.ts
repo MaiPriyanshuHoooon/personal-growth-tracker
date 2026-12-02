@@ -40,6 +40,7 @@ const scales = decls({
   ...Object.fromEntries(Object.entries(type).flatMap(([n, t]) => [[`--fs-${n}`, `${t.size}px`], [`--lh-${n}`, `${t.lineHeight}px`], [`--tr-${n}`, `${t.tracking}em`]])),
   ...Object.fromEntries(Object.entries(space).map(([n, px]) => [`--${n}`, `${px}px`])),
   ...Object.fromEntries(Object.entries(radius).map(([n, px]) => [`--r-${n}`, `${px}px`])),
+  "--heat-ring": "#fff",
   "--ease": motion.ease,
   "--t-fast": `${motion.fast}ms`,
   "--t-base": `${motion.base}ms`,
