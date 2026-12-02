@@ -76,4 +76,16 @@ describe("AuthGate", () => {
     else expect(await screen.findByRole("heading", { name: "Sign in" })).toBeDefined();
     expect(localStorage.getItem(SIGNED_IN_KEY)).toBe(hint);
   });
+
+  it.each([
+    ["a server error", () => problem(503, "Service Unavailable")],
+    ["a network error", () => Promise.reject(new TypeError("offline"))],
+  ])("with a signed-in hint, %s keeps the app and the hint", async (_label, reply) => {
+    localStorage.setItem(SIGNED_IN_KEY, "1");
+    stubFetch({ [sessionUrl]: reply });
+    render(<AuthGate>{app}</AuthGate>);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByText("App shell")).toBeDefined();
+    expect(localStorage.getItem(SIGNED_IN_KEY)).toBe("1");
+  });
 });

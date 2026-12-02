@@ -28,7 +28,7 @@ export const AuthGate = ({ children }: { children: ReactNode }) => {
   const refresh = useCallback(() => {
     getSession().then(
       (session) => setState(settle(session !== null)),
-      () => setState(settle(false)),
+      () => setState((current) => (current === "in" ? "in" : "out")),
     );
   }, []);
 

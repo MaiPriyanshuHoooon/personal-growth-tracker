@@ -4,15 +4,14 @@ import { Check } from "lucide-react";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { ResourceName, topicChips } from "./planParts";
-import { ApiError, getPlan, seedPlan } from "../lib/api";
+import { ApiError, TOPICS_DONE_KEY, getPlan, seedPlan } from "../lib/api";
 import { diffDays } from "../lib/dates";
 import "./topics.css";
 
-const STORAGE_KEY = "pgt-topics-done";
 
 const readDone = (): Set<string> => {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    const parsed: unknown = JSON.parse(localStorage.getItem(TOPICS_DONE_KEY) ?? "[]");
     return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : []);
   } catch {
     return new Set();
@@ -21,7 +20,7 @@ const readDone = (): Set<string> => {
 
 const writeDone = (done: Set<string>) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...done]));
+    localStorage.setItem(TOPICS_DONE_KEY, JSON.stringify([...done]));
   } catch {
     return;
   }

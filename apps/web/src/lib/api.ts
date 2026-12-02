@@ -78,8 +78,10 @@ export const notifyTasksChanged = () => window.dispatchEvent(new Event(TASKS_CHA
 
 export const DATA_REFRESHED = "pgt:data-refreshed";
 export const SIGNED_IN_KEY = "pgt-signed-in";
+export const TOPICS_DONE_KEY = "pgt-topics-done";
 
 const STORED_PREFIX = "pgt-read:";
+const CHAT_WRITE = /^\/chat(\/|$)/;
 const PERSISTED_READ = /^\/(today|tasks|plan|revision\/due|tracks|insights\/(summary|charts)|activity)(\?|$)/;
 
 const storedRead = (path: string) => {
@@ -90,9 +92,23 @@ const storedRead = (path: string) => {
   }
 };
 
+const STORED_READS_MAX = 40;
+
+const storedKeys = () => Object.keys(localStorage).filter((key) => key.startsWith(STORED_PREFIX));
+
 const storeRead = (path: string, body: string) => {
   try {
+    const keys = storedKeys().filter((key) => key !== STORED_PREFIX + path);
+    keys.slice(0, Math.max(0, keys.length - (STORED_READS_MAX - 1))).forEach((key) => localStorage.removeItem(key));
     localStorage.setItem(STORED_PREFIX + path, body);
+  } catch {
+    void 0;
+  }
+};
+
+const forgetRead = (path: string) => {
+  try {
+    localStorage.removeItem(STORED_PREFIX + path);
   } catch {
     void 0;
   }
@@ -100,15 +116,16 @@ const storeRead = (path: string, body: string) => {
 
 const forgetStoredReads = () => {
   try {
-    Object.keys(localStorage)
-      .filter((key) => key.startsWith(STORED_PREFIX))
-      .forEach((key) => localStorage.removeItem(key));
+    storedKeys().forEach((key) => localStorage.removeItem(key));
   } catch {
     void 0;
   }
 };
 
+let generation = 0;
+
 const forgetReads = () => {
+  generation += 1;
   cache.clear();
   forgetStoredReads();
 };
@@ -119,6 +136,7 @@ export const forgetSession = () => {
   forgetReads();
   try {
     localStorage.removeItem(SIGNED_IN_KEY);
+    localStorage.removeItem(TOPICS_DONE_KEY);
   } catch {
     void 0;
   }
@@ -126,11 +144,19 @@ export const forgetSession = () => {
 
 const persist = (path: string, response: Promise<Response>) => {
   const saved = storedRead(path);
+  const started = generation;
   response.then(
     async (value) => {
+      if (started !== generation) return;
+      if (value.status === 404 || value.status === 410) {
+        if (saved === null) return;
+        forgetRead(path);
+        window.dispatchEvent(new Event(DATA_REFRESHED));
+        return;
+      }
       if (!value.ok) return;
       const body = await value.clone().text();
-      if (body === saved) return;
+      if (body === saved || started !== generation) return;
       storeRead(path, body);
       if (saved !== null) window.dispatchEvent(new Event(DATA_REFRESHED));
     },
@@ -150,7 +176,8 @@ const send = (path: string, method: string, body?: unknown) =>
 const request = (path: string, method = "GET", body?: unknown) => {
   if (method !== "GET") {
     return send(path, method, body).then((response) => {
-      if (response.ok) forgetReads();
+      if (response.ok && CHAT_WRITE.test(path)) [...cache.keys()].filter((key) => CHAT_WRITE.test(key)).forEach((key) => cache.delete(key));
+      else if (response.ok) forgetReads();
       return response;
     });
   }
@@ -188,18 +215,23 @@ export const verifyTotp = (code: string) => authCall("/auth/two-factor/verify-to
 export const signUp = (name: string, email: string, password: string) =>
   authCall("/auth/sign-up/email", { name, email, password }, "Couldn't create the account.");
 
+const forgetDevice = async () => {
+  forgetSession();
+  localStorage.removeItem(TICK_QUEUE_KEY);
+  await globalThis.caches?.delete(API_CACHE_NAME).catch(() => undefined);
+};
+
 export const signOut = async () => {
   try {
     await request("/auth/sign-out", "POST", {});
   } finally {
-    forgetSession();
-    localStorage.removeItem(TICK_QUEUE_KEY);
-    await globalThis.caches?.delete(API_CACHE_NAME).catch(() => undefined);
+    await forgetDevice();
   }
 };
 
 export const getSession = async () => {
   const response = await request("/auth/get-session");
+  if (response.status >= 500) throw new ApiError(response.status, "");
   if (!response.ok) return null;
   return (await response.json()) as { user: { id: string; email: string; name: string } } | null;
 };
@@ -214,7 +246,7 @@ export const downloadExport = async () => {
 export const deleteAccount = async (confirm: string) => {
   const response = await send("/account", "DELETE", { confirm });
   if (!response.ok) throw new ApiError(response.status, "");
-  cache.clear();
+  await forgetDevice();
 };
 
 const payloadOf = async (response: Response) => {

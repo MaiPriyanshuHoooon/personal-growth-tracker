@@ -4,6 +4,8 @@ import {
   ApiError,
   DATA_REFRESHED,
   SIGNED_IN_KEY,
+  TOPICS_DONE_KEY,
+  deleteAccount,
   clearApiCache,
   getTasks,
   completeTask,
@@ -292,6 +294,14 @@ describe("getSession mapping", () => {
   ])("%s", async (_label, response, expected) => {
     respondWith(response);
     await expect(getSession()).resolves.toEqual(expected);
+  });
+
+  it.each([
+    ["a server error", () => problem(503, "Service Unavailable")],
+    ["a network error", () => new TypeError("offline")],
+  ])("rejects on %s instead of reporting signed out", async (_label, answer) => {
+    respondWith(answer());
+    await expect(getSession()).rejects.toBeDefined();
   });
 });
 
@@ -1082,6 +1092,10 @@ describe("persisted reads", () => {
       stubFetch({ "POST /api/auth/sign-out": () => json({ success: true }) });
       await signOut();
     }],
+    ["deleting the account", async () => {
+      stubFetch({ "DELETE /api/account": () => new Response(null, { status: 204 }) });
+      await deleteAccount("priya@example.com");
+    }],
   ])("forgets saved reads after %s", async (_label, act) => {
     localStorage.setItem(storedKey("/plan"), JSON.stringify(stored));
     localStorage.setItem(SIGNED_IN_KEY, "1");
@@ -1089,10 +1103,66 @@ describe("persisted reads", () => {
     expect(localStorage.getItem(storedKey("/plan"))).toBeNull();
   });
 
-  it("signing out forgets the signed-in hint", async () => {
+  it.each([
+    ["signing out", "POST /api/auth/sign-out", () => json({ success: true }), () => signOut()],
+    ["deleting the account", "DELETE /api/account", () => new Response(null, { status: 204 }), () => deleteAccount("priya@example.com")],
+  ] as const)("%s forgets the signed-in hint and ticked topics", async (_label, route, answer, act) => {
     localStorage.setItem(SIGNED_IN_KEY, "1");
-    stubFetch({ "POST /api/auth/sign-out": () => json({ success: true }) });
-    await signOut();
+    localStorage.setItem(TOPICS_DONE_KEY, JSON.stringify(["1:Graphs"]));
+    stubFetch({ [route]: answer });
+    await act();
     expect(localStorage.getItem(SIGNED_IN_KEY)).toBeNull();
+    expect(localStorage.getItem(TOPICS_DONE_KEY)).toBeNull();
+  });
+
+  it.each([
+    ["404", 404, null, 1],
+    ["410", 410, null, 1],
+    ["401", 401, "kept", 0],
+    ["500", 500, "kept", 0],
+  ] as const)("a %s answer for a saved read forgets it only when the resource is gone", async (_label, status, kept, events) => {
+    const listener = vi.fn();
+    stubFetch({ "GET /api/plan": () => problem(status, "x") });
+    localStorage.setItem(storedKey("/plan"), JSON.stringify(stored));
+    window.addEventListener(DATA_REFRESHED, listener);
+    await getPlan().catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    window.removeEventListener(DATA_REFRESHED, listener);
+    expect(localStorage.getItem(storedKey("/plan")) === null ? null : "kept").toBe(kept);
+    expect(listener).toHaveBeenCalledTimes(events);
+  });
+
+  it.each([
+    ["a chat message", "POST /api/chat", () => createConversation("Hi"), "kept"],
+    ["a task", "POST /api/tasks", () => createTask(taskInput), null],
+  ] as const)("writing %s keeps saved reads only when it cannot change them", async (_label, route, act, kept) => {
+    stubFetch({ [route]: () => json(route.includes("chat") ? conversationJson() : taskJson(), 201) });
+    localStorage.setItem(storedKey("/plan"), JSON.stringify(stored));
+    await act();
+    expect(localStorage.getItem(storedKey("/plan")) === null ? null : "kept").toBe(kept);
+  });
+
+  it("keeps at most 40 saved reads", async () => {
+    stubFetch({ "GET /api/plan": () => json(planJson()) });
+    for (let day = 1; day <= 45; day += 1) localStorage.setItem(storedKey(`/today?date=2026-10-${String(day).padStart(2, "0")}`), "{}");
+    await getPlan();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const keys = Object.keys(localStorage).filter((key) => key.startsWith("pgt-read:"));
+    expect(keys.length).toBeLessThanOrEqual(40);
+    expect(keys).toContain(storedKey("/plan"));
+  });
+
+  it("a read still in flight when you sign out is not saved afterwards", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    stubFetch({
+      "GET /api/plan": () => new Promise<Response>((resolve) => (answer = resolve)),
+      "POST /api/auth/sign-out": () => json({ success: true }),
+    });
+    const pending = getPlan();
+    await signOut();
+    answer(json(planJson()));
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(Object.keys(localStorage).filter((key) => key.startsWith("pgt-read:"))).toEqual([]);
   });
 });
