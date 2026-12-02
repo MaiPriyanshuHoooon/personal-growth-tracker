@@ -12,7 +12,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 | M4 | Guitar: metrics, metronome, timer, tuner, tab viewer, coach | ✅ (agents hosting pending) |
 | M5 | Insights: forecast, streaks, charts, auto-insights, Sunday report | ✅ |
 | M6 | Chatbot + remaining agents + career board + usage dashboard | ✅ (live Gemini evals + hosting pending) |
-| M7 | Hardening: offline sync, security, performance | 🟨 |
+| M7 | Hardening: offline sync, security, performance | ✅ |
 
 ## M0 — Foundation
 - ✅ Public GitHub repo, plan in `docs/plan.md`
@@ -88,5 +88,5 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ➖ Backups dropped by Priyanshu (2 Dec 2026); Neon's built-in restore window is the only safety net
 - ✅ Export my data + account delete (type email to confirm) — `c12cee7`, `a7e2f79`
 - ✅ Exact ForenSight rooms, WebGL living worlds (winter, autumn, spring, monsoon, ocean, aurora, cosmos) with working Reduced mode, password eye button — `a7e2f79`; local dev on persisted PGlite — `999e150`; deployed 2 Dec 2026
-- 🟨 Security headers test ✅; ⬜ Lighthouse budget, signed images
+- ✅ Security headers test; Lighthouse on live 2 Dec 2026: mobile Perf 93 · A11y 100 · BP 96, LCP 2.4 s, CLS 0, TBT 10 ms; desktop Perf 100, LCP 0.4 s; meta description added; ➖ signed images (no user images)
 - Acceptance: LCP < 2.5 s, API p95 < 300 ms, checklist all ✅

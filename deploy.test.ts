@@ -410,6 +410,7 @@ describe("PWA manifest", () => {
   it.each([
     ["links the manifest", /<link\s+rel="manifest"\s+href="\/manifest\.webmanifest"\s*\/?>/],
     ["sets the theme colour", new RegExp(`<meta\\s+name="theme-color"\\s+content="${VIOLET_CANVAS}"\\s*/?>`)],
+    ["describes the app for search", /<meta\s+name="description"\s+content="[^"]{50,160}"\s*\/?>/],
   ])("index.html %s", (_label, tag) => {
     expect(read("apps/web/index.html")).toMatch(tag);
   });

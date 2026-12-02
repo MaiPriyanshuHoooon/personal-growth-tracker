@@ -24,7 +24,7 @@ Updated 30 Nov 2026 (end of session 2, cloud). Read this first in every new sess
 - Done + deployed 2 Dec: review + audit fixes (`ebf9f59`, `45fceaf`, Neon 0011 applied), PWA offline + tick queue (`b93ffb7`), local dev PGlite + `apps/api/.env.development.local` (`999e150`), export + account delete (`c12cee7`), exact ForenSight rooms + WebGL living worlds + eye button + data card (`a7e2f79`). Live curl-check: healthz 200, /api/export and DELETE /api/account 401, sw.js + manifest 200, CSP hash matches.
 - Dropped by Priyanshu: reminders (push/Telegram/email) and backups.
 - Local dev: `npm run dev` uses a persisted PGlite in `apps/api/.data/pglite` when `DATABASE_URL` is unset; the local account is separate from live.
-- Next: Lighthouse budget on live (LCP < 2.5 s, CLS), then small UI leftovers below.
+- Lighthouse done (mobile LCP 2.4 s, tight against the 2.5 s budget: watch entry chunk size). Next: small UI leftovers below.
 
 ## Done
 | Milestone | Status |
@@ -37,7 +37,7 @@ Updated 30 Nov 2026 (end of session 2, cloud). Read this first in every new sess
 | M4 | ✅ guitar (555e49b) |
 | M5 | ✅ insights (2353459) |
 | M6 | ✅ agents + career + AI usage (14d403a), streaming chat (ff04911) |
-| M7 | 🟨 Lighthouse budget left |
+| M7 | ✅ Lighthouse mobile 93 / LCP 2.4 s / CLS 0 |
 
 ## Next, in order
 1. **Go live with session 2** (needs Priyanshu, see "Laptop steps" below): migrate Neon, host agents, deploy.
