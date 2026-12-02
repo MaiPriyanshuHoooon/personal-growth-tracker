@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { PlanResponse, RescheduleResponse, Task, TodayResponse, Track } from "@pgt/contracts";
 import { tasks } from "./db/schema";
+import { addDays } from "./modules/planning/index";
 import { createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 
 let clock: Date;
@@ -221,5 +222,241 @@ describe("GET /plan backfills task detail", () => {
     const first = await detailRows();
     await owner.send("GET", "/plan");
     expect(await detailRows()).toEqual(first);
+  });
+});
+
+const MISSING_ID = "00000000-0000-4000-8000-000000000000";
+const BASE = "http://localhost:3000";
+
+const seedBlank = async (user: TestClient = owner, weeks = 3, startDate = "2026-12-07") => {
+  const res = await user.send("POST", "/plan/seed", { template: "blank", weeks, startDate });
+  expect(res.status).toBe(201);
+  return PlanResponse.parse(await res.json());
+};
+
+const planOf = async (user: TestClient = owner) => PlanResponse.parse(await (await user.send("GET", "/plan")).json());
+
+const okPlan = async (res: Response, status = 200) => {
+  expect(res.status).toBe(status);
+  return PlanResponse.parse(await res.json());
+};
+
+describe("POST /plan/seed with a template", () => {
+  it.each([
+    ["no body", undefined],
+    ["the default template", { template: "default" }],
+  ])("%s seeds the starter roadmap", async (_label, body) => {
+    const view = await okPlan(await owner.send("POST", "/plan/seed", body), 201);
+    expect(view.plan.startDate).toBe("2026-11-30");
+    expect(view.weeks).toHaveLength(34);
+    expect((await todayOf("2026-11-30")).totals.plannedMinutes).toBe(120);
+  });
+
+  it("the default template with a start date starts there", async () => {
+    const view = await okPlan(await owner.send("POST", "/plan/seed", { template: "default", startDate: "2026-12-07" }), 201);
+    expect(view.plan.startDate).toBe("2026-12-07");
+    expect((await todayOf("2026-11-30")).tasks).toEqual([]);
+    expect((await todayOf("2026-12-07")).totals.plannedMinutes).toBe(120);
+  });
+
+  it.each([1, 5, 104])("a blank plan of %i weeks has one phase and no tasks", async (weeks) => {
+    const view = await seedBlank(owner, weeks);
+    expect(view.weeks).toHaveLength(weeks);
+    expect(view.phases.map((p) => p.number)).toEqual([1]);
+    expect(view.progress).toEqual({ totalTasks: 0, doneTasks: 0 });
+    expect((await todayOf("2026-12-07")).tasks).toEqual([]);
+  });
+
+  it("a second seed returns 200 with the existing plan whatever the body", async () => {
+    const first = await seedBlank();
+    const again = await okPlan(await owner.send("POST", "/plan/seed", { template: "default" }));
+    expect(again.plan.id).toBe(first.plan.id);
+    expect(again.weeks).toHaveLength(3);
+  });
+});
+
+describe("roadmap editor routes", () => {
+  it("PATCH /plan renames and sets daily capacity", async () => {
+    await seedBlank();
+    const view = await okPlan(await owner.send("PATCH", "/plan", { name: "My roadmap", dailyCapacityMin: 90 }));
+    expect(view.plan).toMatchObject({ name: "My roadmap", dailyCapacityMin: 90 });
+    expect((await planOf()).plan.name).toBe("My roadmap");
+  });
+
+  it("PATCH /plan with a later start date shifts phases, weeks and tasks by the delta", async () => {
+    const before = await seed();
+    const firstDay = (await todayOf("2026-11-30")).tasks.map((t) => t.id);
+    const view = await okPlan(await owner.send("PATCH", "/plan", { startDate: "2026-12-14" }));
+    expect(view.plan).toMatchObject({ startDate: "2026-12-14", endDate: "2027-08-08" });
+    expect(view.phases.map((p) => p.startDate)).toEqual(before.phases.map((p) => addDays(p.startDate, 14)));
+    expect(view.phases.map((p) => p.endDate)).toEqual(before.phases.map((p) => addDays(p.endDate, 14)));
+    expect(view.weeks.map((w) => w.startDate)).toEqual(before.weeks.map((w) => addDays(w.startDate, 14)));
+    expect(view.checkpoints.map((c) => c.date)).toEqual(before.checkpoints.map((c) => addDays(c.date, 14)));
+    expect((await todayOf("2026-11-30")).tasks).toEqual([]);
+    expect((await todayOf("2026-12-14")).tasks.map((t) => t.id)).toEqual(firstDay);
+  });
+
+  it("PATCH /plan/phases/:number updates the phase", async () => {
+    await seedBlank();
+    const view = await okPlan(await owner.send("PATCH", "/plan/phases/1", { name: "Basics", targets: "Arrays", checkpoint: "Mock" }));
+    expect(view.phases[0]).toMatchObject({ number: 1, name: "Basics", targets: "Arrays", checkpoint: "Mock" });
+  });
+
+  it("POST /plan/weeks appends a week after the last one", async () => {
+    await seedBlank();
+    const view = await okPlan(await owner.send("POST", "/plan/weeks", { topics: "Graphs" }), 201);
+    expect(view.weeks.at(-1)).toMatchObject({ weekNo: 4, phaseNumber: 1, startDate: "2026-12-28", topics: "Graphs" });
+  });
+
+  it("PATCH /plan/weeks/:weekNo updates topics", async () => {
+    await seedBlank();
+    const view = await okPlan(await owner.send("PATCH", "/plan/weeks/2", { topics: "Trees" }));
+    expect(view.weeks[1]).toMatchObject({ weekNo: 2, topics: "Trees" });
+  });
+
+  it("DELETE /plan/weeks/:weekNo removes its tasks, renumbers and shifts later weeks back 7 days", async () => {
+    const before = await seed();
+    const week2Day = (await todayOf("2026-12-07")).tasks;
+    const week3Day = (await todayOf("2026-12-14")).tasks.map((t) => t.id);
+    const view = await okPlan(await owner.send("DELETE", "/plan/weeks/2"));
+    expect(view.weeks).toHaveLength(33);
+    expect(view.weeks[1]).toMatchObject({ weekNo: 2, startDate: "2026-12-07", topics: before.weeks[2]!.topics });
+    expect((await todayOf("2026-12-07")).tasks.map((t) => t.id)).toEqual(week3Day);
+    for (const task of week2Day) await expectProblem(await owner.send("POST", `/tasks/${task.id}/complete`), 404);
+  });
+
+  it("PATCH /tasks/:id edits title, minutes and day of a planned task", async () => {
+    await seed();
+    const [task] = (await todayOf("2026-11-30")).tasks;
+    const res = await owner.send("PATCH", `/tasks/${task!.id}`, { title: "Edited", minutes: 45, plannedDate: "2026-12-02" });
+    expect(res.status).toBe(200);
+    expect(Task.parse(await res.json())).toMatchObject({ id: task!.id, title: "Edited", minutes: 45, plannedDate: "2026-12-02" });
+    expect((await todayOf("2026-12-02")).tasks.find((t) => t.id === task!.id)).toMatchObject({ title: "Edited", minutes: 45 });
+  });
+
+  it("DELETE /plan returns 204, removes the plan and its tasks, then seeding again works", async () => {
+    await seed();
+    const res = await owner.send("DELETE", "/plan");
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
+    await expectProblem(await owner.send("GET", "/plan"), 404);
+    expect((await todayOf("2026-11-30")).tasks).toEqual([]);
+    await expectProblem(await owner.send("DELETE", "/plan"), 404);
+    const view = await seedBlank(owner, 2);
+    expect(view.weeks).toHaveLength(2);
+  });
+
+  it.each([
+    ["PATCH", "/plan", { name: "x" }],
+    ["PATCH", "/plan/phases/1", { name: "x" }],
+    ["POST", "/plan/weeks", { topics: "x" }],
+    ["PATCH", "/plan/weeks/1", { topics: "x" }],
+    ["DELETE", "/plan/weeks/1", undefined],
+    ["DELETE", "/plan", undefined],
+  ])("%s %s without a plan returns 404 while another user has one", async (method, path, body) => {
+    const other = await ctx.signedUp("other@example.com");
+    await seedBlank(other);
+    await expectProblem(await owner.send(method, path, body), 404);
+    expect((await planOf(other)).weeks).toHaveLength(3);
+  });
+
+  it.each([
+    ["PATCH", "/plan/phases/2", { name: "x" }],
+    ["PATCH", "/plan/phases/abc", { name: "x" }],
+    ["PATCH", "/plan/weeks/4", { topics: "x" }],
+    ["PATCH", "/plan/weeks/0", { topics: "x" }],
+    ["PATCH", "/plan/weeks/abc", { topics: "x" }],
+    ["DELETE", "/plan/weeks/4", undefined],
+    ["DELETE", "/plan/weeks/abc", undefined],
+  ])("%s %s on a missing phase or week returns 404 and changes nothing", async (method, path, body) => {
+    const before = await seedBlank();
+    await expectProblem(await owner.send(method, path, body), 404);
+    expect(await planOf()).toEqual(before);
+  });
+
+  it.each([
+    ["PATCH /plan with an empty name", "PATCH", "/plan", { name: "" }],
+    ["PATCH /plan with a bad start date", "PATCH", "/plan", { startDate: "2026-02-30" }],
+    ["PATCH /plan with capacity 601", "PATCH", "/plan", { dailyCapacityMin: 601 }],
+    ["PATCH /plan with malformed JSON", "PATCH", "/plan", "{not json"],
+    ["PATCH /plan/phases/1 with a 501-char target", "PATCH", "/plan/phases/1", { targets: "a".repeat(501) }],
+    ["POST /plan/weeks with empty topics", "POST", "/plan/weeks", { topics: "" }],
+    ["POST /plan/weeks with 501-char topics", "POST", "/plan/weeks", { topics: "a".repeat(501) }],
+    ["POST /plan/weeks with phase 0", "POST", "/plan/weeks", { topics: "x", phaseNumber: 0 }],
+    ["PATCH /plan/weeks/1 with no topics", "PATCH", "/plan/weeks/1", {}],
+    ["PATCH /plan/weeks/1 with a non-object body", "PATCH", "/plan/weeks/1", ["x"]],
+  ])("%s returns 400 problem+json and changes nothing", async (_label, method, path, body) => {
+    const before = await seedBlank();
+    await expectProblem(await owner.send(method, path, body), 400);
+    expect(await planOf()).toEqual(before);
+  });
+
+  it.each([
+    ["an unknown template", { template: "custom" }],
+    ["0 blank weeks", { template: "blank", weeks: 0 }],
+    ["105 blank weeks", { template: "blank", weeks: 105 }],
+    ["a bad start date", { template: "default", startDate: "2026-02-30" }],
+    ["a non-object body", ["blank"]],
+  ])("POST /plan/seed with %s returns 400 and creates nothing", async (_label, body) => {
+    await expectProblem(await owner.send("POST", "/plan/seed", body), 400);
+    await expectProblem(await owner.send("GET", "/plan"), 404);
+  });
+
+  it.each([
+    ["minutes 4", { minutes: 4 }],
+    ["minutes 601", { minutes: 601 }],
+    ["an empty title", { title: "" }],
+    ["a bad date", { plannedDate: "2026-02-30" }],
+    ["a non-object body", ["x"]],
+  ])("PATCH /tasks/:id with %s returns 400 and changes nothing", async (_label, body) => {
+    await seed();
+    const [task] = (await todayOf("2026-11-30")).tasks;
+    await expectProblem(await owner.send("PATCH", `/tasks/${task!.id}`, body), 400);
+    expect((await todayOf("2026-11-30")).tasks[0]).toEqual(task);
+  });
+
+  it("PATCH /tasks/:id on another user's task returns 404 and changes nothing", async () => {
+    const other = await ctx.signedUp("other@example.com");
+    expect((await other.send("POST", "/plan/seed")).status).toBe(201);
+    const othersTask = TodayResponse.parse(await (await other.send("GET", "/today?date=2026-11-30")).json()).tasks[0]!;
+    await expectProblem(await owner.send("PATCH", `/tasks/${othersTask.id}`, { title: "Hijacked" }), 404);
+    const after = TodayResponse.parse(await (await other.send("GET", "/today?date=2026-11-30")).json()).tasks[0]!;
+    expect(after.title).toBe(othersTask.title);
+  });
+
+  it.each([
+    ["POST", "/plan/seed", { template: "blank", weeks: 2 }],
+    ["PATCH", "/plan", { name: "x" }],
+    ["PATCH", "/plan/phases/1", { name: "x" }],
+    ["POST", "/plan/weeks", { topics: "x" }],
+    ["PATCH", "/plan/weeks/1", { topics: "x" }],
+    ["DELETE", "/plan/weeks/1", undefined],
+    ["DELETE", "/plan", undefined],
+    ["PATCH", `/tasks/${MISSING_ID}`, { title: "x" }],
+  ])("%s %s signed out returns 401 and changes nothing", async (method, path, body) => {
+    const before = await seedBlank();
+    for (const headers of [{}, { cookie: "better-auth.session_token=forged.value" }]) {
+      await expectProblem(await ctx.client().send(method, path, body, headers), 401);
+    }
+    expect(await planOf()).toEqual(before);
+  });
+});
+
+describe("PATCH /plan: CSRF", () => {
+  it.each([
+    ["same-origin JSON", BASE, "application/json", 200],
+    ["evil origin JSON", "https://evil.example", "application/json", 200],
+    ["evil origin text/plain", "https://evil.example", "text/plain", 403],
+    ["evil origin form post", "https://evil.example", "application/x-www-form-urlencoded", 403],
+    ["no-origin form post", undefined, "application/x-www-form-urlencoded", 403],
+    ["no-origin text/plain", undefined, "text/plain", 403],
+  ])("%s (origin %s, %s) returns %i", async (_label, origin, contentType, status) => {
+    await seedBlank();
+    const headers: Record<string, string> = { cookie: owner.cookieHeader(), "content-type": contentType };
+    if (origin) headers.origin = origin;
+    const res = await ctx.app.request(`${BASE}/plan`, { method: "PATCH", headers, body: JSON.stringify({ name: "Forged" }) });
+    if (status === 403) await expectProblem(res, 403);
+    else expect(res.status).toBe(status);
+    expect((await planOf()).plan.name === "Forged").toBe(status === 200);
   });
 });

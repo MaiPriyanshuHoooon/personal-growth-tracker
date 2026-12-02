@@ -125,8 +125,10 @@ describe("tasks routes: behaviour", () => {
     ["POST", "uncomplete", "not-a-uuid"],
     ["DELETE", "", "not-a-uuid"],
     ["PATCH", "move", "not-a-uuid"],
+    ["PATCH", "", MISSING_ID],
+    ["PATCH", "", "not-a-uuid"],
   ])("%s /tasks/:id/%s with %s returns 404 problem+json", async (method, action, id) => {
-    const body = action === "move" ? { plannedDate: "2026-12-01" } : undefined;
+    const body = action === "move" ? { plannedDate: "2026-12-01" } : method === "PATCH" ? { title: "Renamed" } : undefined;
     await expectProblem(await owner.send(method, `/tasks/${id}${action ? `/${action}` : ""}`, body), 404);
   });
 

@@ -175,6 +175,41 @@ export const PlanResponse = z.object({
 });
 export type PlanResponse = z.infer<typeof PlanResponse>;
 
+const hasField = (value: object) => Object.keys(value).length > 0;
+const EDIT_TEXT_MAX = 500;
+const PlanName = z.string().trim().min(1).max(80);
+
+export const SeedRequest = z
+  .object({ template: z.enum(["default", "blank"]).optional(), startDate: IsoDate.optional(), weeks: z.number().int().min(1).max(104).optional() })
+  .optional();
+export type SeedRequest = z.infer<typeof SeedRequest>;
+
+export const PlanPatch = z
+  .object({ name: PlanName.optional(), startDate: IsoDate.optional(), dailyCapacityMin: z.number().int().min(5).max(600).optional() })
+  .refine(hasField);
+export type PlanPatch = z.infer<typeof PlanPatch>;
+
+export const PhasePatch = z
+  .object({ name: PlanName.optional(), targets: z.string().max(EDIT_TEXT_MAX).optional(), checkpoint: z.string().max(EDIT_TEXT_MAX).optional() })
+  .refine(hasField);
+export type PhasePatch = z.infer<typeof PhasePatch>;
+
+const WeekTopics = z.string().trim().min(1).max(EDIT_TEXT_MAX);
+
+export const WeekCreate = z.object({ topics: WeekTopics, phaseNumber: z.number().int().min(1).optional() });
+export type WeekCreate = z.infer<typeof WeekCreate>;
+
+export const WeekPatch = z.object({ topics: WeekTopics });
+export type WeekPatch = z.infer<typeof WeekPatch>;
+
+export const TaskPatch = z.object({
+  title: TaskCreate.shape.title.optional(),
+  minutes: z.number().int().min(5).max(600).optional(),
+  plannedDate: IsoDate.optional(),
+  topic: z.string().max(EDIT_TEXT_MAX).optional(),
+});
+export type TaskPatch = z.infer<typeof TaskPatch>;
+
 export const TaskMove = z.object({ plannedDate: IsoDate, position: z.number().int().min(0).optional() });
 export type TaskMove = z.infer<typeof TaskMove>;
 

@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, inArray, lt, ne, or, sql, max, between } from "drizzle-orm";
 import { z } from "zod";
-import { ActivityRange, ActivityDayResponse, ActivityResponse, Task, TaskCreate, TaskMove, TasksRange, TasksRangeResponse, IsoDate, TodayResponse } from "@pgt/contracts";
+import { ActivityRange, ActivityDayResponse, ActivityResponse, Task, TaskCreate, TaskMove, TaskPatch, TasksRange, TasksRangeResponse, IsoDate, TodayResponse } from "@pgt/contracts";
 import { plans, tasks, tracks } from "../../db/schema.js";
 import type { Db } from "../tracks/repo.js";
 
@@ -107,6 +107,17 @@ export const createTasksRepo = (db: Db, clock: Clock) => {
         .where(and(eq(tasks.id, id), eq(tasks.userId, userId)))
         .returning();
       return Task.parse(row);
+    },
+
+    async updateTask(userId: string, id: string, input: unknown) {
+      if (!isUuid(id)) return null;
+      const { title, minutes, plannedDate, topic } = TaskPatch.parse(input);
+      const [row] = await db
+        .update(tasks)
+        .set({ title, minutes, plannedDate, detail: topic, updatedAt: clock.now() })
+        .where(and(eq(tasks.id, id), eq(tasks.userId, userId)))
+        .returning();
+      return row ? Task.parse(row) : null;
     },
 
     async ownsAll(userId: string, ids: string[]) {

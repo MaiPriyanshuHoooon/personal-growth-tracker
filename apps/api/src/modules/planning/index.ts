@@ -1,5 +1,6 @@
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { IsoDate, PlanResponse, type TrackCreate } from "@pgt/contracts";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { IsoDate, PhasePatch, PlanPatch, PlanResponse, SeedRequest, WeekCreate, WeekPatch, type TrackCreate } from "@pgt/contracts";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import { phases, planWeeks, plans, restDays, tasks } from "../../db/schema.js";
 import { createTracksService, type Db } from "../tracks/index.js";
 import { buildRoadmapPlan, type TrackKey } from "./domain/roadmap.js";
@@ -11,6 +12,9 @@ const ROADMAP_START = "2026-11-30";
 const DEFAULT_CAPACITY_MIN = 120;
 const UPDATE_CHUNK = 1000;
 const CALENDAR_DAYS = 60;
+const BLANK_PLAN_NAME = "My roadmap";
+const DAY_MS = 86_400_000;
+const shiftedDate = (column: PgColumn, days: number) => sql`${column} + ${days}::int`;
 
 const ROADMAP_TRACKS: Record<TrackKey, Omit<TrackCreate, "parentId">> = {
   ai: { name: "AI engineering", template: "course", color: "azure" },
@@ -20,6 +24,23 @@ const ROADMAP_TRACKS: Record<TrackKey, Omit<TrackCreate, "parentId">> = {
 };
 const GUITAR: TrackCreate = { name: "Guitar", template: "skill", color: "crimson" };
 const GUITAR_CHILDREN = ["Rhythm", "Lead"];
+
+type BuiltRoadmap = ReturnType<typeof buildRoadmapPlan>;
+type RoadmapPlan = Omit<BuiltRoadmap, "phases"> & { phases: Omit<typeof phases.$inferInsert, "userId" | "planId">[] };
+
+const buildBlankRoadmap = (startDate: string, weekCount: number): RoadmapPlan => {
+  const endDate = addDays(startDate, weekCount * 7 - 1);
+  return {
+    name: BLANK_PLAN_NAME,
+    startDate,
+    endDate,
+    dailyCapacityMin: DEFAULT_CAPACITY_MIN,
+    phases: [{ number: 1, name: "Phase 1", startDate, endDate, targets: "", checkpoint: "" }],
+    weeks: Array.from({ length: weekCount }, (_, i) => ({ weekNo: i + 1, phaseNumber: 1, startDate: addDays(startDate, i * 7), topics: "" })),
+    days: [],
+    checkpoints: [],
+  };
+};
 
 export const createPlanningService = (db: Db) => {
   const tracksService = createTracksService(db);
@@ -46,8 +67,7 @@ export const createPlanningService = (db: Db) => {
     return ids;
   };
 
-  const insertRoadmap = async (userId: string, planId: string, roadmap: ReturnType<typeof buildRoadmapPlan>) => {
-    const trackIds = await ensureTracks(userId);
+  const insertRoadmap = async (userId: string, planId: string, roadmap: RoadmapPlan) => {
     const phaseRows = await db
       .insert(phases)
       .values(roadmap.phases.map((phase) => ({ ...phase, userId, planId })))
@@ -60,6 +80,8 @@ export const createPlanningService = (db: Db) => {
       )
       .returning({ id: planWeeks.id, weekNo: planWeeks.weekNo });
     const weekId = new Map(weekRows.map((row) => [row.weekNo, row.id]));
+    if (!roadmap.days.length) return;
+    const trackIds = await ensureTracks(userId);
     await db.insert(tasks).values(
       roadmap.days.flatMap((day) =>
         day.blocks.map((block, position) => ({
@@ -99,6 +121,40 @@ export const createPlanningService = (db: Db) => {
         from (values ${values}) as v(id, detail)
         where ${tasks.id} = v.id and ${tasks.userId} = ${userId} and ${tasks.detail} is null`);
     }
+  };
+
+  const planWeekIdsOf = (planId: string, userId: string) =>
+    db.select({ id: planWeeks.id }).from(planWeeks).where(and(eq(planWeeks.planId, planId), eq(planWeeks.userId, userId)));
+
+  const shiftTasks = (executor: Db, userId: string, weekIds: ReturnType<typeof planWeekIdsOf>, days: number) =>
+    executor
+      .update(tasks)
+      .set({ plannedDate: shiftedDate(tasks.plannedDate, days), originalDate: shiftedDate(tasks.originalDate, days) })
+      .where(and(eq(tasks.userId, userId), inArray(tasks.planWeekId, weekIds)));
+
+  const removePlan = (userId: string, planId: string) =>
+    db.transaction(async (tx) => {
+      await tx.delete(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.planWeekId, planWeekIdsOf(planId, userId))));
+      await tx.delete(plans).where(and(eq(plans.id, planId), eq(plans.userId, userId)));
+    });
+
+  const syncDates = async (executor: Db, userId: string, planId: string) => {
+    const weekRows = await executor
+      .select()
+      .from(planWeeks)
+      .where(and(eq(planWeeks.planId, planId), eq(planWeeks.userId, userId)));
+    const startsByPhase = new Map<string, string[]>();
+    for (const week of weekRows) startsByPhase.set(week.phaseId, [...(startsByPhase.get(week.phaseId) ?? []), week.startDate]);
+    for (const [phaseId, group] of startsByPhase) {
+      const starts = group.sort();
+      await executor
+        .update(phases)
+        .set({ startDate: starts[0]!, endDate: addDays(starts.at(-1)!, 6) })
+        .where(and(eq(phases.id, phaseId), eq(phases.userId, userId)));
+    }
+    const lastStart = weekRows.map((week) => week.startDate).sort().at(-1);
+    if (lastStart)
+      await executor.update(plans).set({ endDate: addDays(lastStart, 6) }).where(and(eq(plans.id, planId), eq(plans.userId, userId)));
   };
 
   const getPlan = async (userId: string) => {
@@ -185,9 +241,11 @@ export const createPlanningService = (db: Db) => {
       return toIcs(rows, now);
     },
 
-    async seedRoadmap(userId: string) {
+    async seedRoadmap(userId: string, body?: unknown) {
+      const request = SeedRequest.parse(body);
       if (await findPlan(userId)) return { created: false };
-      const roadmap = buildRoadmapPlan(ROADMAP_START);
+      const startDate = request?.startDate ?? ROADMAP_START;
+      const roadmap = request?.template === "blank" ? buildBlankRoadmap(startDate, request.weeks ?? 1) : buildRoadmapPlan(startDate);
       const [plan] = await db
         .insert(plans)
         .values({
@@ -201,12 +259,125 @@ export const createPlanningService = (db: Db) => {
       try {
         await insertRoadmap(userId, plan!.id, roadmap);
       } catch (error) {
-        const weekIds = db.select({ id: planWeeks.id }).from(planWeeks).where(eq(planWeeks.planId, plan!.id));
-        await db.delete(tasks).where(and(eq(tasks.userId, userId), inArray(tasks.planWeekId, weekIds)));
-        await db.delete(plans).where(and(eq(plans.id, plan!.id), eq(plans.userId, userId)));
+        await removePlan(userId, plan!.id);
         throw error;
       }
       return { created: true };
+    },
+
+    async updatePlan(userId: string, body: unknown) {
+      const patch = PlanPatch.parse(body);
+      const plan = await findPlan(userId);
+      if (!plan) return null;
+      const { startDate, ...fields } = patch;
+      const delta = startDate ? (Date.parse(startDate) - Date.parse(plan.startDate)) / DAY_MS : 0;
+      await db.transaction(async (tx) => {
+        await tx
+          .update(plans)
+          .set({ ...fields, ...(delta && { startDate: addDays(plan.startDate, delta), endDate: addDays(plan.endDate, delta) }) })
+          .where(and(eq(plans.id, plan.id), eq(plans.userId, userId)));
+        if (!delta) return;
+        await tx
+          .update(phases)
+          .set({ startDate: shiftedDate(phases.startDate, delta), endDate: shiftedDate(phases.endDate, delta) })
+          .where(and(eq(phases.planId, plan.id), eq(phases.userId, userId)));
+        await tx
+          .update(planWeeks)
+          .set({ startDate: shiftedDate(planWeeks.startDate, delta) })
+          .where(and(eq(planWeeks.planId, plan.id), eq(planWeeks.userId, userId)));
+        await shiftTasks(tx, userId, planWeekIdsOf(plan.id, userId), delta);
+      });
+      return getPlan(userId);
+    },
+
+    async updatePhase(userId: string, phaseNumber: number, body: unknown) {
+      const patch = PhasePatch.parse(body);
+      const plan = await findPlan(userId);
+      if (!plan) return null;
+      const updated = await db
+        .update(phases)
+        .set(patch)
+        .where(and(eq(phases.planId, plan.id), eq(phases.userId, userId), eq(phases.number, phaseNumber)))
+        .returning({ id: phases.id });
+      return updated.length ? getPlan(userId) : null;
+    },
+
+    async addWeek(userId: string, body: unknown) {
+      const { topics, phaseNumber } = WeekCreate.parse(body);
+      const plan = await findPlan(userId);
+      if (!plan) return null;
+      const [last] = await db
+        .select()
+        .from(planWeeks)
+        .where(and(eq(planWeeks.planId, plan.id), eq(planWeeks.userId, userId)))
+        .orderBy(desc(planWeeks.weekNo))
+        .limit(1);
+      const [phase] = await db
+        .select()
+        .from(phases)
+        .where(
+          and(
+            eq(phases.planId, plan.id),
+            eq(phases.userId, userId),
+            phaseNumber ? eq(phases.number, phaseNumber) : last ? eq(phases.id, last.phaseId) : undefined,
+          ),
+        )
+        .orderBy(asc(phases.number))
+        .limit(1);
+      if (!phase) return null;
+      await db.transaction(async (tx) => {
+        await tx.insert(planWeeks).values({
+          userId,
+          planId: plan.id,
+          phaseId: phase.id,
+          weekNo: (last?.weekNo ?? 0) + 1,
+          startDate: last ? addDays(last.startDate, 7) : plan.startDate,
+          topics,
+        });
+        await syncDates(tx, userId, plan.id);
+      });
+      return getPlan(userId);
+    },
+
+    async updateWeek(userId: string, weekNo: number, body: unknown) {
+      const { topics } = WeekPatch.parse(body);
+      const plan = await findPlan(userId);
+      if (!plan) return null;
+      const updated = await db
+        .update(planWeeks)
+        .set({ topics })
+        .where(and(eq(planWeeks.planId, plan.id), eq(planWeeks.userId, userId), eq(planWeeks.weekNo, weekNo)))
+        .returning({ id: planWeeks.id });
+      return updated.length ? getPlan(userId) : null;
+    },
+
+    async deleteWeek(userId: string, weekNo: number) {
+      const plan = await findPlan(userId);
+      if (!plan) return null;
+      const [week] = await db
+        .select({ id: planWeeks.id })
+        .from(planWeeks)
+        .where(and(eq(planWeeks.planId, plan.id), eq(planWeeks.userId, userId), eq(planWeeks.weekNo, weekNo)));
+      if (!week) return null;
+      await db.transaction(async (tx) => {
+        await tx.delete(tasks).where(and(eq(tasks.userId, userId), eq(tasks.planWeekId, week.id)));
+        await tx.delete(planWeeks).where(and(eq(planWeeks.id, week.id), eq(planWeeks.userId, userId)));
+        const later = and(eq(planWeeks.planId, plan.id), eq(planWeeks.userId, userId), gt(planWeeks.weekNo, weekNo));
+        await shiftTasks(tx, userId, db.select({ id: planWeeks.id }).from(planWeeks).where(later), -7);
+        await tx
+          .update(planWeeks)
+          .set({ weekNo: sql`${planWeeks.weekNo} - 1`, startDate: shiftedDate(planWeeks.startDate, -7) })
+          .where(later);
+        await syncDates(tx, userId, plan.id);
+      });
+      return getPlan(userId);
+    },
+
+    async deletePlan(userId: string) {
+      const plan = await findPlan(userId);
+      if (!plan) return false;
+      await removePlan(userId, plan.id);
+      return true;
     },
 
     async rescheduleOverdue(userId: string, today: string) {

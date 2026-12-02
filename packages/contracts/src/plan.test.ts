@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { ActivityDayResponse, ActivityRange, ActivityResponse, RescheduleRequest, TaskMove } from "./index";
+import {
+  ActivityDayResponse,
+  ActivityRange,
+  ActivityResponse,
+  PhasePatch,
+  PlanPatch,
+  RescheduleRequest,
+  SeedRequest,
+  TaskMove,
+  TaskPatch,
+  WeekCreate,
+  WeekPatch,
+} from "./index";
 
 type Row = [label: string, input: unknown, ok: boolean];
 
@@ -84,5 +96,117 @@ describe("ActivityResponse and ActivityDayResponse", () => {
     ["no day", { tasks: [] }, false],
   ])("ActivityDayResponse %s -> %s", (_label, input, ok) => {
     expect(ActivityDayResponse.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("SeedRequest", () => {
+  it.each<Row>([
+    ["no body", undefined, true],
+    ["the default template", { template: "default" }, true],
+    ["the default template with a start date", { template: "default", startDate: "2026-12-07" }, true],
+    ["a blank plan of 1 week", { template: "blank", weeks: 1 }, true],
+    ["a blank plan of 104 weeks", { template: "blank", weeks: 104, startDate: "2026-12-07" }, true],
+    ["a blank plan of 0 weeks", { template: "blank", weeks: 0 }, false],
+    ["a blank plan of 105 weeks", { template: "blank", weeks: 105 }, false],
+    ["fractional weeks", { template: "blank", weeks: 2.5 }, false],
+    ["string weeks", { template: "blank", weeks: "4" }, false],
+    ["an unknown template", { template: "custom" }, false],
+    ["an invalid start date", { template: "default", startDate: "2026-02-30" }, false],
+    ["a start date in the wrong format", { template: "blank", weeks: 4, startDate: "07-12-2026" }, false],
+    ["an array", [{ template: "default" }], false],
+    ["a string", "default", false],
+  ])("%s -> %s", (_label, input, ok) => {
+    expect(SeedRequest.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("PlanPatch", () => {
+  it.each<Row>([
+    ["a name", { name: "My roadmap" }, true],
+    ["a start date", { startDate: "2026-12-07" }, true],
+    ["a daily capacity", { dailyCapacityMin: 90 }, true],
+    ["all fields", { name: "Mine", startDate: "2026-12-07", dailyCapacityMin: 600 }, true],
+    ["an empty name", { name: "" }, false],
+    ["a whitespace name", { name: "   " }, false],
+    ["a name of 81 chars", { name: "a".repeat(81) }, false],
+    ["an invalid start date", { startDate: "2026-02-30" }, false],
+    ["a start date in the wrong format", { startDate: "07-12-2026" }, false],
+    ["capacity 4", { dailyCapacityMin: 4 }, false],
+    ["capacity 601", { dailyCapacityMin: 601 }, false],
+    ["fractional capacity", { dailyCapacityMin: 90.5 }, false],
+    ["an array", [{ name: "Mine" }], false],
+    ["no body", undefined, false],
+  ])("%s -> %s", (_label, input, ok) => {
+    expect(PlanPatch.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("PhasePatch", () => {
+  it.each<Row>([
+    ["a name", { name: "Foundations" }, true],
+    ["targets and checkpoint", { targets: "Finish the course", checkpoint: "Ship a demo" }, true],
+    ["targets of 500 chars", { targets: "a".repeat(500) }, true],
+    ["an empty name", { name: "" }, false],
+    ["a name of 81 chars", { name: "a".repeat(81) }, false],
+    ["targets of 501 chars", { targets: "a".repeat(501) }, false],
+    ["a checkpoint of 501 chars", { checkpoint: "a".repeat(501) }, false],
+    ["a number name", { name: 1 }, false],
+    ["no body", undefined, false],
+  ])("%s -> %s", (_label, input, ok) => {
+    expect(PhasePatch.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("WeekCreate and WeekPatch", () => {
+  it.each<Row>([
+    ["topics only", { topics: "Graphs" }, true],
+    ["topics of 1 char", { topics: "a" }, true],
+    ["topics of 500 chars", { topics: "a".repeat(500) }, true],
+    ["topics and a phase", { topics: "Graphs", phaseNumber: 2 }, true],
+    ["empty topics", { topics: "" }, false],
+    ["whitespace topics", { topics: "   " }, false],
+    ["topics of 501 chars", { topics: "a".repeat(501) }, false],
+    ["no topics", { phaseNumber: 1 }, false],
+    ["phase 0", { topics: "Graphs", phaseNumber: 0 }, false],
+    ["a fractional phase", { topics: "Graphs", phaseNumber: 1.5 }, false],
+    ["no body", undefined, false],
+  ])("WeekCreate %s -> %s", (_label, input, ok) => {
+    expect(WeekCreate.safeParse(input).success).toBe(ok);
+  });
+
+  it.each<Row>([
+    ["topics", { topics: "Trees" }, true],
+    ["topics of 500 chars", { topics: "a".repeat(500) }, true],
+    ["empty topics", { topics: "" }, false],
+    ["topics of 501 chars", { topics: "a".repeat(501) }, false],
+    ["no topics", {}, false],
+    ["number topics", { topics: 5 }, false],
+    ["no body", undefined, false],
+  ])("WeekPatch %s -> %s", (_label, input, ok) => {
+    expect(WeekPatch.safeParse(input).success).toBe(ok);
+  });
+});
+
+describe("TaskPatch", () => {
+  it.each<Row>([
+    ["a title", { title: "Two pointers" }, true],
+    ["minutes 5", { minutes: 5 }, true],
+    ["minutes 600", { minutes: 600 }, true],
+    ["a planned date", { plannedDate: "2026-12-03" }, true],
+    ["a topic", { topic: "Sliding window" }, true],
+    ["all fields", { title: "Graphs", minutes: 45, plannedDate: "2026-12-03", topic: "BFS" }, true],
+    ["an empty title", { title: "" }, false],
+    ["a title of 121 chars", { title: "a".repeat(121) }, false],
+    ["minutes 4", { minutes: 4 }, false],
+    ["minutes 601", { minutes: 601 }, false],
+    ["fractional minutes", { minutes: 30.5 }, false],
+    ["string minutes", { minutes: "30" }, false],
+    ["an invalid planned date", { plannedDate: "2026-02-30" }, false],
+    ["a planned date in the wrong format", { plannedDate: "03-12-2026" }, false],
+    ["a topic of 501 chars", { topic: "a".repeat(501) }, false],
+    ["an array", [{ title: "x" }], false],
+    ["no body", undefined, false],
+  ])("%s -> %s", (_label, input, ok) => {
+    expect(TaskPatch.safeParse(input).success).toBe(ok);
   });
 });

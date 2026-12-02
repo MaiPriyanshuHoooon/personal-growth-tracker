@@ -115,6 +115,8 @@ const buildServices = (basePath: string, options: AppOptions) => {
   return { account, auth, clock, tracks, tasks, planning, revision, interview, guitar, insights, career, chat };
 };
 
+const positiveInt = (raw: string) => (/^[1-9]\d*$/.test(raw) ? Number(raw) : null);
+
 const readJson = (request: Request) => request.json().catch(() => undefined);
 
 export const createApp = (options: AppOptions = {}) => {
@@ -206,6 +208,11 @@ export const createApp = (options: AppOptions = {}) => {
       : problem(404, "Not Found"),
   );
 
+  api.patch("/tasks/:id", async (c) => {
+    const task = await getServices().tasks.updateTask(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
+    return task ? c.json(task) : problem(404, "Not Found");
+  });
+
   api.patch("/tasks/:id/move", async (c) => {
     const task = await getServices().tasks.moveTask(c.get("userId"), c.req.param("id"), await readJson(c.req.raw));
     return task ? c.json(task) : problem(404, "Not Found");
@@ -219,6 +226,9 @@ export const createApp = (options: AppOptions = {}) => {
   );
   api.get("/activity/:date", async (c) => c.json(await getServices().tasks.getActivityDay(c.get("userId"), c.req.param("date"))));
 
+  const orNotFound = <T>(c: Context, value: T | null) =>
+    value ? c.json(value) : problem(404, "Not Found");
+
   api.use("/plan", requireUser);
   api.use("/plan/*", requireUser);
 
@@ -228,8 +238,34 @@ export const createApp = (options: AppOptions = {}) => {
   });
   api.post("/plan/seed", async (c) => {
     const { planning } = getServices();
-    const { created } = await planning.seedRoadmap(c.get("userId"));
+    const { created } = await planning.seedRoadmap(c.get("userId"), await readJson(c.req.raw));
     return c.json(await planning.getPlan(c.get("userId")), created ? 201 : 200);
+  });
+  api.patch("/plan", async (c) =>
+    orNotFound(c, await getServices().planning.updatePlan(c.get("userId"), await readJson(c.req.raw))),
+  );
+  api.delete("/plan", async (c) =>
+    (await getServices().planning.deletePlan(c.get("userId"))) ? c.body(null, 204) : problem(404, "Not Found"),
+  );
+  api.patch("/plan/phases/:number", async (c) => {
+    const number = positiveInt(c.req.param("number"));
+    return number === null
+      ? problem(404, "Not Found")
+      : orNotFound(c, await getServices().planning.updatePhase(c.get("userId"), number, await readJson(c.req.raw)));
+  });
+  api.post("/plan/weeks", async (c) => {
+    const plan = await getServices().planning.addWeek(c.get("userId"), await readJson(c.req.raw));
+    return plan ? c.json(plan, 201) : problem(404, "Not Found");
+  });
+  api.patch("/plan/weeks/:weekNo", async (c) => {
+    const weekNo = positiveInt(c.req.param("weekNo"));
+    return weekNo === null
+      ? problem(404, "Not Found")
+      : orNotFound(c, await getServices().planning.updateWeek(c.get("userId"), weekNo, await readJson(c.req.raw)));
+  });
+  api.delete("/plan/weeks/:weekNo", async (c) => {
+    const weekNo = positiveInt(c.req.param("weekNo"));
+    return weekNo === null ? problem(404, "Not Found") : orNotFound(c, await getServices().planning.deleteWeek(c.get("userId"), weekNo));
   });
   api.post("/plan/reschedule", async (c) => {
     const { planning, clock } = getServices();
@@ -278,9 +314,6 @@ export const createApp = (options: AppOptions = {}) => {
   api.use("/interviews/*", requireUser);
   api.use("/proposals", requireUser);
   api.use("/proposals/*", requireUser);
-
-  const orNotFound = <T>(c: Context, value: T | null) =>
-    value ? c.json(value) : problem(404, "Not Found");
 
   api.post("/interviews", async (c) =>
     c.json(await getServices().interview.startInterview(c.get("userId"), await readJson(c.req.raw)), 201),
