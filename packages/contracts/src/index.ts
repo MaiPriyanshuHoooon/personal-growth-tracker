@@ -645,3 +645,33 @@ export type ChatThread = z.infer<typeof ChatThread>;
 
 export const ChatSend = z.object({ text: z.string().trim().min(1).max(4000) });
 export type ChatSend = z.infer<typeof ChatSend>;
+
+export const AccountDelete = z.object({ confirm: z.string().min(1).max(320) });
+export type AccountDelete = z.infer<typeof AccountDelete>;
+
+const ExportRows = z.array(z.record(z.string(), z.unknown()));
+
+export const ExportResponse = z.object({
+  exportedAt: z.coerce.date(),
+  user: z.object({ email: z.string(), name: z.string(), createdAt: z.coerce.date() }),
+  tracks: ExportRows,
+  metrics: ExportRows,
+  tasks: ExportRows,
+  restDays: ExportRows,
+  plans: ExportRows,
+  phases: ExportRows,
+  weeks: ExportRows,
+  cards: ExportRows,
+  reviewLogs: ExportRows,
+  gaps: ExportRows,
+  interviews: ExportRows,
+  interviewMessages: ExportRows,
+  proposals: ExportRows,
+  agentRuns: ExportRows,
+  coachMessages: ExportRows,
+  applications: ExportRows,
+  conversations: ExportRows,
+  chatMessages: ExportRows,
+  guitar: z.object({ exercises: ExportRows, tempoLogs: ExportRows, repertoire: ExportRows, sessions: ExportRows }),
+});
+export type ExportResponse = z.infer<typeof ExportResponse>;

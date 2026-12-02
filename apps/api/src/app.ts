@@ -23,6 +23,7 @@ import { createGuitarService } from "./modules/guitar/index.js";
 import { createRevisionService } from "./modules/revision/index.js";
 import { createCareerService } from "./modules/career/index.js";
 import { createChatService } from "./modules/chat/index.js";
+import { ConfirmationMismatchError, createAccountService } from "./modules/account/index.js";
 import { createInsightsService } from "./modules/insights/index.js";
 import {
   AgentsCapError,
@@ -110,7 +111,8 @@ const buildServices = (basePath: string, options: AppOptions) => {
   const guitar = createGuitarService(db, clock);
   const insights = createInsightsService(db, clock, { tasks, planning, revision, guitar, interview });
   const chat = createChatService(db, clock, { agents, interview, tasks, revision, insights });
-  return { auth, clock, tracks, tasks, planning, revision, interview, guitar, insights, career, chat };
+  const account = createAccountService(db, clock);
+  return { account, auth, clock, tracks, tasks, planning, revision, interview, guitar, insights, career, chat };
 };
 
 const readJson = (request: Request) => request.json().catch(() => undefined);
@@ -401,11 +403,30 @@ export const createApp = (options: AppOptions = {}) => {
     (await getServices().insights.removeRestDay(c.get("userId"), c.req.param("date"))) ? c.body(null, 204) : problem(404, "Not Found"),
   );
 
+  api.use("/export", requireUser);
+  api.use("/account", requireUser);
+
+  api.get("/export", async (c) => {
+    const { account, clock } = getServices();
+    const data = await account.exportData(c.get("userId"));
+    if (!data) return problem(404, "Not Found");
+    return c.body(JSON.stringify(data), 200, {
+      "content-type": "application/json",
+      "content-disposition": `attachment; filename="growth-export-${istToday(clock)}.json"`,
+      "cache-control": "no-store",
+    });
+  });
+  api.delete("/account", async (c) => {
+    await getServices().account.deleteAccount(c.get("userId"), await readJson(c.req.raw));
+    return c.body(null, 204);
+  });
+
   api.notFound(() => problem(404, "Not Found"));
 
   api.onError((err) => {
     if (err instanceof HTTPException) return problem(err.status, STATUS_CODES[err.status] ?? "Error");
     if (err instanceof z.ZodError) return problem(400, "Bad Request");
+    if (err instanceof ConfirmationMismatchError) return problem(400, "Bad Request");
     if (err instanceof DuplicateMetricError) return problem(409, "Metric already exists");
     if (err instanceof TrackHasTasksError) return problem(409, "Track has tasks");
     if (err instanceof DayFullError) return problem(409, "Day is full");
