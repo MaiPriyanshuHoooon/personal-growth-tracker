@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { GlassCard } from "./GlassCard";
 import { LiquidDefs, LiquidGlass } from "./LiquidGlass";
 import { TodayPage } from "./TodayPage";
+import { DataCard } from "../settings/DataCard";
 import { AppearanceCard } from "./AppearanceCard";
 import { Button } from "./Button";
 import { QuickAddForm } from "./QuickAddForm";
@@ -180,6 +181,7 @@ const ProfileSheet = ({ onClose }: { onClose: () => void }) => (
           <p className="t-subhead c-2">This browser doesn&apos;t support passkeys.</p>
         </GlassCard>
       )}
+      <DataCard />
       <GlassCard label="Account">
         <div className="card-head">
           <h2 className="t-headline">Account</h2>
@@ -232,7 +234,7 @@ const CommandBar = ({ onClose, onJump, today }: { onClose: () => void; onJump: (
 
 export const AppShell = () => {
   const theme = useTheme();
-  const mode = useSceneMode(theme.motion);
+  const settings = useSceneMode(theme.motion);
   const motionAllowed = useMotionAllowed();
   const [path, setPath] = useState(readPath);
   const [barOpen, setBarOpen] = useState(false);
@@ -315,7 +317,7 @@ export const AppShell = () => {
 
   return (
     <div className="app">
-      <SceneLayer scene={theme.scene} mode={mode} />
+      <SceneLayer scene={theme.scene} settings={settings} />
       <LiquidDefs />
       <a href="#main" className="skip-link">
         Skip to content

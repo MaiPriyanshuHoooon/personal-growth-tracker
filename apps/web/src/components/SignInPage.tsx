@@ -102,6 +102,7 @@ export const SignInPage = ({ onSignedIn }: { onSignedIn: () => void }) => {
                     name="password"
                     label="Password"
                     type="password"
+                    revealable
                     autoComplete={mode === "up" ? "new-password" : "current-password"}
                     required
                   />

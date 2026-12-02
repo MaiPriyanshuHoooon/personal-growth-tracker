@@ -339,6 +339,26 @@ describe("styles.css: layout system", () => {
   });
 });
 
+describe("styles.css: ForenSight surfaces", () => {
+  const ruleDeclares = (property: string, value: RegExp) => cssRules(css).some((r) => declares(r.body, property, value));
+
+  it.each([
+    ["border-radius", /^var\(--r-card\)$/],
+    ["background", /^var\(--card-bg\)$/],
+    ["box-shadow", /^var\(--shadow-card\),\s*0 0 0 1px var\(--hairline\) inset$/],
+    ["padding", /^var\(--s6\)$/],
+  ] as const)(".card declares %s %s", (property, value) => {
+    expect(bodiesOf(css, ".card").some((b) => declares(b, property, value))).toBe(true);
+  });
+
+  it.each([
+    ["the hero glow and base", "background", /^radial-gradient\(700px 360px at 0% 0%, var\(--hero-glow\), transparent 70%\),\s*var\(--hero-base\)$/],
+    ["the brand mark", "background", /var\(--mark\)/],
+  ] as const)("a rule paints %s", (_label, property, value) => {
+    expect(ruleDeclares(property, value)).toBe(true);
+  });
+});
+
 describe("styles.css: heatmap cell hover", () => {
   it.each([".heatmap-cell:hover", ".heatmap-cell:focus-visible"])("%s scales to 1.3 only when motion is allowed", (selector) => {
     const allowed = blockAfter(css, /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{/).join("\n");
@@ -361,7 +381,7 @@ type Manifest = {
   icons?: { src: string; sizes: string; type: string; purpose: string }[];
 };
 
-const VIOLET_CANVAS = "#0b0a18";
+const VIOLET_CANVAS = "#0a0614";
 
 describe("PWA manifest", () => {
   const manifest = () => JSON.parse(read("apps/web/public/manifest.webmanifest")) as Manifest;

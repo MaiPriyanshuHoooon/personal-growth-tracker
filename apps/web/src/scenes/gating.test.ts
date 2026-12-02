@@ -10,25 +10,35 @@ const capable = {
   batterySaver: false,
 } as const;
 
+const full = { mode: "animated", density: 1, speed: 1, fps: 30 } as const;
+const reduced = { mode: "animated", density: 0.4, speed: 0.5, fps: 24 } as const;
+const still = { mode: "still", density: 1, speed: 0, fps: 0 } as const;
+
 const modeCases = [
-  ["a capable device with full motion", "animated", {}],
-  ["unknown cores and memory", "animated", { hardwareConcurrency: undefined, deviceMemory: undefined }],
-  ["5 cores and 3 GB", "animated", { hardwareConcurrency: 5, deviceMemory: 3 }],
-  ["prefers-reduced-motion", "static", { reducedMotion: true }],
-  ["motion setting reduced", "static", { motionSetting: "reduced" }],
-  ["motion setting off", "static", { motionSetting: "off" }],
-  ["save-data", "static", { saveData: true }],
-  ["4 cores", "static", { hardwareConcurrency: 4 }],
-  ["2 cores", "static", { hardwareConcurrency: 2 }],
-  ["2 GB memory", "static", { deviceMemory: 2 }],
-  ["0.5 GB memory", "static", { deviceMemory: 0.5 }],
-  ["battery saver", "static", { batterySaver: true }],
-  ["several conditions at once", "static", { reducedMotion: true, saveData: true, hardwareConcurrency: 2 }],
+  ["a capable device with full motion", full, {}],
+  ["unknown cores and memory", full, { hardwareConcurrency: undefined, deviceMemory: undefined }],
+  ["5 cores and 3 GB", full, { hardwareConcurrency: 5, deviceMemory: 3 }],
+  ["motion setting reduced", reduced, { motionSetting: "reduced" }],
+  ["motion setting reduced on an unknown device", reduced, { motionSetting: "reduced", hardwareConcurrency: undefined, deviceMemory: undefined }],
+  ["4 cores", reduced, { hardwareConcurrency: 4 }],
+  ["2 cores", reduced, { hardwareConcurrency: 2 }],
+  ["4 cores with motion setting reduced", reduced, { hardwareConcurrency: 4, motionSetting: "reduced" }],
+  ["3 GB memory", full, { deviceMemory: 3 }],
+  ["motion setting off", still, { motionSetting: "off" }],
+  ["prefers-reduced-motion", still, { reducedMotion: true }],
+  ["prefers-reduced-motion with motion setting full", still, { reducedMotion: true, motionSetting: "full" }],
+  ["save-data", still, { saveData: true }],
+  ["save-data with motion setting reduced", still, { saveData: true, motionSetting: "reduced" }],
+  ["2 GB memory", still, { deviceMemory: 2 }],
+  ["0.5 GB memory", still, { deviceMemory: 0.5 }],
+  ["battery saver", still, { batterySaver: true }],
+  ["4 cores and 2 GB memory", still, { hardwareConcurrency: 4, deviceMemory: 2 }],
+  ["several conditions at once", still, { reducedMotion: true, saveData: true, hardwareConcurrency: 2 }],
 ] as const;
 
 describe("sceneMode", () => {
-  it.each(modeCases)("%s is %s", (_name, mode, overrides) => {
-    expect(sceneMode({ ...capable, ...overrides })).toBe(mode);
+  it.each(modeCases)("%s gives %j", (_name, settings, overrides) => {
+    expect(sceneMode({ ...capable, ...overrides })).toEqual(settings);
   });
 });
 

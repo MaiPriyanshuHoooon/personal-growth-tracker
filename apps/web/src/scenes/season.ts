@@ -16,7 +16,7 @@ const seasonAccent: Record<Season, Accent> = {
 
 export const seasonFor = (date: Date): Season => seasonByMonth[new Date(date.getTime() + istOffsetMs).getUTCMonth()] ?? "winter";
 
-export const suggestedAccent = (scene: Scene, date: Date): Accent | null => {
+export const suggestedAccent = (scene: Scene | "seasons", date: Date): Accent | null => {
   if (scene === "seasons") return seasonAccent[seasonFor(date)];
   if (scene === "cosmos") return "violet";
   if (scene === "ocean") return "azure";

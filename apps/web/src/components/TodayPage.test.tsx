@@ -312,7 +312,7 @@ type MotionCase = [label: string, scene: Scene, motion: Motion, prefersReduced: 
 
 const motionCases: MotionCase[] = [
   ["calm scene, full motion", "calm", "full", false, "burst"],
-  ["seasons scene, full motion", "seasons", "full", false, "burst"],
+  ["seasonal scene, full motion", "seasonal", "full", false, "burst"],
   ["cosmos scene, full motion", "cosmos", "full", false, "shooting-star"],
   ["reduced motion setting", "calm", "reduced", false, null],
   ["motion off", "cosmos", "off", false, null],

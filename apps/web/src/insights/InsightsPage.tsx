@@ -46,7 +46,7 @@ const ForecastCard = ({ forecast }: { forecast: InsightsSummary["forecast"] }) =
         : `${plural(Math.abs(daysAhead), "day")} ${daysAhead > 0 ? "ahead" : "behind"}`;
 
   return (
-    <GlassCard className="stack-lg" label="Forecast">
+    <GlassCard className="stack-lg forecast-hero" label="Forecast">
       <h2 className="t-headline">Forecast</h2>
       {finish && <p className="t-title2 num">{formatDate(finish)}</p>}
       <p className={`t-callout${daysAhead !== null && daysAhead < 0 ? " forecast-behind" : ""}`}>{verdict}</p>

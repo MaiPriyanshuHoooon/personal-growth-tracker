@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#0b0a18" />
+    <meta name="theme-color" content="#0a0614" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>Growth Tracker</title>
@@ -28,7 +28,8 @@
         if (typeof t.look === "string" && Object.prototype.hasOwnProperty.call(looks, t.look)) look = t.look;
         else if (t.look === undefined && typeof t.mode === "string" && Object.prototype.hasOwnProperty.call(migrated, t.mode)) look = migrated[t.mode];
         if (["azure", "spruce", "ember", "violet", "crimson"].indexOf(t.accent) >= 0) accent = t.accent;
-        if (["calm", "seasons", "cosmos", "aurora", "ocean"].indexOf(t.scene) >= 0) scene = t.scene;
+        if (t.scene === "seasons") scene = "seasonal";
+        else if (["calm", "seasonal", "winter", "autumn", "spring", "monsoon", "ocean", "aurora", "cosmos"].indexOf(t.scene) >= 0) scene = t.scene;
         if (["full", "reduced", "off"].indexOf(t.motion) >= 0) motion = t.motion;
       } catch (e) {}
       var r = document.documentElement;

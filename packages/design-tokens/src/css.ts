@@ -1,4 +1,4 @@
-import { accents, modes, rooms, motion, radius, scenes, space, status, type } from "./tokens";
+import { accents, modes, rooms, motion, radius, sceneWorlds, scenes, space, status, type } from "./tokens";
 
 type ModeName = keyof typeof modes;
 type RoomName = keyof typeof rooms;
@@ -36,6 +36,7 @@ const scales = decls({
   "--swatch-graphite": `linear-gradient(135deg, ${modes.dark.raised}, ${modes.dark.canvas})`,
   "--swatch-casefile": `linear-gradient(135deg, ${modes.light.canvas}, ${modes.light.raised})`,
   ...Object.fromEntries(Object.entries(accents).map(([n, a]) => [`--swatch-${n}`, `linear-gradient(135deg, ${a.from}, ${a.to})`])),
+  ...Object.fromEntries(Object.entries(sceneWorlds).map(([n, w]) => [`--scene-swatch-${n}`, `linear-gradient(160deg, ${w.sky.join(", ")})`])),
   ...Object.fromEntries(Object.entries(type).flatMap(([n, t]) => [[`--fs-${n}`, `${t.size}px`], [`--lh-${n}`, `${t.lineHeight}px`], [`--tr-${n}`, `${t.tracking}em`]])),
   ...Object.fromEntries(Object.entries(space).map(([n, px]) => [`--${n}`, `${px}px`])),
   ...Object.fromEntries(Object.entries(radius).map(([n, px]) => [`--r-${n}`, `${px}px`])),

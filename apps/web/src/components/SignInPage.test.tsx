@@ -54,6 +54,32 @@ describe("SignInPage", () => {
     expect((screen.getByRole("button", { name: submit }) as HTMLButtonElement).type).toBe("submit");
   });
 
+  it.each([
+    ["sign in", []],
+    ["create account", ["Create account"]],
+  ])("%s mode: the eye button shows and hides the password", (_mode, toggles) => {
+    stubFetch({});
+    render(<SignInPage onSignedIn={vi.fn()} />);
+    toggles.forEach((name) => fireEvent.click(screen.getByRole("button", { name })));
+    fill("Password", "pw-123456");
+    const eye = screen.getByRole("button", { name: "Show password" });
+    expect(eye.getAttribute("type")).toBe("button");
+    expect(eye.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(eye);
+    expect(screen.getByLabelText("Password").getAttribute("type")).toBe("text");
+    expect(screen.getByRole("button", { name: "Hide password" }).getAttribute("aria-pressed")).toBe("true");
+    expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("pw-123456");
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(screen.getByLabelText("Password").getAttribute("type")).toBe("password");
+  });
+
+  it("showing the password does not submit the form", () => {
+    const fetchMock = stubFetch({});
+    render(<SignInPage onSignedIn={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(callsTo(fetchMock, "POST", signInUrl)).toHaveLength(0);
+  });
+
   it("shows a Sign in heading", () => {
     stubFetch({});
     render(<SignInPage onSignedIn={vi.fn()} />);

@@ -41,6 +41,7 @@ const modeVars = [
   ["shadowSheet", "--shadow-sheet"],
   ["shadowPop", "--shadow-pop"],
   ["cardBg", "--card-bg"],
+  ["heroBase", "--hero-base"],
   ["lgBlurSm", "--lg-blur-sm"],
   ["lgBlurBar", "--lg-blur-bar"],
   ["lgBlurSheet", "--lg-blur-sheet"],
@@ -84,22 +85,59 @@ const accentVars = [
   ["lgTint", "--lg-tint"],
 ] as const;
 
+const sharedDarkLabels = {
+  label1: "#f6f8fcf2",
+  label2: "#e0e6f2b3",
+  label3: "#d4dceca8",
+  label4: "#d4dcec52",
+} as const;
+
 const modeBase = {
   light: {
+    scheme: "light",
     canvas: "#f2efe8",
     raised: "#e9e5dc",
-    scheme: "light",
+    label1: "#14161cf0",
+    label2: "#14161cb3",
+    label3: "#14161c9e",
+    label4: "#14161c4d",
+    fill1: "#28241c13",
+    fill2: "#28241c0b",
+    fill3: "#fff9",
+    hairline: "#28241c1c",
+    hairlineStrong: "#28241c33",
+    edgeLight: "#ffffffe6",
     cardBg: "linear-gradient(180deg, #fffdf9, #fcfaf4)",
-    matChrome: "rgba(231, 226, 215, .9)",
-    matToolbar: "rgba(242, 239, 232, .75)",
-    matSheet: "rgba(255, 253, 248, .98)",
-    matPop: "rgba(255, 254, 251, .97)",
+    heroBase: "linear-gradient(180deg, #fffdf8, #fbf8f1)",
     lgBlurSm: "16px",
     lgBlurBar: "28px",
     lgBlurSheet: "40px",
     lgSaturate: "180%",
   },
-  dark: { canvas: "#1c1c1e", raised: "#2c2c2e", label1: "#f5f5f7", scheme: "dark", lgBlurSm: "16px", lgBlurBar: "28px", lgBlurSheet: "40px", lgSaturate: "180%" },
+  dark: {
+    scheme: "dark",
+    canvas: "#0b0c0f",
+    raised: "#14161b",
+    ...sharedDarkLabels,
+    fill1: "#ffffff13",
+    fill2: "#ffffff0b",
+    fill3: "#ffffff06",
+    hairline: "#ffffff1a",
+    hairlineStrong: "#ffffff30",
+    edgeLight: "#ffffff38",
+    data: "#8e96a6",
+    dataSoft: "#8e96a652",
+    cardBg: "linear-gradient(180deg, #ffffff0d, #ffffff06)",
+    heroBase: "linear-gradient(180deg, #ffffff0f, #ffffff06)",
+    matChrome: "#101217d6",
+    matToolbar: "#0b0c0f99",
+    matSheet: "#16181efa",
+    matPop: "#20232af2",
+    lgBlurSm: "16px",
+    lgBlurBar: "28px",
+    lgBlurSheet: "40px",
+    lgSaturate: "180%",
+  },
 } as const;
 
 const gradients = {
@@ -110,45 +148,161 @@ const gradients = {
   crimson: { from: "#ff6b6b", to: "#c81e3a" },
 } as const;
 
-const roomLabels = {
-  label1: "rgba(246, 248, 252, .95)",
-  label2: "rgba(224, 230, 242, .70)",
-  label3: "rgba(212, 220, 236, .66)",
-  label4: "rgba(212, 220, 236, .32)",
+const roomShared = {
+  ...sharedDarkLabels,
+  good: "#30d158",
+  warn: "#eee617",
+  risk: "#ff6f1c",
+  bad: "#ff453a",
+  shadowCard: "0 1px 0 #ffffff0a inset, 0 12px 32px -16px #0009",
+  shadowSheet: "0 1px 0 var(--edge-light) inset, 0 40px 90px -24px #000000bf, 0 12px 28px -12px #00000080",
+  shadowPop: "0 1px 0 #ffffff1f inset, 0 18px 40px -12px #000000b3",
 } as const;
 
-const roomValues = {
-  spruce: { from: "#1ebe96", to: "#14788c", canvas: "#03100c", tint: "#5ad8cc", tintStrong: "#8de8df", onTint: "#03100c" },
-  ember: { from: "#dc6428", to: "#a03c28", canvas: "#0d0806", tint: "#f3dcc4", tintStrong: "#fff0e0", onTint: "#2a1508" },
-  violet: { from: "#7b5cff", to: "#bf5af2", canvas: "#0b0a18", tint: "#a98bff", tintStrong: "#c9b8ff", onTint: "#120b26" },
-  crimson: { from: "#e0283c", to: "#8c1e3c", canvas: "#110608", tint: "#ff8a9a", tintStrong: "#ffb3bd", onTint: "#2a0a10" },
+const roomAmbient = (glowA: string, glowB: string) =>
+  `radial-gradient(900px 640px at 18% -8%, ${glowA}, #0000 70%), radial-gradient(800px 700px at 100% 108%, ${glowB}, #0000 70%)`;
+
+const roomSpec = (own: Record<string, string> & { glowA: string; glowB: string }): Record<string, string> & { glowA: string; glowB: string } => ({
+  ...roomShared,
+  ...own,
+  ambient: roomAmbient(own.glowA, own.glowB),
+});
+
+const roomExact = {
+  spruce: roomSpec({
+    canvas: "#03100c",
+    raised: "#071a14",
+    fill1: "#96ffd713",
+    fill2: "#96ffd70b",
+    fill3: "#96ffd706",
+    hairline: "#8cf0cd1c",
+    hairlineStrong: "#8cf0cd33",
+    edgeLight: "#b4ffe638",
+    tint: "#5ad8cc",
+    tintStrong: "#8de8df",
+    tintFill: "#5ad8cc2b",
+    tintRing: "#5ad8cc8c",
+    tintFillWeak: "#5ad8cc12",
+    tintEdge: "#5ad8cc57",
+    data: "#7fb8a8",
+    dataSoft: "#7fb8a852",
+    cardBg: "linear-gradient(180deg, #96ffd70d, #96ffd706)",
+    heroBase: "linear-gradient(180deg, #96ffd70f, #96ffd706)",
+    heroGlow: "#28c8a033",
+    matChrome: "#061812d6",
+    matToolbar: "#03100c99",
+    matSheet: "#0a1e18fa",
+    matPop: "#102a22f2",
+    glowA: "#1ebe9633",
+    glowB: "#14788c24",
+    mark: "linear-gradient(145deg, #8de8df, #2fb3a3 60%, #16685f)",
+    onTint: "#08101c",
+  }),
+  ember: roomSpec({
+    canvas: "#0d0806",
+    raised: "#170f0b",
+    fill1: "#ffdcbe13",
+    fill2: "#ffdcbe0b",
+    fill3: "#ffdcbe06",
+    hairline: "#ffd2af1a",
+    hairlineStrong: "#ffd2af30",
+    edgeLight: "#ffe1c838",
+    tint: "#f3dcc4",
+    tintStrong: "#fff0e0",
+    tintFill: "#f3dcc424",
+    tintRing: "#f3dcc480",
+    tintFillWeak: "#f3dcc40f",
+    tintEdge: "#f3dcc44d",
+    data: "#b9a08e",
+    dataSoft: "#b9a08e52",
+    cardBg: "linear-gradient(180deg, #ffdcbe0d, #ffdcbe06)",
+    heroBase: "linear-gradient(180deg, #ffc8a012, #ffdcbe06)",
+    heroGlow: "#e66e3238",
+    matChrome: "#1a0f0adb",
+    matToolbar: "#0d080699",
+    matSheet: "#1e130efa",
+    matPop: "#2c1d15f2",
+    glowA: "#dc642838",
+    glowB: "#a03c2829",
+    mark: "linear-gradient(145deg, #ffcf9e, #d9773a 60%, #8a3a1c)",
+    onTint: "#2a1508",
+  }),
+  violet: roomSpec({
+    canvas: "#0a0614",
+    raised: "#120b22",
+    fill1: "#c8b4ff14",
+    fill2: "#c8b4ff0c",
+    fill3: "#c8b4ff07",
+    hairline: "#beaaff1f",
+    hairlineStrong: "#beaaff36",
+    edgeLight: "#d7c8ff3d",
+    tint: "#9d8cff",
+    tintStrong: "#c2b7ff",
+    tintFill: "#9d8cff2e",
+    tintRing: "#9d8cff94",
+    tintFillWeak: "#9d8cff12",
+    tintEdge: "#9d8cff5c",
+    data: "#a297c8",
+    dataSoft: "#a297c852",
+    cardBg: "linear-gradient(180deg, #c8b4ff0e, #c8b4ff06)",
+    heroBase: "linear-gradient(180deg, #c8b4ff11, #c8b4ff07)",
+    heroGlow: "#5e5ce642",
+    matChrome: "#120b22db",
+    matToolbar: "#0a061499",
+    matSheet: "#160e2afa",
+    matPop: "#22163ef2",
+    glowA: "#5e5ce64d",
+    glowB: "#bf5af224",
+    mark: "linear-gradient(145deg, #c2b7ff, #5e5ce6 60%, #3a2a9a)",
+    onTint: "#0f0a24",
+  }),
+  crimson: roomSpec({
+    canvas: "#100607",
+    raised: "#1a0b0d",
+    fill1: "#ffc3c813",
+    fill2: "#ffc3c80b",
+    fill3: "#ffc3c806",
+    hairline: "#ffb4bc1a",
+    hairlineStrong: "#ffb4bc30",
+    edgeLight: "#ffd2d838",
+    tint: "#ff8a9a",
+    tintStrong: "#ffb3bd",
+    tintFill: "#ff8a9a24",
+    tintRing: "#ff8a9a80",
+    tintFillWeak: "#ff8a9a0f",
+    tintEdge: "#ff8a9a4d",
+    data: "#c2939a",
+    dataSoft: "#c2939a52",
+    cardBg: "linear-gradient(180deg, #ffc3c80d, #ffc3c806)",
+    heroBase: "linear-gradient(180deg, #ffa0aa12, #ffc3c806)",
+    heroGlow: "#e0283c38",
+    matChrome: "#1c0b0edb",
+    matToolbar: "#10060799",
+    matSheet: "#220e12fa",
+    matPop: "#32161cf2",
+    glowA: "#e0283c38",
+    glowB: "#8c1e3c29",
+    mark: "linear-gradient(145deg, #ffb3bd, #e0283c 60%, #7a1424)",
+    onTint: "#2a0a10",
+  }),
 } as const;
 
-const roomBaseValues = {
-  violet: {
-    raised: "#13112a",
-    matChrome: "rgba(18, 14, 38, .86)",
-    matToolbar: "rgba(11, 10, 24, .6)",
-    matSheet: "rgba(24, 20, 48, .98)",
-    matPop: "rgba(36, 30, 70, .95)",
-    cardBg: "linear-gradient(180deg, rgba(200, 180, 255, .055), rgba(200, 180, 255, .025))",
-  },
-  crimson: {
-    raised: "#1a0b0e",
-    matChrome: "rgba(28, 11, 15, .86)",
-    matToolbar: "rgba(17, 6, 8, .6)",
-    matSheet: "rgba(34, 14, 19, .98)",
-    matPop: "rgba(50, 22, 29, .95)",
-    cardBg: "linear-gradient(180deg, rgba(255, 190, 200, .05), rgba(255, 190, 200, .022))",
-  },
-} as const;
+const roomValues = Object.fromEntries(
+  roomNames.map((room) => [room, { from: roomExact[room].glowA.slice(0, 7), to: roomExact[room].glowB.slice(0, 7) }]),
+) as Record<(typeof roomNames)[number], { from: string; to: string }>;
+
+const roomAll = (room: string): Record<string, string | undefined> => ({ ...rooms()[room]?.base, ...rooms()[room]?.tint });
 
 const statusValues = {
   good: { dark: "#30d158", light: "#248a3d" },
-  warn: { dark: "#ffd60a", light: "#8a6d00" },
-  risk: { dark: "#ff9f0a", light: "#c45a00" },
+  warn: { dark: "#ffd60a", light: "#857500" },
+  risk: { dark: "#ff9f0a", light: "#cc4600" },
   bad: { dark: "#ff453a", light: "#d70015" },
 } as const;
+
+const caseFileAmbientTail = "radial-gradient(800px 640px at 100% 110%, #d6a0461a, #0000 70%)";
+const caseFileAmbientHead = "radial-gradient(900px 600px at 12% -10%, ";
+const radialCount = (value: string | undefined) => (value ?? "").match(/radial-gradient\(/g)?.length ?? 0;
 
 const typeRamp = {
   caption: [11, 14, 0.012],
@@ -212,26 +366,23 @@ describe("modes", () => {
   );
 
   it.each(modeNames.flatMap((mode) => Object.entries(modeBase[mode]).map(([key, value]) => [mode, key, value] as const)))(
-    "%s.%s is %s",
+    "%s.%s is exactly %s",
     (mode, key, value) => {
-      expectSameValue(modes()[mode]?.[key], value);
+      expect(modes()[mode]?.[key]).toBe(value);
     },
   );
 
-  it.each([
-    ["label1", "rgba(20, 22, 28,"],
-    ["label2", "rgba(20, 22, 28,"],
-    ["label3", "rgba(20, 22, 28,"],
-    ["label4", "rgba(20, 22, 28,"],
-    ["fill1", "rgba(40, 36, 28,"],
-    ["fill2", "rgba(40, 36, 28,"],
-    ["fill3", "rgba(40, 36, 28,"],
-    ["hairline", "rgba(40, 36, 28,"],
-    ["hairlineStrong", "rgba(40, 36, 28,"],
-    ["edgeLight", "rgba(255, 255, 255,"],
-    ["shadowCard", "rgba(60, 48, 25,"],
-  ] as const)("Case File light.%s uses %s", (key, prefix) => {
-    expect(squash(modes().light?.[key])).toContain(squash(prefix));
+  it.each(accentNames.map((name) => [name] as const))("Case File %s ambient is the two ForenSight paper gradients", (name) => {
+    const ambient = accents()[name]?.light?.ambient ?? "";
+    expect(radialCount(ambient)).toBe(2);
+    expect(ambient.startsWith(caseFileAmbientHead)).toBe(true);
+    expect(ambient.endsWith(`, #0000 70%), ${caseFileAmbientTail}`)).toBe(true);
+  });
+
+  it.each(accentNames.map((name) => [name] as const))("Graphite %s ambient keeps exactly two radial gradients", (name) => {
+    const ambient = accents()[name]?.dark?.ambient ?? "";
+    expect(radialCount(ambient)).toBe(2);
+    expect(ambient).toMatch(/^radial-gradient\(900px 640px at 18% -8%, .+, #0000 70%\), radial-gradient\(800px 700px at 100% 108%, .+, #0000 70%\)$/);
   });
 
   it.each(["canvas", "raised", "cardBg"] as const)("Case File light.%s is not pure white", (key) => {
@@ -266,13 +417,6 @@ describe("rooms", () => {
     },
   );
 
-  it.each(roomNames.flatMap((room) => Object.entries(roomLabels).map(([key, value]) => [room, key, value] as const)))(
-    "%s.base.%s is the shared dark label %s",
-    (room, key, value) => {
-      expectSameValue(rooms()[room]?.base?.[key], value);
-    },
-  );
-
   it.each(roomNames.flatMap((room) => (["from", "to"] as const).map((stop) => [room, stop, roomValues[room][stop]] as const)))(
     "%s.%s glow is %s",
     (room, stop, value) => {
@@ -280,39 +424,15 @@ describe("rooms", () => {
     },
   );
 
-  it.each(roomNames.map((room) => [room, roomValues[room].canvas] as const))("%s.base.canvas is %s", (room, value) => {
-    expect(rooms()[room]?.base?.canvas?.toLowerCase()).toBe(value);
-  });
-
-  it.each(roomNames.flatMap((room) => (["tint", "tintStrong", "onTint"] as const).map((key) => [room, key, roomValues[room][key]] as const)))(
-    "%s.tint.%s is %s",
+  it.each(roomNames.flatMap((room) => Object.entries(roomExact[room]).map(([key, value]) => [room, key, value] as const)))(
+    "%s.%s is exactly %s",
     (room, key, value) => {
-      expect(rooms()[room]?.tint?.[key]?.toLowerCase()).toBe(value);
+      expect(roomAll(room)[key]).toBe(value);
     },
   );
 
-  it.each(roomNames.map((room) => [room] as const))("%s.tint uses the dark tint alphas", (room) => {
-    const { tint } = roomValues[room];
-    const channels = [1, 3, 5].map((i) => parseInt(tint.slice(i, i + 2), 16)).join(", ");
-    expectSameValue(rooms()[room]?.tint?.tintFill, `rgba(${channels}, 0.18)`);
-    expectSameValue(rooms()[room]?.tint?.tintRing, `rgba(${channels}, 0.8)`);
-  });
-
-  it.each(
-    (Object.keys(roomBaseValues) as (keyof typeof roomBaseValues)[]).flatMap((room) =>
-      Object.entries(roomBaseValues[room]).map(([key, value]) => [room, key, value] as const),
-    ),
-  )("%s.base.%s is %s", (room, key, value) => {
-    expectSameValue(rooms()[room]?.base?.[key], value);
-  });
-
-  it.each([
-    ["violet", "rgba(200, 180, 255,"],
-    ["crimson", "rgba(255, 190, 200,"],
-  ] as const)("%s fills and hairlines are tinted %s", (room, prefix) => {
-    (["fill1", "fill2", "fill3", "hairline", "hairlineStrong"] as const).forEach((key) =>
-      expect(squash(rooms()[room]?.base?.[key])).toContain(squash(prefix)),
-    );
+  it.each(roomNames.map((room) => [room] as const))("%s ambient is exactly two radial gradients", (room) => {
+    expect(radialCount(roomAll(room).ambient)).toBe(2);
   });
 
   it.each(roomNames.map((room) => [room] as const))("%s tint is not the bad status red", (room) => {
@@ -411,6 +531,14 @@ describe("composite", () => {
     ["rgba(29, 29, 31, .7)", "#f5f5f7", "#5e5e60"],
     ["#0a84ff", "#1c1c1e", "#0a84ff"],
     ["#0A84FF", "#1c1c1e", "#0a84ff"],
+    ["#ffffff99", "#000000", "#999999"],
+    ["#FFFFFF99", "#000000", "#999999"],
+    ["#00000000", "#123456", "#123456"],
+    ["#96ffd713", "#03100c", "#0e221b"],
+    ["#f6f8fcf2", "#0a0614", "#eaecf0"],
+    ["#14161cb3", "#f2efe8", "#565759"],
+    ["#fff9", "#000000", "#999999"],
+    ["#0000", "#123456", "#123456"],
   ])("%s over %s is %s", (rgba, over, expected) => {
     expect(composite(rgba, over).toLowerCase()).toBe(expected);
   });
@@ -465,7 +593,7 @@ describe("contrast", () => {
   );
 
   const cardSurfaces = (cardBg: string | undefined, canvas: string | undefined) => {
-    const stops = (cardBg ?? "").match(/rgba?\([^)]*\)|#[0-9a-f]{6}/gi) ?? [];
+    const stops = (cardBg ?? "").match(/rgba?\([^)]*\)|#[0-9a-f]{8}\b|#[0-9a-f]{6}\b|#[0-9a-f]{3,4}\b/gi) ?? [];
     expect(stops.length).toBeGreaterThan(0);
     return stops.map((stop) => composite(stop, canvas ?? ""));
   };
@@ -509,7 +637,7 @@ describe("contrast", () => {
   it.each(roomNames.flatMap((room) => statusNames.map((name) => [room, name] as const)))(
     "room %s status %s on canvas is at least 3",
     (room, name) => {
-      expect(ratio(status()[name]?.dark, rooms()[room]?.base?.canvas)).toBeGreaterThanOrEqual(3);
+      expect(ratio(roomAll(room)[name], roomAll(room).canvas)).toBeGreaterThanOrEqual(3);
     },
   );
 });
@@ -605,6 +733,29 @@ describe("toCss", () => {
     "%s sets %s from rooms.%s.tint.%s",
     (selector, cssVar, room, key) => {
       expectSameValue(declsFor(selector)[cssVar], rooms()[room]?.tint?.[key]);
+    },
+  );
+
+  const roomSpecVars = [
+    ["data", "--data"],
+    ["dataSoft", "--data-soft"],
+    ["heroBase", "--hero-base"],
+    ["heroGlow", "--hero-glow"],
+    ["mark", "--mark"],
+    ["ambient", "--ambient"],
+    ["shadowCard", "--shadow-card"],
+    ["shadowSheet", "--shadow-sheet"],
+    ["shadowPop", "--shadow-pop"],
+    ["good", "--good"],
+    ["warn", "--warn"],
+    ["risk", "--risk"],
+    ["bad", "--bad"],
+  ] as const;
+
+  it.each(roomNames.flatMap((room) => roomSpecVars.map(([key, cssVar]) => [roomSelector(room), cssVar, room, key] as const)))(
+    "%s sets %s to the exact spec rooms.%s.%s",
+    (selector, cssVar, room, key) => {
+      expect(declsFor(selector)[cssVar]).toBe(roomExact[room][key]);
     },
   );
 

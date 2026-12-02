@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyTheme, defaultTheme, lookNames, loadTheme, motionPreferences, sceneNames } from "./theme";
 
 const accents = ["azure", "spruce", "ember", "violet", "crimson"] as const;
-const scenes = ["calm", "seasons", "cosmos", "aurora", "ocean"] as const;
+const scenes = ["calm", "seasonal", "winter", "autumn", "spring", "monsoon", "ocean", "aurora", "cosmos"] as const;
 const motions = ["full", "reduced", "off"] as const;
 const looks = ["system", "graphite", "casefile", "spruce", "ember", "violet", "crimson"] as const;
 const base = { look: "casefile", accent: "azure", scene: "calm", motion: "full" } as const;
@@ -126,7 +126,9 @@ const storedCases = [
   ["invalid motion", stored({ look: "casefile", accent: "ember", scene: "cosmos", motion: "fast" }), "casefile", "ember", "cosmos", "full"],
   ["prototype key as motion", stored({ look: "casefile", accent: "ember", scene: "ocean", motion: "constructor" }), "casefile", "ember", "ocean", "full"],
   ...looks.map((look) => [`valid look ${look}`, stored({ look, accent: "azure", scene: "aurora", motion: "reduced" }), look, "azure", "aurora", "reduced"] as const),
-  ["valid seasons off", stored({ look: "spruce", accent: "spruce", scene: "seasons", motion: "off" }), "spruce", "spruce", "seasons", "off"],
+  ...scenes.map((scene) => [`valid scene ${scene}`, stored({ look: "spruce", accent: "spruce", scene, motion: "off" }), "spruce", "spruce", scene, "off"] as const),
+  ["old seasons migrates to seasonal", stored({ look: "spruce", accent: "spruce", scene: "seasons", motion: "off" }), "spruce", "spruce", "seasonal", "off"],
+  ["old seasons with reduced motion migrates to seasonal", stored({ look: "graphite", accent: "azure", scene: "seasons", motion: "reduced" }), "graphite", "azure", "seasonal", "reduced"],
   ["valid ocean", stored({ look: "crimson", accent: "crimson", scene: "ocean", motion: "full" }), "crimson", "crimson", "ocean", "full"],
 ] as const;
 

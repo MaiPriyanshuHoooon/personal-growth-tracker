@@ -1,6 +1,6 @@
 import type { Motion } from "../lib/theme";
 
-export type SceneMode = "animated" | "static";
+export type SceneSettings = { mode: "animated" | "still"; density: number; speed: number; fps: number };
 
 export type SceneGate = {
   reducedMotion: boolean;
@@ -11,14 +11,21 @@ export type SceneGate = {
   batterySaver: boolean;
 };
 
-export const sceneMode = (gate: SceneGate): SceneMode =>
-  gate.reducedMotion ||
-  gate.motionSetting !== "full" ||
-  gate.saveData ||
-  gate.batterySaver ||
-  (gate.hardwareConcurrency !== undefined && gate.hardwareConcurrency <= 4) ||
-  (gate.deviceMemory !== undefined && gate.deviceMemory <= 2)
-    ? "static"
-    : "animated";
+const full: SceneSettings = { mode: "animated", density: 1, speed: 1, fps: 30 };
+const reduced: SceneSettings = { mode: "animated", density: 0.4, speed: 0.5, fps: 24 };
+const still: SceneSettings = { mode: "still", density: 1, speed: 0, fps: 0 };
+
+export const sceneMode = (gate: SceneGate): SceneSettings => {
+  if (
+    gate.reducedMotion ||
+    gate.motionSetting === "off" ||
+    gate.saveData ||
+    gate.batterySaver ||
+    (gate.deviceMemory !== undefined && gate.deviceMemory <= 2)
+  )
+    return still;
+  if (gate.motionSetting === "reduced" || (gate.hardwareConcurrency !== undefined && gate.hardwareConcurrency <= 4)) return reduced;
+  return full;
+};
 
 export const particleCount = (width: number, height: number) => Math.min(160, Math.max(12, Math.round((width * height) / 10000)));

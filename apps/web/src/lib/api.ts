@@ -135,6 +135,19 @@ export const getSession = async () => {
   return (await response.json()) as { user: { id: string; email: string; name: string } } | null;
 };
 
+export const downloadExport = async () => {
+  const response = await send("/export", "GET");
+  if (!response.ok) throw new ApiError(response.status, "");
+  const filename = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "growth-export.json";
+  return { blob: await response.blob(), filename };
+};
+
+export const deleteAccount = async (confirm: string) => {
+  const response = await send("/account", "DELETE", { confirm });
+  if (!response.ok) throw new ApiError(response.status, "");
+  cache.clear();
+};
+
 const payloadOf = async (response: Response) => {
   if (response.status === 204) return undefined;
   if (response.ok) return response.json() as Promise<unknown>;

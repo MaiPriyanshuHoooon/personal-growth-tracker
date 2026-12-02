@@ -1,18 +1,33 @@
+const darkLabels = {
+  label1: "#f6f8fcf2",
+  label2: "#e0e6f2b3",
+  label3: "#d4dceca8",
+  label4: "#d4dcec52",
+} as const;
+
+const darkShadows = {
+  shadowCard: "0 1px 0 #ffffff0a inset, 0 12px 32px -16px #0009",
+  shadowSheet: "0 1px 0 var(--edge-light) inset, 0 40px 90px -24px #000000bf, 0 12px 28px -12px #00000080",
+  shadowPop: "0 1px 0 #ffffff1f inset, 0 18px 40px -12px #000000b3",
+} as const;
+
 export const modes = {
   light: {
     scheme: "light",
     canvas: "#f2efe8",
     raised: "#e9e5dc",
-    label1: "rgba(20, 22, 28, .92)",
-    label2: "rgba(20, 22, 28, .72)",
-    label3: "rgba(20, 22, 28, .6)",
-    label4: "rgba(20, 22, 28, .3)",
-    fill1: "rgba(40, 36, 28, .08)",
-    fill2: "rgba(40, 36, 28, .05)",
-    fill3: "rgba(40, 36, 28, .028)",
-    hairline: "rgba(40, 36, 28, .1)",
-    hairlineStrong: "rgba(40, 36, 28, .18)",
-    edgeLight: "rgba(255, 255, 255, .9)",
+    label1: "#14161cf0",
+    label2: "#14161cb3",
+    label3: "#14161c9e",
+    label4: "#14161c4d",
+    fill1: "#28241c13",
+    fill2: "#28241c0b",
+    fill3: "#fff9",
+    hairline: "#28241c1c",
+    hairlineStrong: "#28241c33",
+    edgeLight: "#ffffffe6",
+    data: "#6b7080",
+    dataSoft: "#6b708052",
     matChrome: "rgba(231, 226, 215, .9)",
     matToolbar: "rgba(242, 239, 232, .75)",
     matSheet: "rgba(255, 253, 248, .98)",
@@ -21,6 +36,7 @@ export const modes = {
     shadowSheet: "0 1px 0 var(--edge-light) inset, 0 40px 90px -24px rgba(60, 48, 25, .3), 0 12px 28px -12px rgba(60, 48, 25, .18)",
     shadowPop: "0 1px 0 rgba(255, 255, 255, .9) inset, 0 18px 40px -12px rgba(60, 48, 25, .24)",
     cardBg: "linear-gradient(180deg, #fffdf9, #fcfaf4)",
+    heroBase: "linear-gradient(180deg, #fffdf8, #fbf8f1)",
     lgBlurSm: "16px",
     lgBlurBar: "28px",
     lgBlurSheet: "40px",
@@ -31,26 +47,24 @@ export const modes = {
   },
   dark: {
     scheme: "dark",
-    canvas: "#1c1c1e",
-    raised: "#2c2c2e",
-    label1: "#f5f5f7",
-    label2: "rgba(245, 245, 247, .68)",
-    label3: "rgba(245, 245, 247, .56)",
-    label4: "rgba(245, 245, 247, .3)",
-    fill1: "rgba(255, 255, 255, .095)",
-    fill2: "rgba(255, 255, 255, .055)",
-    fill3: "rgba(255, 255, 255, .03)",
-    hairline: "rgba(255, 255, 255, .09)",
-    hairlineStrong: "rgba(255, 255, 255, .17)",
-    edgeLight: "rgba(255, 255, 255, .22)",
-    matChrome: "rgba(44, 44, 46, .72)",
-    matToolbar: "rgba(28, 28, 30, .6)",
-    matSheet: "rgba(44, 44, 46, .97)",
-    matPop: "rgba(58, 58, 60, .94)",
-    shadowCard: "0 1px 0 rgba(255, 255, 255, .05) inset, 0 12px 32px -16px rgba(0, 0, 0, .6)",
-    shadowSheet: "0 1px 0 var(--edge-light) inset, 0 40px 90px -24px rgba(0, 0, 0, .75), 0 12px 28px -12px rgba(0, 0, 0, .5)",
-    shadowPop: "0 1px 0 rgba(255, 255, 255, .12) inset, 0 18px 40px -12px rgba(0, 0, 0, .7)",
-    cardBg: "linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .032))",
+    canvas: "#0b0c0f",
+    raised: "#14161b",
+    ...darkLabels,
+    fill1: "#ffffff13",
+    fill2: "#ffffff0b",
+    fill3: "#ffffff06",
+    hairline: "#ffffff1a",
+    hairlineStrong: "#ffffff30",
+    edgeLight: "#ffffff38",
+    data: "#8e96a6",
+    dataSoft: "#8e96a652",
+    matChrome: "#101217d6",
+    matToolbar: "#0b0c0f99",
+    matSheet: "#16181efa",
+    matPop: "#20232af2",
+    ...darkShadows,
+    cardBg: "linear-gradient(180deg, #ffffff0d, #ffffff06)",
+    heroBase: "linear-gradient(180deg, #ffffff0f, #ffffff06)",
     lgBlurSm: "16px",
     lgBlurBar: "28px",
     lgBlurSheet: "40px",
@@ -106,8 +120,8 @@ export const scenes = {
 
 export const status = {
   good: { dark: "#30d158", light: "#248a3d" },
-  warn: { dark: "#ffd60a", light: "#8a6d00" },
-  risk: { dark: "#ff9f0a", light: "#c45a00" },
+  warn: { dark: "#ffd60a", light: "#857500" },
+  risk: { dark: "#ff9f0a", light: "#cc4600" },
   bad: { dark: "#ff453a", light: "#d70015" },
 } as const;
 
@@ -152,11 +166,9 @@ const tintSet = (
     onTint,
     heroGlow: rgba(tint, dark ? 0.26 : 0.14),
     lgTint: rgba(tint, dark ? 0.08 : 0.06),
-    ambient: [
-      `radial-gradient(900px 640px at 18% -8%, ${rgba(from, dark ? 0.24 : 0.1)}, transparent 70%)`,
-      `radial-gradient(800px 700px at 100% 108%, ${rgba(to, dark ? 0.2 : 0.08)}, transparent 70%)`,
-      `radial-gradient(600px 420px at 70% 20%, ${rgba(from, dark ? 0.07 : 0.04)}, transparent 70%)`,
-    ].join(", "),
+    ambient: dark
+      ? `radial-gradient(900px 640px at 18% -8%, ${from}3d, #0000 70%), radial-gradient(800px 700px at 100% 108%, ${to}33, #0000 70%)`
+      : `radial-gradient(900px 600px at 12% -10%, ${tint}14, #0000 70%), radial-gradient(800px 640px at 100% 110%, #d6a0461a, #0000 70%)`,
   };
 };
 
@@ -193,102 +205,184 @@ export const contrastRatio = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
+const parseColor = (color: string): readonly [[number, number, number], number] => {
+  const rgb = color.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)/i);
+  if (rgb) return [[Number(rgb[1]), Number(rgb[2]), Number(rgb[3])], rgb[4] === undefined ? 1 : Number(rgb[4])];
+  const raw = color.replace("#", "");
+  const full = raw.length <= 4 ? [...raw].map((c) => c + c).join("") : raw;
+  const [r = 0, g = 0, b = 0, a = 255] = full.match(/../g)?.map((h) => parseInt(h, 16)) ?? [];
+  return [[r, g, b], a / 255];
+};
+
 export const composite = (color: string, over: string) => {
-  const match = color.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)/i);
-  const [fg, alpha] = match
-    ? ([[Number(match[1]), Number(match[2]), Number(match[3])], match[4] === undefined ? 1 : Number(match[4])] as const)
-    : ([channels(color), 1] as const);
+  const [fg, alpha] = parseColor(color);
   const base = channels(over);
   return `#${fg
     .map((v, i) => Math.round(v * alpha + (base[i] ?? 0) * (1 - alpha)).toString(16).padStart(2, "0"))
     .join("")}`;
 };
 
-const roomBase = (
-  canvas: string,
-  raised: string,
-  fill: string,
-  edgeLight: string,
-  mats: [string, string, string, string],
-  cardBg: string,
-) => ({
-  canvas,
-  raised,
-  label1: "rgba(246, 248, 252, .95)",
-  label2: "rgba(224, 230, 242, .70)",
-  label3: "rgba(212, 220, 236, .66)",
-  label4: "rgba(212, 220, 236, .32)",
-  fill1: `rgba(${fill}, .095)`,
-  fill2: `rgba(${fill}, .055)`,
-  fill3: `rgba(${fill}, .03)`,
-  hairline: `rgba(${fill}, .09)`,
-  hairlineStrong: `rgba(${fill}, .17)`,
-  edgeLight,
-  matChrome: mats[0],
-  matToolbar: mats[1],
-  matSheet: mats[2],
-  matPop: mats[3],
-  cardBg,
-});
+type BaseKey = "canvas" | "raised" | "fill1" | "fill2" | "fill3" | "hairline" | "hairlineStrong" | "edgeLight" | "matChrome" | "matToolbar" | "matSheet" | "matPop" | "cardBg" | "heroBase" | "data" | "dataSoft" | "mark" | "glowA" | "glowB";
+type TintKey = "tint" | "tintStrong" | "tintFill" | "tintRing" | "tintFillWeak" | "tintEdge" | "onTint" | "heroGlow";
+
+const roomStatus = { good: "#30d158", warn: "#eee617", risk: "#ff6f1c", bad: "#ff453a" } as const;
+
+const roomAmbient = (glowA: string, glowB: string) =>
+  `radial-gradient(900px 640px at 18% -8%, ${glowA}, #0000 70%), radial-gradient(800px 700px at 100% 108%, ${glowB}, #0000 70%)`;
 
 const room = (
-  from: string,
-  to: string,
-  base: ReturnType<typeof roomBase>,
-  tint: [string, string, string],
-) => ({ from, to, base, tint: tintSet("dark", from, to, ...tint) });
+  base: Record<BaseKey, string>,
+  tint: Record<TintKey, string>,
+) => ({
+  from: base.glowA.slice(0, 7),
+  to: base.glowB.slice(0, 7),
+  base: { ...darkLabels, ...darkShadows, ...roomStatus, ...base },
+  tint: { ...tint, lgTint: tint.tintFillWeak, ambient: roomAmbient(base.glowA, base.glowB) },
+});
 
 export const rooms = {
   spruce: room(
-    "#1ebe96",
-    "#14788c",
-    roomBase(
-      "#03100c",
-      "#071a14",
-      "150, 255, 215",
-      "rgba(180, 255, 230, .22)",
-      ["rgba(6, 24, 18, .84)", "rgba(3, 16, 12, .6)", "rgba(10, 30, 24, .98)", "rgba(16, 42, 34, .95)"],
-      "linear-gradient(180deg, rgba(150, 255, 215, .05), rgba(150, 255, 215, .024))",
-    ),
-    ["#5ad8cc", "#8de8df", "#03100c"],
+    {
+      canvas: "#03100c",
+      raised: "#071a14",
+      fill1: "#96ffd713",
+      fill2: "#96ffd70b",
+      fill3: "#96ffd706",
+      hairline: "#8cf0cd1c",
+      hairlineStrong: "#8cf0cd33",
+      edgeLight: "#b4ffe638",
+      matChrome: "#061812d6",
+      matToolbar: "#03100c99",
+      matSheet: "#0a1e18fa",
+      matPop: "#102a22f2",
+      cardBg: "linear-gradient(180deg, #96ffd70d, #96ffd706)",
+      heroBase: "linear-gradient(180deg, #96ffd70f, #96ffd706)",
+      data: "#7fb8a8",
+      dataSoft: "#7fb8a852",
+      mark: "linear-gradient(145deg, #8de8df, #2fb3a3 60%, #16685f)",
+      glowA: "#1ebe9633",
+      glowB: "#14788c24",
+    },
+    {
+      tint: "#5ad8cc",
+      tintStrong: "#8de8df",
+      tintFill: "#5ad8cc2b",
+      tintRing: "#5ad8cc8c",
+      tintFillWeak: "#5ad8cc12",
+      tintEdge: "#5ad8cc57",
+      onTint: "#08101c",
+      heroGlow: "#28c8a033",
+    },
   ),
   ember: room(
-    "#dc6428",
-    "#a03c28",
-    roomBase(
-      "#0d0806",
-      "#170f0b",
-      "255, 220, 190",
-      "rgba(255, 225, 200, .22)",
-      ["rgba(26, 15, 10, .86)", "rgba(13, 8, 6, .6)", "rgba(30, 19, 14, .98)", "rgba(44, 29, 21, .95)"],
-      "linear-gradient(180deg, rgba(255, 220, 190, .05), rgba(255, 220, 190, .022))",
-    ),
-    ["#f3dcc4", "#fff0e0", "#2a1508"],
+    {
+      canvas: "#0d0806",
+      raised: "#170f0b",
+      fill1: "#ffdcbe13",
+      fill2: "#ffdcbe0b",
+      fill3: "#ffdcbe06",
+      hairline: "#ffd2af1a",
+      hairlineStrong: "#ffd2af30",
+      edgeLight: "#ffe1c838",
+      matChrome: "#1a0f0adb",
+      matToolbar: "#0d080699",
+      matSheet: "#1e130efa",
+      matPop: "#2c1d15f2",
+      cardBg: "linear-gradient(180deg, #ffdcbe0d, #ffdcbe06)",
+      heroBase: "linear-gradient(180deg, #ffc8a012, #ffdcbe06)",
+      data: "#b9a08e",
+      dataSoft: "#b9a08e52",
+      mark: "linear-gradient(145deg, #ffcf9e, #d9773a 60%, #8a3a1c)",
+      glowA: "#dc642838",
+      glowB: "#a03c2829",
+    },
+    {
+      tint: "#f3dcc4",
+      tintStrong: "#fff0e0",
+      tintFill: "#f3dcc424",
+      tintRing: "#f3dcc480",
+      tintFillWeak: "#f3dcc40f",
+      tintEdge: "#f3dcc44d",
+      onTint: "#2a1508",
+      heroGlow: "#e66e3238",
+    },
   ),
   violet: room(
-    "#7b5cff",
-    "#bf5af2",
-    roomBase(
-      "#0b0a18",
-      "#13112a",
-      "200, 180, 255",
-      "rgba(200, 180, 255, .2)",
-      ["rgba(18, 14, 38, .86)", "rgba(11, 10, 24, .6)", "rgba(24, 20, 48, .98)", "rgba(36, 30, 70, .95)"],
-      "linear-gradient(180deg, rgba(200, 180, 255, .055), rgba(200, 180, 255, .025))",
-    ),
-    ["#a98bff", "#c9b8ff", "#120b26"],
+    {
+      canvas: "#0a0614",
+      raised: "#120b22",
+      fill1: "#c8b4ff14",
+      fill2: "#c8b4ff0c",
+      fill3: "#c8b4ff07",
+      hairline: "#beaaff1f",
+      hairlineStrong: "#beaaff36",
+      edgeLight: "#d7c8ff3d",
+      matChrome: "#120b22db",
+      matToolbar: "#0a061499",
+      matSheet: "#160e2afa",
+      matPop: "#22163ef2",
+      cardBg: "linear-gradient(180deg, #c8b4ff0e, #c8b4ff06)",
+      heroBase: "linear-gradient(180deg, #c8b4ff11, #c8b4ff07)",
+      data: "#a297c8",
+      dataSoft: "#a297c852",
+      mark: "linear-gradient(145deg, #c2b7ff, #5e5ce6 60%, #3a2a9a)",
+      glowA: "#5e5ce64d",
+      glowB: "#bf5af224",
+    },
+    {
+      tint: "#9d8cff",
+      tintStrong: "#c2b7ff",
+      tintFill: "#9d8cff2e",
+      tintRing: "#9d8cff94",
+      tintFillWeak: "#9d8cff12",
+      tintEdge: "#9d8cff5c",
+      onTint: "#0f0a24",
+      heroGlow: "#5e5ce642",
+    },
   ),
   crimson: room(
-    "#e0283c",
-    "#8c1e3c",
-    roomBase(
-      "#110608",
-      "#1a0b0e",
-      "255, 190, 200",
-      "rgba(255, 190, 200, .2)",
-      ["rgba(28, 11, 15, .86)", "rgba(17, 6, 8, .6)", "rgba(34, 14, 19, .98)", "rgba(50, 22, 29, .95)"],
-      "linear-gradient(180deg, rgba(255, 190, 200, .05), rgba(255, 190, 200, .022))",
-    ),
-    ["#ff8a9a", "#ffb3bd", "#2a0a10"],
+    {
+      canvas: "#100607",
+      raised: "#1a0b0d",
+      fill1: "#ffc3c813",
+      fill2: "#ffc3c80b",
+      fill3: "#ffc3c806",
+      hairline: "#ffb4bc1a",
+      hairlineStrong: "#ffb4bc30",
+      edgeLight: "#ffd2d838",
+      matChrome: "#1c0b0edb",
+      matToolbar: "#10060799",
+      matSheet: "#220e12fa",
+      matPop: "#32161cf2",
+      cardBg: "linear-gradient(180deg, #ffc3c80d, #ffc3c806)",
+      heroBase: "linear-gradient(180deg, #ffa0aa12, #ffc3c806)",
+      data: "#c2939a",
+      dataSoft: "#c2939a52",
+      mark: "linear-gradient(145deg, #ffb3bd, #e0283c 60%, #7a1424)",
+      glowA: "#e0283c38",
+      glowB: "#8c1e3c29",
+    },
+    {
+      tint: "#ff8a9a",
+      tintStrong: "#ffb3bd",
+      tintFill: "#ff8a9a24",
+      tintRing: "#ff8a9a80",
+      tintFillWeak: "#ff8a9a0f",
+      tintEdge: "#ff8a9a4d",
+      onTint: "#2a0a10",
+      heroGlow: "#e0283c38",
+    },
   ),
+} as const;
+
+export const sceneWorlds = {
+  calm: { sky: ["#2a2a33", "#1c1c22", "#121216"], particle: "#ffffff" },
+  seasonal: { sky: ["#1d2a55", "#9a5b86", "#f0a868"], particle: "#ffffff" },
+  winter: { sky: ["#0b1030", "#1c2352", "#3a3f7a"], particle: "#eaf4ff" },
+  autumn: { sky: ["#6a2f3a", "#d2713a", "#f2b35c"], particle: "#e0812e" },
+  spring: { sky: ["#c9b8e8", "#f4c6d6", "#fde7d8"], particle: "#ffc2d1" },
+  monsoon: { sky: ["#1b222e", "#3a4658", "#5a6678"], particle: "#a9c7ff" },
+  ocean: { sky: ["#f7a35c", "#d4627a", "#0b3a52"], particle: "#ffe2b0" },
+  aurora: { sky: ["#050a1c", "#0f4a46", "#3a2a78"], particle: "#7dffc8" },
+  cosmos: { sky: ["#05060f", "#2a1a5c", "#12103a"], particle: "#ffffff" },
 } as const;

@@ -76,7 +76,7 @@ export const Charts = ({ charts, revision }: { charts: InsightsCharts; revision:
           <XAxis dataKey="week" tick={AXIS_TICK} stroke="var(--hairline)" />
           <YAxis tick={AXIS_TICK} stroke="var(--hairline)" />
           <Legend />
-          <Bar dataKey="plannedMin" name="Planned" fill="var(--fill-3)" isAnimationActive={false} />
+          <Bar dataKey="plannedMin" name="Planned" fill="var(--data-soft)" isAnimationActive={false} />
           <Bar dataKey="doneMin" name="Done" fill="var(--tint)" isAnimationActive={false} />
         </BarChart>
       </ChartSection>

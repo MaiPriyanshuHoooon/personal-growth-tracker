@@ -13,7 +13,7 @@ const destinations = [
 ] as const;
 const modes = ["System", "Graphite", "Case File", "Spruce", "Ember", "Violet", "Crimson"];
 const accents = ["Azure", "Spruce", "Ember", "Violet", "Crimson"];
-const scenes = ["Calm", "Seasons", "Cosmos", "Aurora", "Ocean"];
+const scenes = ["Calm", "Seasonal", "Winter", "Autumn", "Spring", "Monsoon", "Ocean", "Aurora", "Cosmos"];
 const motions = ["Full", "Reduced", "Off"];
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
 const isoToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
@@ -280,6 +280,9 @@ describe("AppShell: profile sheet", () => {
     ["Tracks", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "Tracks" })],
     ["AI usage", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "AI usage" })],
     ["Passkeys", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "Passkeys" })],
+    ["Your data", (dialog: ReturnType<typeof within>) => dialog.findByRole("heading", { name: "Your data" })],
+    ["Download my data", (dialog: ReturnType<typeof within>) => dialog.findByRole("button", { name: "Download my data" })],
+    ["Delete account", (dialog: ReturnType<typeof within>) => dialog.findByRole("button", { name: "Delete account" })],
     ["Sign out", (dialog: ReturnType<typeof within>) => dialog.findByRole("button", { name: "Sign out" })],
   ])("contains %s", async (_label, find) => {
     renderWithProfile();
@@ -449,7 +452,9 @@ describe("AppShell: appearance in the profile sheet", () => {
 
   it.each([
     ["Scene", ["Cosmos"], "data-scene", "cosmos"],
-    ["Scene", ["Seasons"], "data-scene", "seasons"],
+    ["Scene", ["Seasonal"], "data-scene", "seasonal"],
+    ["Scene", ["Winter"], "data-scene", "winter"],
+    ["Scene", ["Monsoon"], "data-scene", "monsoon"],
     ["Scene", ["Aurora"], "data-scene", "aurora"],
     ["Scene", ["Ocean"], "data-scene", "ocean"],
     ["Scene", ["Ocean", "Calm"], "data-scene", "calm"],
@@ -479,6 +484,20 @@ describe("AppShell: appearance in the profile sheet", () => {
       "cosmos",
     ]);
     expect(JSON.parse(localStorage.getItem("pgt-theme") ?? "null")).toEqual({ look: "graphite", accent: "ember", scene: "cosmos", motion: "reduced" });
+  });
+
+  it.each([
+    ["Full", "animated", "1"],
+    ["Reduced", "animated", "0.4"],
+    ["Off", "still", "1"],
+  ] as const)("Motion %s keeps the scene on screen as %s with density %s", (motionName, sceneMode, density) => {
+    renderWithProfile();
+    fireEvent.click(within(groupOf("Scene")).getByRole("radio", { name: exact("Cosmos") }));
+    fireEvent.click(within(groupOf("Motion")).getByRole("radio", { name: exact(motionName) }));
+    const layer = document.querySelector("[data-testid='scene-layer']");
+    expect(layer?.getAttribute("data-scene-mode")).toBe(sceneMode);
+    expect(layer?.getAttribute("data-density")).toBe(density);
+    expect(document.querySelector("[data-testid='scene-scrim']")).not.toBeNull();
   });
 
   it("restores a saved scene and motion on first render", () => {

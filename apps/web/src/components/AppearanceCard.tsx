@@ -29,7 +29,17 @@ const lookLabels: Record<Look, string> = {
   crimson: "Crimson",
 };
 const swatchOf = (look: Look) => (roomLooks.includes(look) ? `--swatch-room-${look}` : look === "system" ? "--swatch-graphite" : `--swatch-${look}`);
-const sceneLabels: Record<Scene, string> = { calm: "Calm", seasons: "Seasons", cosmos: "Cosmos", aurora: "Aurora", ocean: "Ocean" };
+const sceneLabels: Record<Scene, string> = {
+  calm: "Calm",
+  seasonal: "Seasonal",
+  winter: "Winter",
+  autumn: "Autumn",
+  spring: "Spring",
+  monsoon: "Monsoon",
+  ocean: "Ocean",
+  aurora: "Aurora",
+  cosmos: "Cosmos",
+};
 const motionLabels: Record<Motion, string> = { full: "Full", reduced: "Reduced", off: "Off" };
 const accentLabels: Record<Accent, string> = {
   azure: "Azure",
@@ -87,7 +97,15 @@ export const AppearanceCard = () => {
           </label>
         ))}
       </div>
-      <Segmented name="scene" legend="Scene" options={sceneNames} labels={sceneLabels} value={theme.scene} onChoose={(scene) => choose({ ...theme, scene })} />
+      <div role="radiogroup" aria-label="Scene" className="looks">
+        {sceneNames.map((scene) => (
+          <label key={scene} className="look">
+            <input type="radio" name="scene" className="sr-only" checked={theme.scene === scene} onChange={() => choose({ ...theme, scene })} />
+            <span aria-hidden="true" className="look-preview scene-swatch" style={{ background: `var(--scene-swatch-${scene})` }} />
+            <span className="look-name t-footnote">{sceneLabels[scene]}</span>
+          </label>
+        ))}
+      </div>
       <Segmented name="motion" legend="Motion" options={motionPreferences} labels={motionLabels} value={theme.motion} onChoose={(motion) => choose({ ...theme, motion })} />
 
       {!roomLooks.includes(theme.look) && (

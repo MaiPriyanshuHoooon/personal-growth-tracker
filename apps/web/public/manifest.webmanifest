@@ -3,7 +3,7 @@
   "short_name": "Growth",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#0b0a18",
-  "background_color": "#0b0a18",
+  "theme_color": "#0a0614",
+  "background_color": "#0a0614",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

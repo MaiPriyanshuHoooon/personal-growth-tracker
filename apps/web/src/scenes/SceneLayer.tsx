@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { Scene } from "../lib/theme";
-import type { SceneMode } from "./gating";
-import { createCanvasRenderer, type SceneRenderer } from "./canvasRenderer";
-import { seasonFor } from "./season";
+import type { SceneSettings } from "./gating";
+import { createFallbackRenderer as defaultFallback } from "./fallback2d";
+import { createGlRenderer, supportsWebGL as defaultSupportsWebGL } from "./gl";
+import { resolveScene } from "./registry";
+import type { RenderOptions, SceneRenderer } from "./types";
+
+const stillSeconds = 37;
 
 type Props = {
   scene: Scene;
-  mode: SceneMode;
-  createRenderer?: (canvas: HTMLCanvasElement, scene: Scene) => SceneRenderer;
+  settings: SceneSettings;
+  createRenderer?: (canvas: HTMLCanvasElement, options: RenderOptions) => SceneRenderer;
+  createFallbackRenderer?: (canvas: HTMLCanvasElement, options: RenderOptions) => SceneRenderer;
+  supportsWebGL?: () => boolean;
 };
 
 const whenIdle = (task: () => void) => {
@@ -19,43 +25,60 @@ const whenIdle = (task: () => void) => {
   return () => window.clearTimeout(handle);
 };
 
-export const SceneLayer = ({ scene, mode, createRenderer = createCanvasRenderer }: Props) => {
+export const SceneLayer = ({
+  scene,
+  settings,
+  createRenderer = createGlRenderer,
+  createFallbackRenderer = defaultFallback,
+  supportsWebGL = defaultSupportsWebGL,
+}: Props) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
-  const animated = mode === "animated" && scene !== "calm";
-  const live = animated && ready;
+  const [lost, setLost] = useState(false);
+  const world = resolveScene(scene, new Date());
+  const { mode, density, speed, fps } = settings;
 
   useEffect(() => {
-    if (!animated) return;
-    const cancel = whenIdle(() => setReady(true));
-    return () => {
-      cancel();
-      setReady(false);
-    };
-  }, [animated]);
+    if (!world || ready) return;
+    return whenIdle(() => setReady(true));
+  }, [world, ready]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!live || !canvas) return;
-    const renderer = createRenderer(canvas, scene);
+    if (!ready || !canvas || !world) return;
+    const options: RenderOptions = { scene: world, density, speed, fps };
+    const renderer = (lost || !supportsWebGL() ? createFallbackRenderer : createRenderer)(canvas, options);
+    const onLost = () => setLost(true);
+    canvas.addEventListener("webglcontextlost", onLost);
     const visible = () => document.visibilityState !== "hidden";
     const sync = () => (visible() ? renderer.start() : renderer.stop());
-    if (visible()) renderer.start();
-    document.addEventListener("visibilitychange", sync);
+    if (mode === "still") renderer.renderFrame(stillSeconds);
+    else {
+      if (visible()) renderer.start();
+      document.addEventListener("visibilitychange", sync);
+    }
     return () => {
+      canvas.removeEventListener("webglcontextlost", onLost);
       document.removeEventListener("visibilitychange", sync);
       renderer.stop();
+      renderer.dispose();
     };
-  }, [live, scene, createRenderer]);
+  }, [ready, lost, world, mode, density, speed, fps, createRenderer, createFallbackRenderer, supportsWebGL]);
 
-  if (scene === "calm") return null;
-  const season = scene === "seasons" ? seasonFor(new Date()) : undefined;
-
-  if (!animated) return <div data-testid="scene-static" data-scene={scene} data-season={season} className="scene" aria-hidden="true" />;
+  if (!world) return null;
 
   return (
-    <div data-scene={scene} data-season={season} className="scene" aria-hidden="true">
-      {live && <canvas ref={canvasRef} aria-hidden="true" />}
+    <div
+      data-testid="scene-layer"
+      data-scene={scene}
+      data-scene-mode={mode}
+      data-density={density}
+      className="scene"
+      style={{ background: `var(--scene-swatch-${world})` }}
+      aria-hidden="true"
+    >
+      {ready && <canvas key={`${world}-${mode}-${density}-${speed}-${fps}-${lost}`} ref={canvasRef} aria-hidden="true" />}
+      <div data-testid="scene-scrim" className="scene-scrim" aria-hidden="true" />
     </div>
   );
 };

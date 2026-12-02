@@ -13,6 +13,17 @@ const looks = [
 ] as const;
 const rooms = looks.filter(([, look]) => ["spruce", "ember", "violet", "crimson"].includes(look));
 const plain = looks.filter(([, look]) => ["system", "graphite", "casefile"].includes(look));
+const scenes = [
+  ["Calm", "calm"],
+  ["Seasonal", "seasonal"],
+  ["Winter", "winter"],
+  ["Autumn", "autumn"],
+  ["Spring", "spring"],
+  ["Monsoon", "monsoon"],
+  ["Ocean", "ocean"],
+  ["Aurora", "aurora"],
+  ["Cosmos", "cosmos"],
+] as const;
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
 
 const themeGroup = () => within(screen.getByRole("radiogroup", { name: "Theme" }));
@@ -66,8 +77,37 @@ describe("AppearanceCard", () => {
   it.each(looks)("Scene and Motion stay available with %s", (name) => {
     render(<AppearanceCard />);
     pickLook(name);
-    expect(within(group("Scene")!).getAllByRole("radio")).toHaveLength(5);
+    expect(within(group("Scene")!).getAllByRole("radio")).toHaveLength(scenes.length);
     expect(within(group("Motion")!).getAllByRole("radio")).toHaveLength(3);
+  });
+
+  it("lists the nine scenes in picker order", () => {
+    render(<AppearanceCard />);
+    const names = within(group("Scene")!)
+      .getAllByRole("radio")
+      .map((radio) => radio.closest("label")?.textContent?.trim());
+    expect(names).toEqual(scenes.map(([name]) => name));
+  });
+
+  it.each(scenes)("the %s scene option has a %s preview swatch", (name, scene) => {
+    render(<AppearanceCard />);
+    const label = within(group("Scene")!).getByRole("radio", { name: exact(name) }).closest("label");
+    const swatch = label?.querySelector<HTMLElement>(".scene-swatch");
+    expect(swatch?.getAttribute("aria-hidden")).toBe("true");
+    expect(swatch?.style.background).toBe(`var(--scene-swatch-${scene})`);
+  });
+
+  it.each(scenes.filter(([, scene]) => scene !== "calm"))("choosing %s persists scene %s", (name, scene) => {
+    render(<AppearanceCard />);
+    fireEvent.click(within(group("Scene")!).getByRole("radio", { name: exact(name) }));
+    expect(saved()).toEqual({ look: "violet", accent: "spruce", scene, motion: "full" });
+    expect(document.documentElement.getAttribute("data-scene")).toBe(scene);
+  });
+
+  it("restores an old saved seasons scene as Seasonal", () => {
+    localStorage.setItem("pgt-theme", JSON.stringify({ look: "violet", accent: "spruce", scene: "seasons", motion: "full" }));
+    render(<AppearanceCard />);
+    expect((within(group("Scene")!).getByRole("radio", { name: exact("Seasonal") }) as HTMLInputElement).checked).toBe(true);
   });
 
   it.each(looks)("choosing %s persists look %s to pgt-theme", (name, look) => {
