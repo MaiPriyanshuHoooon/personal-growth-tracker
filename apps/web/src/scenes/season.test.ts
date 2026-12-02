@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seasonFor, suggestedAccent } from "./season";
+import { seasonFor } from "./season";
 
 const seasonCases = [
   ["2026-01-15T06:00:00Z", "winter"],
@@ -33,19 +33,5 @@ const seasonCases = [
 describe("seasonFor", () => {
   it.each(seasonCases)("%s is %s in IST", (instant, season) => {
     expect(seasonFor(new Date(instant))).toBe(season);
-  });
-});
-
-const accentCases = [
-  ["ocean", "azure"],
-  ["calm", null],
-  ["autumn", null],
-  ["spring", null],
-  ["aurora", null],
-] as const;
-
-describe("suggestedAccent", () => {
-  it.each(accentCases)("%s suggests %s", (scene, accent) => {
-    expect(suggestedAccent(scene)).toBe(accent);
   });
 });

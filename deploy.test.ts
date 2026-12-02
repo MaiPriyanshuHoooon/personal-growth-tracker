@@ -166,18 +166,18 @@ describe("vercel.json security headers for /(.*)", () => {
   });
 
   it.each([
-    ["no saved theme", null, "dark", "violet", "spruce"],
-    ["look system", { look: "system", accent: "azure" }, null, null, "azure"],
-    ["look graphite", { look: "graphite", accent: "ember" }, "dark", null, "ember"],
-    ["look casefile", { look: "casefile", accent: "violet" }, "light", null, "violet"],
+    ["no saved theme", null, "dark", "crimson", "crimson"],
+    ["look system", { look: "system", accent: "azure" }, null, null, "mono"],
+    ["look graphite", { look: "graphite", accent: "ember" }, "dark", null, "mono"],
+    ["look casefile", { look: "casefile", accent: "violet" }, "light", null, "mono"],
     ["look spruce", { look: "spruce" }, "dark", "spruce", "spruce"],
-    ["look ember", { look: "ember" }, "dark", "ember", "spruce"],
-    ["look violet", { look: "violet" }, "dark", "violet", "spruce"],
-    ["look crimson", { look: "crimson" }, "dark", "crimson", "spruce"],
-    ["old mode light", { mode: "light", accent: "azure" }, "light", null, "azure"],
-    ["old mode dark", { mode: "dark", accent: "azure" }, "dark", null, "azure"],
-    ["old mode system", { mode: "system", accent: "azure" }, null, null, "azure"],
-    ["unknown look", { look: "<script>", mode: "light" }, "dark", "violet", "spruce"],
+    ["look ember", { look: "ember" }, "dark", "ember", "ember"],
+    ["look violet", { look: "violet" }, "dark", "violet", "violet"],
+    ["look crimson", { look: "crimson" }, "dark", "crimson", "crimson"],
+    ["old mode light", { mode: "light", accent: "azure" }, "light", null, "mono"],
+    ["old mode dark", { mode: "dark", accent: "azure" }, "dark", null, "mono"],
+    ["old mode system", { mode: "system", accent: "azure" }, null, null, "mono"],
+    ["unknown look", { look: "<script>", mode: "light" }, "dark", "crimson", "crimson"],
   ] as const)("index.html pre-paint script handles %s", (_name, saved, mode, room, accent) => {
     const html = read("apps/web/index.html");
     const script = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";

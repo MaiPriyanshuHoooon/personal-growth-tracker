@@ -190,6 +190,7 @@ export const accents = {
   ember: accent("#ff8a3d", "#e8412c", ["#c4440f", "#a8360a", "#ffffff"], ["#ff8a3d", "#ffa467", "#1d1d1f"]),
   violet: accent("#bf5af2", "#5e5ce6", ["#7a3fd1", "#6228b0", "#ffffff"], ["#bf5af2", "#d08cff", "#1d1d1f"]),
   crimson: accent("#ff6b6b", "#c81e3a", ["#c81e3a", "#a3152e", "#ffffff"], ["#ff6b6b", "#ff8e8e", "#1d1d1f"]),
+  mono: accent("#f5f5f7", "#1d1d1f", ["#1d1d1f", "#000000", "#ffffff"], ["#f5f5f7", "#ffffff", "#1d1d1f"]),
 } as const;
 
 const luminance = (hex: string) => {
@@ -378,7 +379,6 @@ export const rooms = {
 export const sceneWorlds = {
   calm: { sky: ["#2a2a33", "#1c1c22", "#121216"], particle: "#ffffff" },
   autumn: { sky: ["#6a2f3a", "#d2713a", "#f2b35c"], particle: "#e0812e" },
-  spring: { sky: ["#c9b8e8", "#f4c6d6", "#fde7d8"], particle: "#ffc2d1" },
   ocean: { sky: ["#f7a35c", "#d4627a", "#0b3a52"], particle: "#ffe2b0" },
   aurora: { sky: ["#050a1c", "#0f4a46", "#3a2a78"], particle: "#7dffc8" },
 } as const;

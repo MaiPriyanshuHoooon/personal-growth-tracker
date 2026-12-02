@@ -11,16 +11,13 @@ const looks = [
   ["Violet", "violet"],
   ["Crimson", "crimson"],
 ] as const;
-const rooms = looks.filter(([, look]) => ["spruce", "ember", "violet", "crimson"].includes(look));
-const plain = looks.filter(([, look]) => ["system", "graphite", "casefile"].includes(look));
 const scenes = [
   ["Calm", "calm"],
   ["Autumn", "autumn"],
-  ["Spring", "spring"],
   ["Ocean", "ocean"],
   ["Aurora", "aurora"],
 ] as const;
-const removedScenes = ["seasonal", "winter", "monsoon", "cosmos", "seasons"] as const;
+const removedScenes = ["seasonal", "winter", "monsoon", "cosmos", "seasons", "spring"] as const;
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
 
 const themeGroup = () => within(screen.getByRole("radiogroup", { name: "Theme" }));
@@ -45,9 +42,15 @@ describe("AppearanceCard", () => {
     expect(themeGroup().getByRole("radio", { name: exact(name) })).toBeDefined();
   });
 
-  it("starts on Violet with Accent hidden", () => {
+  it("starts on Crimson", () => {
     render(<AppearanceCard />);
-    expect((themeGroup().getByRole("radio", { name: exact("Violet") }) as HTMLInputElement).checked).toBe(true);
+    expect((themeGroup().getByRole("radio", { name: exact("Crimson") }) as HTMLInputElement).checked).toBe(true);
+    expect(group("Accent")).toBeNull();
+  });
+
+  it.each(looks)("%s never shows an Accent control", (name) => {
+    render(<AppearanceCard />);
+    pickLook(name);
     expect(group("Accent")).toBeNull();
   });
 
@@ -57,20 +60,6 @@ describe("AppearanceCard", () => {
     expect(screen.queryByRole("radio", { name: exact("Dark") })).toBeNull();
   });
 
-  it.each(rooms)("choosing %s hides the Accent control", (name) => {
-    localStorage.setItem("pgt-theme", JSON.stringify({ look: "graphite", accent: "azure", scene: "calm", motion: "full" }));
-    render(<AppearanceCard />);
-    expect(group("Accent")).not.toBeNull();
-    pickLook(name);
-    expect(group("Accent")).toBeNull();
-  });
-
-  it.each(plain)("choosing %s shows the Accent control with five accents", (name) => {
-    render(<AppearanceCard />);
-    pickLook(name);
-    expect(within(group("Accent")!).getAllByRole("radio")).toHaveLength(5);
-  });
-
   it.each(looks)("Scene and Motion stay available with %s", (name) => {
     render(<AppearanceCard />);
     pickLook(name);
@@ -78,7 +67,7 @@ describe("AppearanceCard", () => {
     expect(within(group("Motion")!).getAllByRole("radio")).toHaveLength(3);
   });
 
-  it("lists the five scenes in picker order", () => {
+  it("lists the four scenes in picker order", () => {
     render(<AppearanceCard />);
     const names = within(group("Scene")!)
       .getAllByRole("radio")
@@ -94,23 +83,23 @@ describe("AppearanceCard", () => {
     expect(swatch?.style.background).toBe(`var(--scene-swatch-${scene})`);
   });
 
-  it.each(scenes.filter(([, scene]) => scene !== "calm"))("choosing %s persists scene %s", (name, scene) => {
+  it.each(scenes.filter(([, scene]) => scene !== "autumn"))("choosing %s persists scene %s", (name, scene) => {
     render(<AppearanceCard />);
     fireEvent.click(within(group("Scene")!).getByRole("radio", { name: exact(name) }));
-    expect(saved()).toEqual({ look: "violet", accent: "spruce", scene, motion: "full" });
+    expect(saved()).toEqual({ look: "crimson", scene, motion: "full" });
     expect(document.documentElement.getAttribute("data-scene")).toBe(scene);
   });
 
-  it.each(removedScenes)("restores a removed saved %s scene as Calm", (scene) => {
+  it.each(removedScenes)("restores a removed saved %s scene as Autumn", (scene) => {
     localStorage.setItem("pgt-theme", JSON.stringify({ look: "violet", accent: "spruce", scene, motion: "full" }));
     render(<AppearanceCard />);
-    expect((within(group("Scene")!).getByRole("radio", { name: exact("Calm") }) as HTMLInputElement).checked).toBe(true);
+    expect((within(group("Scene")!).getByRole("radio", { name: exact("Autumn") }) as HTMLInputElement).checked).toBe(true);
   });
 
   it.each(looks)("choosing %s persists look %s to pgt-theme", (name, look) => {
     render(<AppearanceCard />);
     pickLook(name);
-    expect(saved()).toEqual({ look, accent: "spruce", scene: "calm", motion: "full" });
+    expect(saved()).toEqual({ look, scene: "autumn", motion: "full" });
   });
 
   it.each([
@@ -125,21 +114,30 @@ describe("AppearanceCard", () => {
     expect(document.documentElement.getAttribute("data-room")).toBe(room);
   });
 
-  it("keeps accent, scene and motion when the theme changes", () => {
+  it("keeps scene and motion when the theme changes", () => {
     render(<AppearanceCard />);
     pickLook("Graphite");
-    fireEvent.click(within(group("Accent")!).getByRole("radio", { name: exact("Ember") }));
     fireEvent.click(within(group("Scene")!).getByRole("radio", { name: exact("Aurora") }));
     fireEvent.click(within(group("Motion")!).getByRole("radio", { name: exact("Reduced") }));
     pickLook("Crimson");
-    expect(saved()).toEqual({ look: "crimson", accent: "ember", scene: "aurora", motion: "reduced" });
+    expect(saved()).toEqual({ look: "crimson", scene: "aurora", motion: "reduced" });
   });
 
   it("restores a saved theme on first render", () => {
     localStorage.setItem("pgt-theme", JSON.stringify({ look: "casefile", accent: "azure", scene: "ocean", motion: "off" }));
     render(<AppearanceCard />);
     expect((themeGroup().getByRole("radio", { name: exact("Case File") }) as HTMLInputElement).checked).toBe(true);
-    expect((within(group("Accent")!).getByRole("radio", { name: exact("Azure") }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it.each([
+    ["Graphite", "graphite", "mono"],
+    ["Case File", "casefile", "mono"],
+    ["System", "system", "mono"],
+    ["Ember", "ember", "ember"],
+  ] as const)("choosing %s sets data-accent=%s", (name, _look, accent) => {
+    render(<AppearanceCard />);
+    pickLook(name);
+    expect(document.documentElement.getAttribute("data-accent")).toBe(accent);
   });
 
   it("restores an old saved light mode as Case File", () => {

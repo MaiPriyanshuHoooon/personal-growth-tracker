@@ -16,7 +16,7 @@ const { contrastRatio } = tokens;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const modeNames = ["light", "dark"] as const;
-const accentNames = ["azure", "spruce", "ember", "violet", "crimson"] as const;
+const accentNames = ["azure", "spruce", "ember", "violet", "crimson", "mono"] as const;
 const statusNames = ["good", "warn", "risk", "bad"] as const;
 const roomNames = ["spruce", "ember", "violet", "crimson"] as const;
 
@@ -146,6 +146,7 @@ const gradients = {
   ember: { from: "#ff8a3d", to: "#e8412c" },
   violet: { from: "#bf5af2", to: "#5e5ce6" },
   crimson: { from: "#ff6b6b", to: "#c81e3a" },
+  mono: { from: "#f5f5f7", to: "#1d1d1f" },
 } as const;
 
 const roomShared = {
@@ -441,7 +442,7 @@ describe("rooms", () => {
 });
 
 describe("accents", () => {
-  it("has exactly the five accents", () => {
+  it("has exactly the six accents", () => {
     expect(Object.keys(accents()).sort()).toEqual([...accentNames].sort());
   });
 
@@ -766,14 +767,14 @@ describe("toCss", () => {
     expect(swatch).toContain(roomValues[room].to);
   });
 
-  it.each(["--swatch-graphite", "--swatch-casefile", "--scene-swatch-calm", "--scene-swatch-autumn", "--scene-swatch-spring", "--scene-swatch-ocean", "--scene-swatch-aurora"])(
+  it.each(["--swatch-graphite", "--swatch-casefile", "--scene-swatch-calm", "--scene-swatch-autumn", "--scene-swatch-ocean", "--scene-swatch-aurora"])(
     ":root emits %s",
     (name) => {
       expect(squash(declsFor(":root")[name])).not.toBe("");
     },
   );
 
-  it.each(["seasonal", "winter", "monsoon", "cosmos"])("drops the removed %s scene from sceneWorlds and the swatches", (scene) => {
+  it.each(["seasonal", "winter", "monsoon", "cosmos", "spring"])("drops the removed %s scene from sceneWorlds and the swatches", (scene) => {
     expect(Object.keys(tokens.sceneWorlds)).not.toContain(scene);
     expect(declsFor(":root")[`--scene-swatch-${scene}`]).toBeUndefined();
   });

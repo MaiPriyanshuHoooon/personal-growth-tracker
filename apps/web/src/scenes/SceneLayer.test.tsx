@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { SceneLayer } from "./SceneLayer";
 import type { Scene } from "../lib/theme";
 
-const worlds = ["autumn", "spring", "ocean", "aurora"] as const;
+const worlds = ["autumn", "ocean", "aurora"] as const;
 const full = { mode: "animated", density: 1, speed: 1, fps: 30 } as const;
 const reduced = { mode: "animated", density: 0.4, speed: 0.5, fps: 24 } as const;
 const still = { mode: "still", density: 1, speed: 0, fps: 0 } as const;
@@ -174,7 +174,7 @@ describe("SceneLayer", () => {
 
   it.each([
     ["aurora", "ocean"],
-    ["spring", "autumn"],
+    ["ocean", "autumn"],
     ["ocean", "aurora"],
   ] as const)("changing %s to %s disposes the old renderer and creates a new one", (first, next) => {
     const { gl, props } = stubFactories();
@@ -214,7 +214,7 @@ describe("SceneLayer", () => {
   it("never starts when hidden before first paint completes", () => {
     const { gl, props } = stubFactories();
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-    render(show("spring", full, props));
+    render(show("autumn", full, props));
     runIdle();
     expect(gl.renderer.start).not.toHaveBeenCalled();
     setVisibility("visible");

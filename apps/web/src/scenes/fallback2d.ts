@@ -7,7 +7,6 @@ type Spec = { count: number; vx: number; vy: number; sway: number; size: number;
 
 const specs: Record<World, Spec> = {
   autumn: { count: 36, vx: 0.015, vy: 0.04, sway: 0.05, size: 7, shape: "petal", alpha: 0.85, ridges: 2, ribbons: false, waves: false },
-  spring: { count: 40, vx: 0.012, vy: 0.03, sway: 0.05, size: 6, shape: "petal", alpha: 0.85, ridges: 3, ribbons: false, waves: false },
   ocean: { count: 14, vx: 0.004, vy: 0, sway: 0.01, size: 1.5, shape: "dot", alpha: 0.5, ridges: 0, ribbons: false, waves: true },
   aurora: { count: 70, vx: 0, vy: 0, sway: 0, size: 1.4, shape: "dot", alpha: 0.9, ridges: 1, ribbons: true, waves: false },
 };

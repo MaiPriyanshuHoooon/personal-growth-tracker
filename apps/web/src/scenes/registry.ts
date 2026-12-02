@@ -7,7 +7,6 @@ export const resolveScene: (scene: Scene, date?: Date) => World | null = (scene)
 
 const loaders: Record<World, () => Promise<WorldModule>> = {
   autumn: () => import("./worlds/autumn"),
-  spring: () => import("./worlds/spring"),
   ocean: () => import("./worlds/ocean"),
   aurora: () => import("./worlds/aurora"),
 };

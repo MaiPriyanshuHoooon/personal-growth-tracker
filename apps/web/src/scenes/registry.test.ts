@@ -3,12 +3,12 @@ import { sceneNames } from "../lib/theme";
 import { loaderFor, resolveScene } from "./registry";
 
 const someDay = new Date("2026-12-02T06:00:00Z");
-const worlds = ["autumn", "spring", "ocean", "aurora"] as const;
-const removed = ["seasonal", "winter", "monsoon", "cosmos"] as const;
+const worlds = ["autumn", "ocean", "aurora"] as const;
+const removed = ["seasonal", "winter", "monsoon", "cosmos", "spring"] as const;
 const worldFiles = Object.keys(import.meta.glob("./worlds/*.ts"));
 
 describe("scene registry", () => {
-  it("picker order is calm, then the four worlds", () => {
+  it("picker order is calm, then the three worlds", () => {
     expect(sceneNames).toEqual(["calm", ...worlds]);
   });
 
