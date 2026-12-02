@@ -1,46 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "../components/Button";
-import { MAX_BPM, MIN_BPM, beatTimes, clampTempo, tapTempo, type Beat } from "./tempo";
+import { MAX_BPM, MIN_BPM, clampTempo, tapTempo } from "./tempo";
+import { setBeatsPerBar, setBpm, startMetronome, stopMetronome, usePractice } from "./practiceStore";
 
-const LOOKAHEAD_S = 0.1;
-const TICK_MS = 25;
-const START_DELAY_S = 0.05;
 const TAP_RESET_MS = 2000;
 const BAR_LENGTHS = [2, 3, 4, 5, 6, 7];
 
-const click = (context: AudioContext, { time, accent }: Beat) => {
-  const oscillator = context.createOscillator();
-  const envelope = context.createGain();
-  oscillator.frequency.value = accent ? 1500 : 1000;
-  envelope.gain.setValueAtTime(0.0001, time);
-  envelope.gain.exponentialRampToValueAtTime(accent ? 0.8 : 0.5, time + 0.002);
-  envelope.gain.exponentialRampToValueAtTime(0.0001, time + 0.05);
-  oscillator.connect(envelope).connect(context.destination);
-  oscillator.start(time);
-  oscillator.stop(time + 0.06);
-};
-
 export const Metronome = () => {
-  const [bpm, setBpm] = useState(120);
-  const [draft, setDraft] = useState("120");
-  const [beatsPerBar, setBeatsPerBar] = useState(4);
-  const [running, setRunning] = useState(false);
-  const [activeBeat, setActiveBeat] = useState<number | null>(null);
-  const settings = useRef({ bpm, beatsPerBar });
+  const { bpm, beatsPerBar, running, activeBeat } = usePractice();
+  const [draft, setDraft] = useState(String(bpm));
   const taps = useRef<number[]>([]);
-  const release = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    settings.current = { bpm, beatsPerBar };
-  }, [bpm, beatsPerBar]);
-
-  useEffect(
-    () => () => {
-      release.current?.();
-      release.current = null;
-    },
-    [],
-  );
 
   const applyBpm = (value: number) => {
     const next = clampTempo(value);
@@ -56,42 +25,6 @@ export const Metronome = () => {
     taps.current = last !== undefined && now - last > TAP_RESET_MS ? [now] : [...taps.current, now].slice(-4);
     const tapped = tapTempo(taps.current);
     if (tapped !== null) applyBpm(tapped);
-  };
-
-  const start = () => {
-    const context = new AudioContext();
-    const timers = new Set<number>();
-    let grid = { ...settings.current, origin: context.currentTime + START_DELAY_S, next: 0 };
-    const schedule = () => {
-      const current = settings.current;
-      if (current.bpm !== grid.bpm || current.beatsPerBar !== grid.beatsPerBar) {
-        grid = { ...current, origin: grid.origin + (grid.next * 60) / grid.bpm, next: 0 };
-      }
-      for (const beat of beatTimes(grid.bpm, grid.beatsPerBar, grid.origin, context.currentTime + LOOKAHEAD_S, grid.next)) {
-        click(context, beat);
-        const timer = window.setTimeout(() => {
-          timers.delete(timer);
-          setActiveBeat(beat.beat);
-        }, Math.max(0, (beat.time - context.currentTime) * 1000));
-        timers.add(timer);
-        grid.next = beat.index + 1;
-      }
-    };
-    schedule();
-    const interval = window.setInterval(schedule, TICK_MS);
-    release.current = () => {
-      window.clearInterval(interval);
-      timers.forEach((timer) => window.clearTimeout(timer));
-      void context.close();
-    };
-    setRunning(true);
-  };
-
-  const stop = () => {
-    release.current?.();
-    release.current = null;
-    setRunning(false);
-    setActiveBeat(null);
   };
 
   return (
@@ -139,10 +72,7 @@ export const Metronome = () => {
           <select
             id="metronome-beats"
             value={beatsPerBar}
-            onChange={(event) => {
-              setBeatsPerBar(Number(event.target.value));
-              setActiveBeat(null);
-            }}
+            onChange={(event) => setBeatsPerBar(Number(event.target.value))}
             className="field-control"
           >
             {BAR_LENGTHS.map((length) => (
@@ -161,7 +91,7 @@ export const Metronome = () => {
         ))}
       </ol>
       <div className="metronome-row">
-        <Button onClick={running ? stop : start}>{running ? "Stop" : "Start"}</Button>
+        <Button onClick={running ? stopMetronome : startMetronome}>{running ? "Stop metronome" : "Start metronome"}</Button>
         <Button className="btn-quiet" onClick={tap}>
           Tap tempo
         </Button>

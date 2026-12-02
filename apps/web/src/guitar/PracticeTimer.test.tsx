@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { PracticeTimer } from "./PracticeTimer";
+import { resetPractice } from "./practiceStore";
 
 const clock = () => screen.getByRole("timer").textContent;
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -12,6 +13,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetPractice();
   vi.useRealTimers();
 });
 
@@ -27,6 +29,17 @@ describe("PracticeTimer", () => {
     press("Start");
     wait(seconds);
     expect(clock()).toBe(text);
+  });
+
+  it("keeps counting after unmount and remount", () => {
+    render(<PracticeTimer onComplete={vi.fn()} />);
+    press("Start");
+    wait(10);
+    cleanup();
+    wait(20);
+    render(<PracticeTimer onComplete={vi.fn()} />);
+    expect(clock()).toBe("00:30");
+    expect(screen.getByRole("button", { name: "Pause" })).toBeDefined();
   });
 
   it("pauses and resumes without losing time", () => {

@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { GlassCard } from "../components/GlassCard";
 import { logSession } from "../lib/api";
-import { ExercisesCard } from "./ExercisesCard";
+import { Button } from "../components/Button";
 import { Metronome } from "./Metronome";
 import { PracticeTimer } from "./PracticeTimer";
-import { RepertoireCard } from "./RepertoireCard";
+import { startMetronome, startTimer, usePractice } from "./practiceStore";
 import { TabViewer } from "./TabViewer";
 import { Tuner } from "./Tuner";
 import "./guitar.css";
@@ -42,22 +42,37 @@ const LoggedPractice = ({ onComplete }: { onComplete: (minutes: number) => void 
   );
 };
 
+const PracticeSession = ({ onComplete }: { onComplete: (minutes: number) => void }) => {
+  const { running, startedAt } = usePractice();
+
+  return (
+    <>
+      <LoggedPractice onComplete={onComplete} />
+      <Button
+        className="btn-quiet"
+        disabled={running && startedAt !== null}
+        onClick={() => {
+          startTimer();
+          startMetronome();
+        }}
+      >
+        Start both
+      </Button>
+      <Metronome />
+    </>
+  );
+};
+
 const ignore = () => undefined;
 
 const renderTool = (title: string, onPracticeComplete: (minutes: number) => void): ReactNode => {
   switch (title) {
-    case "Metronome":
-      return <Metronome />;
     case "Tuner":
       return <Tuner />;
-    case "Timer":
-      return <LoggedPractice onComplete={onPracticeComplete} />;
-    case "Tabs":
-      return <TabViewer />;
-    case "Repertoire":
-      return <RepertoireCard />;
+    case "Practice":
+      return <PracticeSession onComplete={onPracticeComplete} />;
     default:
-      return <ExercisesCard />;
+      return <TabViewer />;
   }
 };
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Metronome } from "./Metronome";
 import { installAudio } from "./audio.fixture";
+import { resetPractice } from "./practiceStore";
 
 const slider = () => screen.getByRole("slider", { name: "Tempo" }) as HTMLInputElement;
 const bpmInput = () => screen.getByRole("spinbutton", { name: "BPM" }) as HTMLInputElement;
@@ -15,6 +16,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetPractice();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -63,7 +65,7 @@ describe("Metronome", () => {
   it("schedules accented clicks ahead of time with a gain envelope", () => {
     const audio = installAudio();
     render(<Metronome />);
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start metronome" }));
     expect(audio.contexts).toHaveLength(1);
     audio.contexts[0]!.currentTime = 2;
     tick(25);
@@ -78,7 +80,7 @@ describe("Metronome", () => {
   it("lights the beat dot when its click sounds", () => {
     installAudio();
     render(<Metronome />);
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start metronome" }));
     tick(60);
     expect(dots()[0]!.getAttribute("aria-current")).toBe("true");
     expect(dots()[1]!.getAttribute("aria-current")).toBeNull();
@@ -87,22 +89,27 @@ describe("Metronome", () => {
   it("stops scheduling and closes audio on stop", () => {
     const audio = installAudio();
     render(<Metronome />);
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start metronome" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop metronome" }));
     expect(audio.contexts[0]!.close).toHaveBeenCalled();
     const scheduled = audio.clicks.length;
     audio.contexts[0]!.currentTime = 5;
     tick(200);
     expect(audio.clicks).toHaveLength(scheduled);
-    expect(screen.getByRole("button", { name: "Start" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Start metronome" })).toBeDefined();
   });
 
-  it("closes audio on unmount", () => {
+  it("keeps clicking after unmount and shows running again on remount", () => {
     const audio = installAudio();
     render(<Metronome />);
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start metronome" }));
     cleanup();
-    expect(audio.contexts[0]!.close).toHaveBeenCalled();
+    expect(audio.contexts[0]!.close).not.toHaveBeenCalled();
+    audio.contexts[0]!.currentTime = 5;
+    tick(25);
+    expect(audio.clicks.at(-1)!.start).toBeGreaterThan(4);
+    render(<Metronome />);
+    expect(screen.getByRole("button", { name: "Stop metronome" })).toBeDefined();
   });
 
   it.each([
