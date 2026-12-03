@@ -119,4 +119,6 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ✅ Select options readable on Windows (opaque option colours)
 - ✅ Phone layout: track rows, roadmap pager, chat composer above the tab bar
 - ✅ Chat assistant acts: roadmap edits, reschedule, trackers, cards, applications as in-chat proposals with Approve (Neon 0012 needed)
-- ⬜ Apply Neon migration 0012 + deploy (Priyanshu)
+- ✅ UI round: chat rename/delete menu, Bubble pop on errors, sidebar drop-downs, sakura photo scene with wind
+- ✅ Review + audit: add_week only into the last phase, failed turns store nothing, ≤3 proposals per reply, sidebar highlight
+- ✅ Neon migration 0012 applied, deployed 3 Dec 2026

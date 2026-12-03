@@ -11,14 +11,25 @@ Updated 3 Dec 2026 (session 4, cloud, branch `claude/theme-mobile-agent-fixes-p4
 - Tests: `npm test` → 3865 green; `cd apps/agents && uv run pytest` → 196 green. All AI calls in tests use fakes.
 - Pre-commit: typecheck, lint, `vitest related` on staged files, plus deploy/design-tokens tests when config or styles change. Full suite only in CI. CI runs the full suite on every push. Don't write RED tests while a commit hook runs (E028), and never pipe `git commit` into `tail` (it hides the exit code).
 
-## Session 4 (3 Dec 2026, cloud) — M10, merged into `main`, Neon 0012 applied, not deployed yet
+## Session 4 (3 Dec 2026, cloud + laptop) — M10 + UI round, Neon 0012 applied, deployed
 - Branch `claude/theme-mobile-agent-fixes-p4godn`. Tests: web 1646, API 1694, agents 215, all green.
 - Scenes: phones animate (gate `phone` setting), reduced density 0.75, 0.9× canvas under 768 px, 2D fallback with sun/sunset, leaves, petals, aurora ribbons (E038). New **Cherry blossom** scene (`worlds/sakura.ts`): gusty horizontal wind, streaks, tumbling petals. Inline theme script changed → CSP hash in `vercel.json` updated.
 - Windows select options readable (E039). Phone layout: track rows, roadmap pager, chat composer (E040).
 - Assistant agent (learn 077): chat agent has `propose_roadmap_changes`, `propose_reschedule`, `propose_track`, `propose_cards`, `propose_application`. API stores them as pending proposals linked to the conversation (`proposals.source_conversation_id`, kind `roadmap`), chat shows Approve/Dismiss cards, approve applies via `planning.applyRoadmapOps`. New chats start with "Use my data" on so the agent can see the roadmap.
 - Free: Gemini free tier through the existing agents service; ADK not added (see learn 077).
 - 3 Dec, laptop: fast-forwarded into `main` (`89f055e`), Neon `0012_assistant_roadmap_proposals` applied and checked (`proposals.source_conversation_id` uuid nullable, `proposal_kind` has `roadmap`, 13 migrations).
-- **Needs Priyanshu:** deploy to Vercel. Live Gemini smoke only with his OK.
+- 3 Dec, laptop, UI round (all browser-checked with a local mock API):
+  - Scenes animate at reduced density on data saver, battery saver and low memory; still only for reduced motion or motion off.
+  - Chat: "…" menu with Rename and Delete (glass alertdialog), rounder and more transparent bubbles, "Use my data" moved into the footer, HTTP 5xx phrases become "Couldn't reach the assistant".
+  - Errors in chat and the guitar coach offer Try again plus a **Bubble pop** mini-game (pure rules in `game/bubbleRules.ts`, learn 078). It fills the chat message area in liquid glass; in the coach card it is full screen.
+  - Sidebar: clicking a module opens its drop-down and moves the highlight; only a sub-module opens a page. Chat still opens straight away.
+  - Today drops the "Marked done / Undo" toast; Settings drops the old New track card.
+  - Sakura scene is a real photo (Unsplash, Redd Francisco) sampled in the shader with the canopy swaying in the wind and petals on top (learn 079). The 2D fallback still draws the old tree (tech-debt).
+  - Errors E041–E043.
+- Review + audit of `1c368e7..HEAD` before deploy: fixed add_week into an earlier phase (`791d4f6`), failed chat turns store nothing and replies keep ≤3 proposals (`b9fbe37`), sidebar highlight on plain pages (`461fd52`). Deferred items are in `docs/tech-debt.md`.
+- **Deployed 3 Dec 2026** (CLI, `4f5ba4d`): healthz 200; /api/tracks, /api/chat and /api/proposals 401; /, /chat and sw.js 200; CSP hash matches; sakura photo asset 200 (379 KB webp).
+- Open product call: new chats start with "Use my data" on.
+- Live Gemini smoke only with Priyanshu's OK.
 
 ## Session 3 (1 Dec 2026, laptop) — in progress
 - Done + deployed: Neon 0004–0009 applied, session 2 merged to `main` and deployed (CLI), `pgt-agents` Vercel project live (root `apps/agents`, git-connected, auto-deploys from `main`), sign-up allowlist (`ALLOWED_EMAILS`), Pool driver (transactions work), Gemini default `gemini-3.5-flash`, low thinking + 50 s agents timeout. Live Gemini smoke passed (3 calls).
