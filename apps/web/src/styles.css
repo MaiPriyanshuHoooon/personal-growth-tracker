@@ -219,8 +219,8 @@
     transition: color var(--t-fast) var(--ease);
   }
   .nav-item:hover { color: var(--label-1); }
-  .nav-item[aria-current="page"], .nav-item[data-active] { color: var(--label-1); }
-  .nav-item[aria-current="page"] .nav-icon svg, .nav-item[data-active] .nav-icon svg { color: var(--tint-strong); }
+  .nav-item[data-active] { color: var(--label-1); }
+  .nav-item[data-active] .nav-icon svg { color: var(--tint-strong); }
   .nav .brand-mark { box-shadow: none; }
   @media (max-width: 479px) {
     .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

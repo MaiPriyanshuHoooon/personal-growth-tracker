@@ -145,10 +145,11 @@ type NavProps = {
 const NavItem = ({ module, path, expandedId, onModule, onLink, onOpenThread }: NavProps & { module: AppModule }) => {
   const route = resolveRoute(path);
   const active = route?.module.id === module.id;
+  const selected = (expandedId ?? route?.module.id) === module.id;
   const Icon = module.icon;
   const inner = (
     <>
-      {active && <motion.span layoutId="nav-pill" transition={snappy} aria-hidden="true" className="pill" />}
+      {selected && <motion.span layoutId="nav-pill" transition={snappy} aria-hidden="true" className="pill" />}
       <span className="nav-icon">
         <Icon aria-hidden="true" />
       </span>
@@ -158,7 +159,7 @@ const NavItem = ({ module, path, expandedId, onModule, onLink, onOpenThread }: N
 
   if (module.subs.length === 0 && !module.history) {
     return (
-      <motion.a href={entryPath(module)} aria-current={active ? "page" : undefined} onClick={(event) => onLink(event, entryPath(module))} whileTap={{ scale: 0.94 }} transition={snappy} className="nav-item">
+      <motion.a href={entryPath(module)} aria-current={active ? "page" : undefined} data-active={selected || undefined} onClick={(event) => onLink(event, entryPath(module))} whileTap={{ scale: 0.94 }} transition={snappy} className="nav-item">
         {inner}
       </motion.a>
     );
@@ -171,7 +172,7 @@ const NavItem = ({ module, path, expandedId, onModule, onLink, onOpenThread }: N
         type="button"
         aria-expanded={expanded}
         aria-controls={`nav-sub-${module.id}`}
-        data-active={active || undefined}
+        data-active={selected || undefined}
         onClick={() => onModule(module)}
         whileTap={{ scale: 0.94 }}
         transition={snappy}
@@ -291,7 +292,7 @@ export const AppShell = () => {
 
   const onModule = (module: AppModule) => {
     if (phone()) return navigate(entryPath(module));
-    if (active !== module.id) {
+    if (module.history && active !== module.id) {
       setExpandedId(module.id);
       return navigate(entryPath(module));
     }
