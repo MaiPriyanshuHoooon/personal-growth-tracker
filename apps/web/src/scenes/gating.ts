@@ -18,15 +18,9 @@ const phone: SceneSettings = { mode: "animated", density: 0.7, speed: 0.85, fps:
 const still: SceneSettings = { mode: "still", density: 1, speed: 0, fps: 0 };
 
 export const sceneMode = (gate: SceneGate): SceneSettings => {
-  if (
-    gate.reducedMotion ||
-    gate.motionSetting === "off" ||
-    gate.saveData ||
-    gate.batterySaver ||
-    (gate.deviceMemory !== undefined && gate.deviceMemory <= 2)
-  )
-    return still;
-  if (gate.motionSetting === "reduced") return reduced;
+  if (gate.reducedMotion || gate.motionSetting === "off") return still;
+  const constrained = gate.saveData || gate.batterySaver || (gate.deviceMemory !== undefined && gate.deviceMemory <= 2);
+  if (constrained || gate.motionSetting === "reduced") return reduced;
   if (gate.narrowScreen === true) return phone;
   if (gate.hardwareConcurrency !== undefined && gate.hardwareConcurrency <= 4) return reduced;
   return full;
