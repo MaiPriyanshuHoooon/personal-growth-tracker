@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { TRACK_COLORS, TRACK_TEMPLATES, TrackCreate, TrackUpdate, type Track } from "@pgt/contracts";
+import { useEffect, useState, type FormEvent } from "react";
+import { TRACK_COLORS, TrackUpdate, type Track } from "@pgt/contracts";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { MetricsPanel } from "./MetricsPanel";
 import { TextField } from "./TextField";
-import { createTrack, deleteTrack, listTracks, updateTrack } from "../lib/api";
+import { deleteTrack, listTracks, updateTrack } from "../lib/api";
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -91,7 +91,9 @@ const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
             <Button type="submit" className="btn-sm" disabled={busy}>
               Save
             </Button>
-            <Button className="btn-sm" onClick={() => setPanel(null)}>Cancel</Button>
+            <Button className="btn-sm" onClick={() => setPanel(null)}>
+              Cancel
+            </Button>
           </div>
         </form>
       )}
@@ -99,10 +101,21 @@ const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
         <div className="track-panel stack-lg">
           <p className="t-subhead">This removes the track from your list.</p>
           <div className="track-actions">
-            <Button className="btn-sm" disabled={busy} onClick={() => run(async () => { await deleteTrack(track.id); onDeleted(track.id); })}>
+            <Button
+              className="btn-sm"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await deleteTrack(track.id);
+                  onDeleted(track.id);
+                })
+              }
+            >
               Delete track
             </Button>
-            <Button className="btn-sm" onClick={() => setPanel(null)}>Cancel</Button>
+            <Button className="btn-sm" onClick={() => setPanel(null)}>
+              Cancel
+            </Button>
           </div>
         </div>
       )}
@@ -119,107 +132,36 @@ const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
 export const TracksPage = () => {
   const [tracks, setTracks] = useState<Track[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [name, setName] = useState("");
-  const [template, setTemplate] = useState<Track["template"]>("course");
-  const [color, setColor] = useState<Track["color"]>("spruce");
-  const [nameError, setNameError] = useState("");
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     listTracks().then(setTracks, () => setLoadFailed(true));
   }, []);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const parsed = TrackCreate.safeParse({ name, template, color });
-    if (!parsed.success) {
-      setNameError("Give the track a name of up to 80 characters.");
-      nameRef.current?.focus();
-      return;
-    }
-    setNameError("");
-    setSaveFailed(false);
-    setSaving(true);
-    try {
-      const created = await createTrack(parsed.data);
-      setTracks((current) => [...(current ?? []), created]);
-      setName("");
-    } catch {
-      setSaveFailed(true);
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
-    <>
-      <GlassCard className="stack-lg settings-group">
-        <h2 className="t-headline">Tracks</h2>
-        {loadFailed && (
-          <p role="alert" className="field-error t-subhead">
-            Couldn't load your tracks. Try again in a moment.
-          </p>
-        )}
-        {tracks?.length === 0 && (
-          <p role="status" className="t-subhead c-2">
-            No tracks yet. Add your first one below.
-          </p>
-        )}
-        {tracks && tracks.length > 0 && (
-          <ul aria-label="Tracks" className="rows">
-            {tracks.map((track) => (
-              <TrackRow
-                key={track.id}
-                track={track}
-                onUpdated={(updated) => setTracks((current) => current?.map((t) => (t.id === updated.id ? updated : t)) ?? null)}
-                onDeleted={(id) => setTracks((current) => current?.filter((t) => t.id !== id) ?? null)}
-              />
-            ))}
-          </ul>
-        )}
-      </GlassCard>
-
-      <GlassCard>
-        <form aria-label="New track" onSubmit={submit} noValidate className="stack-lg">
-          <h2 className="t-headline">New track</h2>
-          <TextField
-            ref={nameRef}
-            label="Name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            error={nameError}
-            autoComplete="off"
-          />
-          <div className="field">
-            <label htmlFor="track-template" className="field-label t-footnote">
-              Template
-            </label>
-            <select
-              id="track-template"
-              value={template}
-              onChange={(event) => setTemplate(event.target.value as Track["template"])}
-              className="field-control"
-            >
-              {TRACK_TEMPLATES.map((value) => (
-                <option key={value} value={value}>
-                  {capitalised(value)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <ColorPicker name="color" value={color} onChange={setColor} />
-          {saveFailed && (
-            <p role="alert" className="field-error t-subhead">
-              Couldn't save the track. Try again.
-            </p>
-          )}
-          <Button type="submit" disabled={saving} className="btn-sm">
-            Add track
-          </Button>
-        </form>
-      </GlassCard>
-    </>
+    <GlassCard className="stack-lg settings-group">
+      <h2 className="t-headline">Tracks</h2>
+      {loadFailed && (
+        <p role="alert" className="field-error t-subhead">
+          Couldn't load your tracks. Try again in a moment.
+        </p>
+      )}
+      {tracks?.length === 0 && (
+        <p role="status" className="t-subhead c-2">
+          No tracks yet.
+        </p>
+      )}
+      {tracks && tracks.length > 0 && (
+        <ul aria-label="Tracks" className="rows">
+          {tracks.map((track) => (
+            <TrackRow
+              key={track.id}
+              track={track}
+              onUpdated={(updated) => setTracks((current) => current?.map((t) => (t.id === updated.id ? updated : t)) ?? null)}
+              onDeleted={(id) => setTracks((current) => current?.filter((t) => t.id !== id) ?? null)}
+            />
+          ))}
+        </ul>
+      )}
+    </GlassCard>
   );
 };

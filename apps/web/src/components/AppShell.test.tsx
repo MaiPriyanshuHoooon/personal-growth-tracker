@@ -553,7 +553,6 @@ describe("AppShell: settings page", () => {
     ["Passkeys", () => main().findByRole("heading", { name: "Passkeys" })],
     ["Your data", () => main().findByRole("heading", { name: "Your data" })],
     ["Account", () => main().findByRole("heading", { name: "Account" })],
-    ["Add track", () => main().findByRole("button", { name: "Add track" })],
     ["Sign out", () => main().findByRole("button", { name: "Sign out" })],
     ["Download my data", () => main().findByText("Download my data")],
     ["Delete account", () => main().findByText("Delete account")],
