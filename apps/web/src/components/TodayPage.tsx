@@ -7,7 +7,6 @@ import { CountUp } from "./CountUp";
 import { GlassCard } from "./GlassCard";
 import { SkeletonCard } from "./SkeletonCard";
 import { TextField } from "./TextField";
-import { UndoToast } from "./UndoToast";
 import { Celebration, TickBurst } from "../delight/Celebrations";
 import { StreakFlame } from "../delight/StreakFlame";
 import { TASKS_CHANGED, completeTask, createTask, getDue, getInsightsSummary, getTasks, getToday, listTracks, uncompleteTask } from "../lib/api";
@@ -312,13 +311,11 @@ export const TodayPage = ({ today }: { today: string }) => {
   const [dueCards, setDueCards] = useState<Card[]>([]);
   const [error, setError] = useState("");
   const [savedOffline, setSavedOffline] = useState(false);
-  const [toastTaskId, setToastTaskId] = useState<string | null>(null);
   const [streak, setStreak] = useState(0);
   const [burst, setBurst] = useState<{ taskId: string; seed: number } | null>(null);
   const [selected, setSelected] = useState(today);
   const [celebration, setCelebration] = useState<number | null>(null);
   const [announced, setAnnounced] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const motionAllowed = useMotionAllowed();
 
   useEffect(() => {
@@ -343,7 +340,6 @@ export const TodayPage = ({ today }: { today: string }) => {
       (response) => setDueCards([...response.due].sort((a, b) => a.dueOn.localeCompare(b.dueOn)).slice(0, 3)),
       () => undefined,
     );
-    return () => clearTimeout(timer.current);
   }, [today]);
 
   useEffect(() => {
@@ -362,11 +358,6 @@ export const TodayPage = ({ today }: { today: string }) => {
       return { ...current, tasks, totals: totalsOf(tasks) };
     });
 
-  const closeToast = () => {
-    clearTimeout(timer.current);
-    setToastTaskId(null);
-  };
-
   const toggle = async (task: Task) => {
     const ticking = task.status !== "done";
     setError("");
@@ -383,9 +374,6 @@ export const TodayPage = ({ today }: { today: string }) => {
           if (motionAllowed()) setCelebration(seed);
         }
       }
-      setToastTaskId(task.id);
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setToastTaskId(null), 5000);
     }
     try {
       const saved = await (ticking ? completeTask(task.id) : uncompleteTask(task.id));
@@ -393,21 +381,7 @@ export const TodayPage = ({ today }: { today: string }) => {
       else setSavedOffline(true);
     } catch {
       setStatus(task.id, task.status);
-      closeToast();
       setError("Couldn't save that. Try again.");
-    }
-  };
-
-  const undo = async () => {
-    const id = toastTaskId;
-    closeToast();
-    if (!id) return;
-    setStatus(id, "open");
-    try {
-      if (!(await uncompleteTask(id))) setSavedOffline(true);
-    } catch {
-      setStatus(id, "done");
-      setError("Couldn't undo that. Try again.");
     }
   };
 
@@ -445,7 +419,6 @@ export const TodayPage = ({ today }: { today: string }) => {
         {savedOffline && <p className="t-subhead c-2">Saved offline — will sync</p>}
       </div>
       {celebration !== null && <Celebration seed={celebration} />}
-      <UndoToast message={toastTaskId !== null ? "Marked done" : null} onUndo={() => void undo()} />
     </>
   );
 };

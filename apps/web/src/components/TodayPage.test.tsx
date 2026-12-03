@@ -201,7 +201,8 @@ describe("TodayPage: optimistic tick", () => {
     expect(progress()).toContain("Study 75 of 85 min");
     expect(progress()).toContain("Tasks 1 of 2 done");
     await waitFor(() => expect(callsTo(fetchMock, "POST", completeUrl(LESSON.id))).toHaveLength(1));
-    expect(callsTo(fetchMock, "POST", uncompleteUrl(LESSON.id))).toHaveLength(0);
+    expect(callsTo(fetchMock, "POST", uncompleteUrl(LESSON.id))).toHaveLength(0);    expect(toast()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
   it("unticking a done task calls uncompleteTask directly without a toast", async () => {
@@ -260,53 +261,6 @@ describe("TodayPage: offline tick", () => {
   });
 });
 
-describe("TodayPage: undo toast", () => {
-  const tickRecall = async () => {
-    const fetchMock = await renderDay([RECALL, NOTES], {
-      [`POST ${completeUrl(RECALL.id)}`]: () => json({ ...RECALL, status: "done", completedAt: "2026-11-30T03:00:00.000Z" }),
-      [`POST ${uncompleteUrl(RECALL.id)}`]: () => json(RECALL),
-    });
-    fireEvent.click(box(RECALL.title));
-    return fetchMock;
-  };
-
-  it("after ticking shows a polite 'Marked done' toast with Undo", async () => {
-    await tickRecall();
-    const message = await screen.findByText("Marked done");
-    const region = message.closest('[aria-live="polite"]') as HTMLElement | null;
-    expect(region).not.toBeNull();
-    expect(within(region!).getByRole("button", { name: "Undo" })).toBeDefined();
-  });
-
-  it("Undo calls uncompleteTask, reverts the tick and closes the toast", async () => {
-    const fetchMock = await tickRecall();
-    await screen.findByText("Marked done");
-    await waitFor(() => expect(callsTo(fetchMock, "POST", completeUrl(RECALL.id))).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(checked(RECALL.title)).toBe("false");
-    expect(progress()).toContain("Tasks 0 of 2 done");
-    await waitFor(() => expect(callsTo(fetchMock, "POST", uncompleteUrl(RECALL.id))).toHaveLength(1));
-    await waitFor(() => expect(toast()).toBeNull());
-  });
-
-  it("auto-dismisses after 5 seconds, not before", async () => {
-    await renderDay([RECALL, NOTES], {
-      [`POST ${completeUrl(RECALL.id)}`]: () => json({ ...RECALL, status: "done", completedAt: "2026-11-30T03:00:00.000Z" }),
-    });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    fireEvent.click(box(RECALL.title));
-    await act(async () => {
-      for (let i = 0; i < 10; i += 1) await Promise.resolve();
-    });
-    expect(toast()).not.toBeNull();
-    act(() => vi.advanceTimersByTime(4900));
-    expect(toast()).not.toBeNull();
-    act(() => vi.advanceTimersByTime(200));
-    vi.useRealTimers();
-    await waitFor(() => expect(toast()).toBeNull());
-    expect(checked(RECALL.title)).toBe("true");
-  });
-});
 
 type MotionCase = [label: string, scene: Scene, motion: Motion, prefersReduced: boolean, variant: string | null];
 
