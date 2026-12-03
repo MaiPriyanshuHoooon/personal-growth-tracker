@@ -64,7 +64,7 @@ describe("ChatHistoryNav: rename and delete", () => {
       [`PATCH ${url(older.id)}`]: () => json({ ...older, title: "Rust notes" }),
     });
     options("Older chat");
-    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     const field = screen.getByRole("textbox", {
       name: "Chat name",
     }) as HTMLInputElement;
@@ -91,7 +91,7 @@ describe("ChatHistoryNav: rename and delete", () => {
   ])("%s keeps the old title without saving", async (_label, finish) => {
     const { fetchMock } = await renderNav();
     options("Older chat");
-    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     finish(screen.getByRole("textbox", { name: "Chat name" }));
     expect(await screen.findByRole("button", { name: "Older chat" })).toBeDefined();
     expect(callsTo(fetchMock, "PATCH", url(older.id))).toHaveLength(0);
@@ -105,22 +105,36 @@ describe("ChatHistoryNav: rename and delete", () => {
       [`DELETE ${url(target.id)}`]: () => new Response(null, { status: 204 }),
     });
     options(target.title);
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(callsTo(fetchMock, "DELETE", url(target.id))).toHaveLength(0);
-    const confirm = screen.getByRole("group", {
-      name: `Delete ${target.title}?`,
-    });
-    fireEvent.click(within(confirm).getByRole("button", { name: "Delete chat" }));
+    const confirm = screen.getByRole("alertdialog", { name: "Delete chat?" });
+    expect(confirm.textContent).toContain(target.title);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: target.title })).toBeNull());
     expect(callsTo(fetchMock, "DELETE", url(target.id))).toHaveLength(1);
     expect(onOpen.mock.calls.map((call) => call[0])).toEqual(opened);
   });
 
+  it("the dots open a menu with Rename and Delete that closes on Escape or a click outside", async () => {
+    await renderNav();
+    const dots = screen.getByRole("button", { name: "Options for Older chat" });
+    expect(dots.getAttribute("aria-haspopup")).toBe("menu");
+    fireEvent.click(dots);
+    expect(dots.getAttribute("aria-expanded")).toBe("true");
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Rename", "Delete"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(dots);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("cancelling a delete keeps the chat", async () => {
     const { fetchMock } = await renderNav();
     options("Older chat");
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Delete chat?" })).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Older chat" })).toBeDefined();
     expect(callsTo(fetchMock, "DELETE", url(older.id))).toHaveLength(0);
   });
@@ -134,13 +148,13 @@ describe("ChatHistoryNav: rename and delete", () => {
     });
     options("Older chat");
     if (action === "rename") {
-      fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
       const field = screen.getByRole("textbox", { name: "Chat name" });
       fireEvent.change(field, { target: { value: "New name" } });
       fireEvent.submit((field as HTMLInputElement).form!);
     } else {
-      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-      fireEvent.click(screen.getByRole("button", { name: "Delete chat" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+      fireEvent.click(within(screen.getByRole("alertdialog", { name: "Delete chat?" })).getByRole("button", { name: "Delete" }));
     }
     expect((await screen.findByRole("alert")).textContent).toBe(message);
     expect(screen.getByRole("button", { name: "Older chat" })).toBeDefined();

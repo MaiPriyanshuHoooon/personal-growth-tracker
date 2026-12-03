@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { Conversation } from "@pgt/contracts";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteConversation, listConversations, updateConversation } from "../lib/api";
 import { CONVERSATIONS_CHANGED } from "./conversationsChanged";
 import "./chat.css";
@@ -9,7 +10,7 @@ export { notifyConversationsChanged } from "./conversationsChanged";
 
 type Props = { activeId: string | null; onOpen: (id: string | null) => void };
 
-type RowMode = { id: string; mode: "menu" | "rename" | "confirm" } | null;
+type RowMode = { id: string; mode: "menu" | "rename" | "confirm"; anchor?: DOMRect } | null;
 
 export const ChatHistoryNav = ({ activeId, onOpen }: Props) => {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -34,7 +35,21 @@ export const ChatHistoryNav = ({ activeId, onOpen }: Props) => {
     };
   }, []);
 
+  const menu = useRef<HTMLDivElement>(null);
   const modeOf = (id: string) => (row?.id === id ? row.mode : null);
+  const confirming = row?.mode === "confirm" ? conversations.find((conversation) => conversation.id === row.id) : undefined;
+  const menuOpen = row?.mode === "menu";
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (menu.current?.contains(target) || (target instanceof Element && target.closest("[aria-haspopup='menu']"))) return;
+      setRow(null);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [menuOpen]);
 
   const rename = async (event: FormEvent<HTMLFormElement>, conversation: Conversation) => {
     event.preventDefault();
@@ -105,37 +120,77 @@ export const ChatHistoryNav = ({ activeId, onOpen }: Props) => {
                   type="button"
                   className="chat-history-more"
                   aria-label={`Options for ${conversation.title}`}
+                  aria-haspopup="menu"
                   aria-expanded={modeOf(conversation.id) === "menu"}
-                  onClick={() => setRow(modeOf(conversation.id) === "menu" ? null : { id: conversation.id, mode: "menu" })}
+                  onClick={(event) =>
+                    setRow(
+                      modeOf(conversation.id) === "menu" ? null : { id: conversation.id, mode: "menu", anchor: event.currentTarget.getBoundingClientRect() },
+                    )
+                  }
                 >
                   <MoreHorizontal aria-hidden="true" />
                 </button>
               </>
             )}
-            {modeOf(conversation.id) === "menu" && (
-              <div className="chat-history-actions">
-                <button type="button" className="chat-history-action t-footnote" onClick={() => setRow({ id: conversation.id, mode: "rename" })}>
-                  Rename
-                </button>
-                <button type="button" className="chat-history-action is-danger t-footnote" onClick={() => setRow({ id: conversation.id, mode: "confirm" })}>
-                  Delete
-                </button>
-              </div>
-            )}
-            {modeOf(conversation.id) === "confirm" && (
-              <div role="group" aria-label={`Delete ${conversation.title}?`} className="chat-history-actions">
-                <span className="t-footnote c-2">Delete for good?</span>
-                <button type="button" className="chat-history-action is-danger t-footnote" onClick={() => void remove(conversation)}>
-                  Delete chat
-                </button>
-                <button type="button" className="chat-history-action t-footnote" onClick={() => setRow(null)}>
-                  Cancel
-                </button>
-              </div>
-            )}
+            {modeOf(conversation.id) === "menu" &&
+              createPortal(
+                <div
+                  ref={menu}
+                  style={row?.anchor ? { top: row.anchor.bottom + 4, left: Math.max(8, row.anchor.right - 176) } : undefined}
+                  role="menu"
+                  aria-label={`Options for ${conversation.title}`}
+                  className="chat-menu"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setRow(null);
+                  }}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    autoFocus
+                    className="chat-menu-item t-callout"
+                    onClick={() => setRow({ id: conversation.id, mode: "rename" })}
+                  >
+                    <Pencil aria-hidden="true" />
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="chat-menu-item is-danger t-callout"
+                    onClick={() => setRow({ id: conversation.id, mode: "confirm" })}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Delete
+                  </button>
+                </div>,
+                document.body,
+              )}
           </li>
         ))}
       </ul>
+      {confirming &&
+        createPortal(
+          <div className="chat-dialog-backdrop" onPointerDown={(event) => event.target === event.currentTarget && setRow(null)}>
+            <div role="alertdialog" aria-modal="true" aria-labelledby="chat-delete-title" aria-describedby="chat-delete-body" className="chat-dialog">
+              <h2 id="chat-delete-title" className="t-headline">
+                Delete chat?
+              </h2>
+              <p id="chat-delete-body" className="t-subhead c-2">
+                This will delete <strong>{confirming.title}</strong> and its messages.
+              </p>
+              <div className="chat-dialog-actions">
+                <button type="button" autoFocus className="chat-dialog-button t-callout" onClick={() => setRow(null)}>
+                  Cancel
+                </button>
+                <button type="button" className="chat-dialog-button is-danger t-callout" onClick={() => void remove(confirming)}>
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
       {failure && (
         <p role="alert" className="t-footnote chat-error">
           {failure}
