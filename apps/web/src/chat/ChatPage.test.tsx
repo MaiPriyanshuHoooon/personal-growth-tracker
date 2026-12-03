@@ -198,9 +198,12 @@ describe("ChatPage: markdown", () => {
 });
 
 describe("ChatPage: Use my data", () => {
-  it("is an unchecked switch by default", async () => {
+  it("is an unchecked switch by default, sitting with the composer below the thread", async () => {
     await renderChat();
-    expect(screen.getByRole("switch", { name: "Use my data" }).getAttribute("aria-checked")).toBe("false");
+    const toggle = screen.getByRole("switch", { name: "Use my data" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(within(screen.getByRole("list", { name: "Conversation" }).parentElement!).queryByRole("switch")).toBeNull();
+    expect(toggle.parentElement!.contains(screen.getByRole("form", { name: "Send message" }))).toBe(true);
   });
 
   it.each([
