@@ -84,7 +84,7 @@ describe("CoachCard: conversation", () => {
     send("Hi");
     expect((await screen.findByRole("alert")).textContent).toMatch(message);
     expect(conversation().getByText(GREETING)).toBeDefined();
-    expect(screen.getByRole("region", { name: "Bubble pop" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Play Bubble pop" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Try again" })).toBeDefined();
   });
 });

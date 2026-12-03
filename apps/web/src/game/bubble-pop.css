@@ -1,6 +1,16 @@
 .bubble-game {
-  display: grid;
+  position: fixed;
+  inset: var(--s3);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
   gap: var(--s2);
+  padding: var(--s3);
+  border-radius: var(--r-sheet);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--edge-light) 8%, transparent), transparent 30%), color-mix(in srgb, var(--mat-pop) 10%, transparent);
+  backdrop-filter: blur(3px) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(3px) saturate(var(--lg-saturate));
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 40%, transparent) inset, 0 0 0 1px var(--hairline) inset, var(--shadow-card);
 }
 .bubble-hud {
   display: flex;
@@ -9,6 +19,28 @@
   gap: var(--s3);
   color: var(--label-1);
   font-variant-numeric: tabular-nums;
+}
+.bubble-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--label-1);
+  cursor: pointer;
+  background: color-mix(in srgb, var(--mat-pop) 40%, transparent);
+  box-shadow: 0 0 0 1px var(--hairline) inset;
+}
+.bubble-close svg {
+  width: 18px;
+  height: 18px;
+}
+.bubble-close:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 2px;
 }
 .bubble-combo {
   padding: 2px var(--s2);
@@ -31,11 +63,11 @@
 }
 .bubble-field {
   position: relative;
-  height: 200px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
   border-radius: var(--r-card);
-  background: radial-gradient(120% 90% at 50% 110%, var(--tint-fill), transparent 70%), color-mix(in srgb, var(--mat-pop) 18%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--edge-light) 14%, transparent) inset;
+  background: radial-gradient(120% 60% at 50% 115%, var(--tint-fill), transparent 70%);
   touch-action: manipulation;
   user-select: none;
 }
@@ -52,7 +84,7 @@
   );
   transition: opacity 300ms ease;
 }
-.bubble-field.is-frozen::after {
+.bubble-game.is-frozen .bubble-field::after {
   opacity: 1;
 }
 .bubble {
@@ -156,22 +188,20 @@
   -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate));
   box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 45%, transparent) inset, 0 0 0 1px var(--hairline) inset, var(--shadow-card);
 }
-.error-play-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
-}
-.error-play-head p {
+.error-play p {
   margin: 0;
 }
-.error-play-head .btn {
+.error-play-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.error-play-actions .btn {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
 }
-.error-play-head .btn svg {
+.error-play-actions .btn svg {
   width: var(--s4);
   height: var(--s4);
 }

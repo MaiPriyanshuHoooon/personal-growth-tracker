@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Heart } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Heart, X } from "lucide-react";
 import { comboMultiplier, levelOf, newGame, pop, step, type Bubble, type Game } from "./bubbleRules";
 import { useMotionAllowed } from "../lib/useMotionAllowed";
 import { Button } from "../components/Button";
@@ -31,18 +32,15 @@ const LABEL: Record<Bubble["kind"], string> = {
   ice: "Ice bubble, slows time",
 };
 
-export const BubblePop = () => {
-  const [game, setGame] = useState<Game | null>(null);
+type Flash = { x: number; y: number; text: string; key: number };
+
+export const BubblePop = ({ onClose }: { onClose: () => void }) => {
+  const [game, setGame] = useState<Game>(newGame);
   const [best, setBest] = useState(readBest);
-  const [flash, setFlash] = useState<{
-    x: number;
-    y: number;
-    text: string;
-    key: number;
-  } | null>(null);
+  const [flash, setFlash] = useState<Flash | null>(null);
   const field = useRef<HTMLDivElement>(null);
   const motionAllowed = useMotionAllowed();
-  const playing = game !== null && !game.over;
+  const playing = !game.over;
 
   useEffect(() => {
     if (!playing) return;
@@ -52,64 +50,64 @@ export const BubblePop = () => {
       const elapsed = Math.min(64, now - last);
       last = now;
       const box = { width: field.current?.clientWidth || 320, height: field.current?.clientHeight || 200 };
-      if (!document.hidden) setGame((current) => (current ? step(current, elapsed, now, { moving, random: Math.random, ...box }) : current));
+      if (!document.hidden) setGame((current) => step(current, elapsed, now, { moving, random: Math.random, ...box }));
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
   }, [playing, motionAllowed]);
 
   useEffect(() => {
-    if (game?.over && game.score > best) {
+    if (game.over && game.score > best) {
       setBest(game.score);
       saveBest(game.score);
     }
-  }, [game?.over, game?.score, best]);
+  }, [game.over, game.score, best]);
 
   const popBubble = (bubble: Bubble) => {
     setGame((current) => {
-      if (!current) return current;
       const next = pop(current, bubble.id, performance.now());
-      const gained = next.score - current.score;
-      setFlash({
-        x: bubble.x,
-        y: bubble.y,
-        text: bubble.kind === "thorn" ? "Ouch" : `+${gained}`,
-        key: bubble.id,
-      });
+      setFlash({ x: bubble.x, y: bubble.y, text: bubble.kind === "thorn" ? "Ouch" : `+${next.score - current.score}`, key: bubble.id });
       return next;
     });
   };
 
   const width = field.current?.clientWidth ?? 320;
-  const height = field.current?.clientHeight ?? 220;
-  const frozen = game !== null && game.frozenUntil > performance.now();
+  const height = field.current?.clientHeight ?? 200;
+  const frozen = game.frozenUntil > performance.now();
 
-  return (
-    <section aria-label="Bubble pop" className="bubble-game">
-      <div className="bubble-hud t-footnote">
-        <span>Score {game?.score ?? 0}</span>
-        <span>Level {levelOf(game?.score ?? 0)}</span>
-        {game && game.combo >= 3 && <span className="bubble-combo">Combo ×{comboMultiplier(game.combo)}</span>}
-        <span className="bubble-lives" aria-label={`${game?.lives ?? 3} lives`}>
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Bubble pop"
+      className={`bubble-game${frozen ? " is-frozen" : ""}`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+    >
+      <div className="bubble-hud t-callout">
+        <span>Score {game.score}</span>
+        <span>Level {levelOf(game.score)}</span>
+        {game.combo >= 3 && <span className="bubble-combo">Combo ×{comboMultiplier(game.combo)}</span>}
+        <span className="bubble-lives" aria-label={`${game.lives} lives`}>
           {[0, 1, 2].map((slot) => (
-            <Heart key={slot} aria-hidden="true" className={slot < (game?.lives ?? 3) ? "is-full" : ""} />
+            <Heart key={slot} aria-hidden="true" className={slot < game.lives ? "is-full" : ""} />
           ))}
         </span>
         <span className="c-2">Best {best}</span>
+        <button type="button" className="bubble-close" aria-label="Close game" autoFocus onClick={onClose}>
+          <X aria-hidden="true" />
+        </button>
       </div>
-      <div ref={field} className={`bubble-field${frozen ? " is-frozen" : ""}`}>
-        {game?.bubbles.map((bubble) => (
+      <div ref={field} className="bubble-field">
+        {game.bubbles.map((bubble) => (
           <button
             key={bubble.id}
             type="button"
             className="bubble"
             data-kind={bubble.kind}
             aria-label={LABEL[bubble.kind]}
-            style={{
-              width: bubble.size,
-              height: bubble.size,
-              transform: `translate3d(${bubble.x * width - bubble.size / 2}px, ${bubble.y * height - bubble.size / 2}px, 0)`,
-            }}
+            style={{ width: bubble.size, height: bubble.size, transform: `translate3d(${bubble.x * width - bubble.size / 2}px, ${bubble.y * height - bubble.size / 2}px, 0)` }}
             onPointerDown={(event) => {
               event.preventDefault();
               popBubble(bubble);
@@ -120,30 +118,22 @@ export const BubblePop = () => {
           />
         ))}
         {flash && (
-          <span
-            key={flash.key}
-            className="bubble-flash t-headline"
-            style={{
-              transform: `translate3d(${flash.x * width}px, ${flash.y * height}px, 0)`,
-            }}
-            aria-hidden="true"
-          >
+          <span key={flash.key} className="bubble-flash t-headline" style={{ transform: `translate3d(${flash.x * width}px, ${flash.y * height}px, 0)` }} aria-hidden="true">
             {flash.text}
           </span>
         )}
         {!playing && (
           <div className="bubble-start" aria-live="polite">
-            {game?.over && (
-              <p className="t-headline">
-                Score {game.score}
-                {game.score >= best && game.score > 0 ? " · new best" : ""}
-              </p>
-            )}
-            <p className="t-footnote c-2">Pop bubbles. Gold is 5, tiny is 3, ice slows time. Skip the thorns.</p>
-            <Button onClick={() => setGame(newGame())}>{game ? "Play again" : "Play Bubble pop"}</Button>
+            <p className="t-title2">
+              Score {game.score}
+              {game.score >= best && game.score > 0 ? " · new best" : ""}
+            </p>
+            <p className="t-subhead c-2">Gold is 5, tiny is 3, ice slows time. Skip the thorns. Bubbles bump each other.</p>
+            <Button onClick={() => setGame(newGame())}>Play again</Button>
           </div>
         )}
       </div>
-    </section>
+    </div>,
+    document.body,
   );
 };
