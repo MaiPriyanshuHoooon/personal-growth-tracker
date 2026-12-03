@@ -486,15 +486,12 @@ export const createPlanningService = (db: Db) => {
   const canApplyRoadmapOps = async (userId: string, ops: RoadmapOp[]) => {
     const plan = await getPlan(userId);
     if (!plan) return false;
-    const phaseCount = plan.phases.length + ops.filter((op) => op.op === "add_phase").length;
-    const weekCount = plan.weeks.length;
-    const phaseOk = (phase: number) => phase <= phaseCount;
-    const existingPhaseOk = (phase: number) => phase <= plan.phases.length;
-    const weekOk = (week: number) => week <= weekCount;
+    let lastPhase = plan.phases.length;
     return ops.every((op) => {
-      if (op.op === "update_phase" || op.op === "delete_phase") return existingPhaseOk(op.phase);
-      if (op.op === "add_week") return op.phase === undefined || phaseOk(op.phase);
-      if (op.op === "update_week" || op.op === "delete_week") return weekOk(op.week);
+      if (op.op === "add_phase") lastPhase += 1;
+      if (op.op === "update_phase" || op.op === "delete_phase") return op.phase <= plan.phases.length;
+      if (op.op === "add_week") return op.phase === undefined || op.phase === lastPhase;
+      if (op.op === "update_week" || op.op === "delete_week") return op.week <= plan.weeks.length;
       return true;
     });
   };

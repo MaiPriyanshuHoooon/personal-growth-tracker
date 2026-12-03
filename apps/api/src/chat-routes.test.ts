@@ -487,6 +487,13 @@ describe("assistant proposals", () => {
     ["a week that does not exist", [{ op: "update_week", week: 9, topics: "Nope" }]],
     ["a phase that does not exist", [{ op: "delete_phase", phase: 4 }]],
     ["a week added to a missing phase", [{ op: "add_week", topics: "Nope", phase: 3 }]],
+    [
+      "a week added to a phase that is not the last one",
+      [
+        { op: "add_phase", name: "Second" },
+        { op: "add_week", topics: "Nope", phase: 1 },
+      ],
+    ],
   ])("approving a roadmap proposal that names %s returns 404, changes nothing and stays pending", async (_label, ops) => {
     const before = await planOf();
     const { done: finished } = await proposeAndGet([roadmapProposal(ops)]);
