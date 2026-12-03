@@ -50,7 +50,8 @@ ROADMAP_DESCRIPTION = (
     "rename_plan(name); set_start_date(startDate YYYY-MM-DD, shifts every week); "
     "update_phase(phase, name?, targets?, checkpoint?); add_phase(name, targets?, checkpoint?) "
     "appends a phase at the end; delete_phase(phase) removes it with its weeks and tasks; "
-    "add_week(topics, phase?) appends a week at the end of the roadmap, so phase may only be the last phase (default) or one added just before in the same proposal; "
+    "add_week(topics, phase?) appends a week at the end of the roadmap, "
+    "so phase may only be the last phase (default) or one added just before in the same proposal; "
     "update_week(week, topics); delete_week(week). Phase and week numbers refer to the "
     "roadmap as it is now, before any of these ops."
 )
