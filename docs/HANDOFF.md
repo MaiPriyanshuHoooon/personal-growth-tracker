@@ -28,7 +28,7 @@ Updated 3 Dec 2026 (session 4, cloud, branch `claude/theme-mobile-agent-fixes-p4
   - Errors E041–E043.
 - Review + audit of `1c368e7..HEAD` before deploy: fixed add_week into an earlier phase (`791d4f6`), failed chat turns store nothing and replies keep ≤3 proposals (`b9fbe37`), sidebar highlight on plain pages (`461fd52`). Deferred items are in `docs/tech-debt.md`.
 - **Deployed 3 Dec 2026** (CLI, `4f5ba4d`): healthz 200; /api/tracks, /api/chat and /api/proposals 401; /, /chat and sw.js 200; CSP hash matches; sakura photo asset 200 (379 KB webp).
-- Open product call: new chats start with "Use my data" on.
+- Decided 3 Dec: new chats keep "Use my data" on by default (Priyanshu); the switch in the chat footer turns it off per chat.
 - Live Gemini smoke only with Priyanshu's OK.
 
 ## Session 3 (1 Dec 2026, laptop) — in progress

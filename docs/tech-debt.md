@@ -59,5 +59,4 @@
 - AI caps: failed runs don't count, and parallel sends can all pass `assertUnderCaps`. Reserve a run row before calling the agent.
 - Proposal cards: reschedule shows no task titles; the roadmap headline is the model's summary and can contradict the ops. Show the ops first and style `delete_*` as destructive.
 - Deleting a chat leaves its pending proposals approvable from `/proposals` (owner-scoped, not a leak).
-- New chats start with "Use my data" on, so the first message always sends your data to Gemini. Product call for Priyanshu.
 - Error dialogs (chat delete, Bubble pop) have no focus trap; consider native `<dialog>`.
