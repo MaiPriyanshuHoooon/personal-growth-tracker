@@ -2,13 +2,22 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ArrowUp } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
-import { ChatSend, type ChatMessage, type Conversation } from "@pgt/contracts";
-import { ApiError, createConversation, getConversation, streamChat, updateConversation } from "../lib/api";
+import { ChatSend, type ChatMessage, type Conversation, type Proposal } from "@pgt/contracts";
+import { ApiError, approveProposal, createConversation, getConversation, notifyTasksChanged, rejectProposal, streamChat, updateConversation } from "../lib/api";
+import { ProposalView, isShownProposal } from "../components/ProposalView";
 import { notifyConversationsChanged } from "./conversationsChanged";
 import "../interview/practice.css";
 import "./chat.css";
 
 const GENERIC_FAILURE = "Something went wrong. Try again.";
+const STALE_PROPOSAL = "That change no longer fits. Ask the assistant again.";
+
+const mergeProposals = (current: Proposal[], incoming: Proposal[]) => {
+  const byId = new Map(incoming.map((proposal) => [proposal.id, proposal]));
+  const kept = current.map((proposal) => byId.get(proposal.id) ?? proposal);
+  const known = new Set(current.map((proposal) => proposal.id));
+  return [...kept, ...incoming.filter((proposal) => !known.has(proposal.id))];
+};
 
 const failureMessage = (failure: unknown) => {
   if (failure instanceof ApiError && failure.status === 429) return "Daily AI limit reached. Try again tomorrow.";
@@ -73,6 +82,8 @@ type Props = { conversationId: string | null; onConversation: (id: string) => vo
 export const ChatPage = ({ conversationId, onConversation }: Props) => {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Shown[]>([]);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [deciding, setDeciding] = useState(false);
   const [streaming, setStreaming] = useState("");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,6 +105,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
       adopted.current = null;
       setConversation(null);
       setMessages([]);
+      setProposals([]);
       setStreaming("");
       setFailure("");
       return;
@@ -107,6 +119,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
         if (cancelled) return;
         setConversation(thread.conversation);
         setMessages(thread.messages);
+        setProposals(thread.proposals);
       })
       .catch(() => {
         if (!cancelled) setFailure(GENERIC_FAILURE);
@@ -118,7 +131,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
 
   useEffect(() => {
     threadEnd.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, streaming]);
+  }, [messages, streaming, proposals]);
 
   const toggleUseMyData = async () => {
     if (!conversation) return;
@@ -145,7 +158,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
     try {
       let id = conversationId;
       if (!id) {
-        const created = await createConversation(titleFrom(text));
+        const created = await createConversation(titleFrom(text), true);
         id = created.id;
         notifyConversationsChanged();
         if (mounted.current) {
@@ -160,6 +173,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
       });
       if (!mounted.current) return notifyConversationsChanged();
       setMessages((list) => [...list, { id: done.messageId, role: "model", text: reply }]);
+      setProposals((list) => mergeProposals(list, done.proposals));
       notifyConversationsChanged();
     } catch (error) {
       if (mounted.current) {
@@ -171,6 +185,21 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
         setStreaming("");
         setBusy(false);
       }
+    }
+  };
+
+  const decide = async (proposal: Proposal, approve: boolean) => {
+    setFailure("");
+    setDeciding(true);
+    try {
+      const decided = await (approve ? approveProposal(proposal.id) : rejectProposal(proposal.id));
+      if (!mounted.current) return;
+      setProposals((list) => mergeProposals(list, [decided]));
+      if (approve) notifyTasksChanged();
+    } catch (error) {
+      if (mounted.current) setFailure(error instanceof ApiError && error.status === 404 ? STALE_PROPOSAL : failureMessage(error));
+    } finally {
+      if (mounted.current) setDeciding(false);
     }
   };
 
@@ -197,6 +226,9 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
           ))}
           {streaming && <MessageRow message={{ id: "streaming", role: "model", text: streaming }} />}
         </ul>
+        {proposals.filter(isShownProposal).map((proposal) => (
+          <ProposalView key={proposal.id} proposal={proposal} busy={deciding} onDecide={(approve) => void decide(proposal, approve)} />
+        ))}
         {failure && (
           <p role="alert" className="t-subhead chat-error">
             {failure}

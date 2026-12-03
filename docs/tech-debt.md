@@ -50,3 +50,5 @@
 - Phases have no unique index on (plan_id, number): two add-phase requests at the same instant can share a number. Add the index in a migration with renumbering in one transaction if it ever happens (audit M9 #5).
 - `deletePhase` removes weeks one by one inside one transaction (about 5 queries per week). Switch to bulk deletes by phase id plus one shift of later weeks if large phases hit the function timeout (audit M9 #7).
 - Persisted reads (`pgt-read:*`) sit in plaintext localStorage while signed in; they are wiped on sign-out, session loss and account delete. Fine for a personal device, not for shared ones.
+- Approving a roadmap proposal applies its ops one service call at a time (each with its own transaction). A failure halfway leaves the earlier ops applied. Wrap `applyRoadmapOps` in one transaction if that ever bites. (3 Dec 2026)
+- The chat `<context>` block is HTML-escaped inside `<data>` (`&lt;context&gt;`); Gemini reads it fine, but a raw JSON part would be cleaner. (3 Dec 2026)

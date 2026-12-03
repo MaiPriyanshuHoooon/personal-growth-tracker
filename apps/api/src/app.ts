@@ -98,8 +98,10 @@ const buildServices = (basePath: string, options: AppOptions) => {
   const tasks = createTasksService(db, clock);
   const career = createCareerService(db, clock);
   const lateInsights = { getSummary: (userId: string, date: string | undefined) => insights.getSummary(userId, date) };
+  const planning = createPlanningService(db);
   const interview = createInterviewService(db, clock, {
     agents,
+    planning,
     limits: options.aiLimits ?? limitsFromEnv(process.env),
     revision,
     tasks,
@@ -107,10 +109,9 @@ const buildServices = (basePath: string, options: AppOptions) => {
     career,
     insights: lateInsights,
   });
-  const planning = createPlanningService(db);
   const guitar = createGuitarService(db, clock);
   const insights = createInsightsService(db, clock, { tasks, planning, revision, guitar, interview });
-  const chat = createChatService(db, clock, { agents, interview, tasks, revision, insights });
+  const chat = createChatService(db, clock, { agents, interview, tasks, revision, insights, tracks, planning });
   const account = createAccountService(db, clock);
   return { account, auth, clock, tracks, tasks, planning, revision, interview, guitar, insights, career, chat };
 };

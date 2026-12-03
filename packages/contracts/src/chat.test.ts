@@ -19,6 +19,8 @@ describe("ConversationCreate", () => {
     ["whitespace title", { title: "   " }, false],
     ["121-char title", { title: "a".repeat(121) }, false],
     ["numeric title", { title: 5 }, false],
+    ["use my data on", { useMyData: true }, true],
+    ["use my data as text", { useMyData: "yes" }, false],
   ])("%s -> valid %s", (_label, input, ok) => {
     expect(ConversationCreate.safeParse(input).success).toBe(ok);
   });
@@ -68,6 +70,27 @@ describe("Conversation, ChatMessage and ChatThread", () => {
     ["ChatMessage system role", { ...message, role: "system" }, false, ChatMessage],
     ["ChatThread", { conversation, messages: [message] }, true, ChatThread],
     ["ChatThread without conversation", { messages: [] }, false, ChatThread],
+    [
+      "ChatThread with a roadmap proposal",
+      {
+        conversation,
+        messages: [message],
+        proposals: [
+          {
+            id: MESSAGE_ID,
+            sourceSessionId: null,
+            agent: "chat",
+            kind: "roadmap",
+            payload: { summary: "Add a week", ops: [{ op: "add_week", topics: "Graphs" }] },
+            status: "pending",
+            createdAt: AT,
+            decidedAt: null,
+          },
+        ],
+      },
+      true,
+      ChatThread,
+    ],
   ])("%s -> valid %s", (_label, input, ok, schema) => {
     expect(schema.safeParse(input).success).toBe(ok);
   });

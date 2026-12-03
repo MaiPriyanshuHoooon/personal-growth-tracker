@@ -533,13 +533,42 @@ export const TrackProposalPayload = z.object({
 });
 export const ApplicationProposalPayload = ApplicationCreate.pick({ company: true, role: true, stage: true });
 
+const withoutBlanks = (value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).filter(([, field]) => field !== null && field !== ""))
+    : value;
+
+const PhaseNumber = z.number().int().min(1).max(50);
+const WeekNumber = z.number().int().min(1).max(200);
+const EditText = z.string().max(EDIT_TEXT_MAX);
+
+export const RoadmapOp = z.preprocess(
+  withoutBlanks,
+  z.discriminatedUnion("op", [
+    z.object({ op: z.literal("rename_plan"), name: PlanName }),
+    z.object({ op: z.literal("set_start_date"), startDate: IsoDate }),
+    z
+      .object({ op: z.literal("update_phase"), phase: PhaseNumber, name: PlanName.optional(), targets: EditText.optional(), checkpoint: EditText.optional() })
+      .refine((op) => op.name !== undefined || op.targets !== undefined || op.checkpoint !== undefined),
+    z.object({ op: z.literal("add_phase"), name: PlanName, targets: EditText.optional(), checkpoint: EditText.optional() }),
+    z.object({ op: z.literal("delete_phase"), phase: PhaseNumber }),
+    z.object({ op: z.literal("add_week"), topics: WeekTopics, phase: PhaseNumber.optional() }),
+    z.object({ op: z.literal("update_week"), week: WeekNumber, topics: WeekTopics }),
+    z.object({ op: z.literal("delete_week"), week: WeekNumber }),
+  ]),
+);
+export type RoadmapOp = z.infer<typeof RoadmapOp>;
+
+export const RoadmapProposalPayload = z.object({ summary: z.string().trim().min(1).max(300), ops: z.array(RoadmapOp).min(1).max(40) });
+export type RoadmapProposalPayload = z.infer<typeof RoadmapProposalPayload>;
+
 export const PROPOSAL_STATUSES = ["pending", "approved", "rejected"] as const;
 
 const proposalBase = {
   id: z.uuid(),
   sourceSessionId: z.uuid().nullable(),
   status: z.enum(PROPOSAL_STATUSES),
-  agent: z.enum(["interviewer", ...COACH_AGENTS]).default("interviewer"),
+  agent: z.enum(["interviewer", "chat", ...COACH_AGENTS]).default("interviewer"),
   createdAt: z.coerce.date(),
   decidedAt: z.coerce.date().nullable(),
 };
@@ -551,6 +580,7 @@ export const Proposal = z.discriminatedUnion("kind", [
   z.object({ ...proposalBase, kind: z.literal("reschedule"), payload: ReschedulePayload }),
   z.object({ ...proposalBase, kind: z.literal("track"), payload: TrackProposalPayload }),
   z.object({ ...proposalBase, kind: z.literal("application"), payload: ApplicationProposalPayload }),
+  z.object({ ...proposalBase, kind: z.literal("roadmap"), payload: RoadmapProposalPayload }),
 ]);
 export type Proposal = z.infer<typeof Proposal>;
 
@@ -664,7 +694,7 @@ export const Conversation = z.object({
 });
 export type Conversation = z.infer<typeof Conversation>;
 
-export const ConversationCreate = z.object({ title: ConversationTitle.optional() });
+export const ConversationCreate = z.object({ title: ConversationTitle.optional(), useMyData: z.boolean().optional() });
 export type ConversationCreate = z.infer<typeof ConversationCreate>;
 
 export const ConversationUpdate = z.object({ title: ConversationTitle, useMyData: z.boolean() }).partial();
@@ -678,8 +708,11 @@ export const ChatMessage = z.object({
 });
 export type ChatMessage = z.infer<typeof ChatMessage>;
 
-export const ChatThread = z.object({ conversation: Conversation, messages: z.array(ChatMessage) });
+export const ChatThread = z.object({ conversation: Conversation, messages: z.array(ChatMessage), proposals: z.array(Proposal).default([]) });
 export type ChatThread = z.infer<typeof ChatThread>;
+
+export const ChatDone = z.object({ messageId: z.uuid(), proposals: z.array(Proposal).default([]) });
+export type ChatDone = z.infer<typeof ChatDone>;
 
 export const ChatSend = z.object({ text: z.string().trim().min(1).max(4000) });
 export type ChatSend = z.infer<typeof ChatSend>;

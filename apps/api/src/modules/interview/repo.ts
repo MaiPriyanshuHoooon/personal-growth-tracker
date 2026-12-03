@@ -24,7 +24,7 @@ import {
 } from "@pgt/contracts";
 import { agentRuns, coachMessages, mockMessages, mockSessions, proposals } from "../../db/schema.js";
 import { istToday, type Clock, type createTasksService } from "../tasks/index.js";
-import { addDays } from "../planning/index.js";
+import { addDays, type createPlanningService } from "../planning/index.js";
 import type { createTracksService } from "../tracks/index.js";
 import type { Db } from "../tracks/repo.js";
 import type { createRevisionService } from "../revision/index.js";
@@ -72,9 +72,10 @@ type Deps = {
   tracks: Pick<ReturnType<typeof createTracksService>, "listTracks" | "createTrack">;
   career: Pick<ReturnType<typeof createCareerService>, "createApplication">;
   insights: Pick<ReturnType<typeof createInsightsService>, "getSummary">;
+  planning: Pick<ReturnType<typeof createPlanningService>, "canApplyRoadmapOps" | "applyRoadmapOps">;
 };
 
-export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revision, tasks, tracks, career, insights }: Deps) => {
+export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revision, tasks, tracks, career, insights, planning }: Deps) => {
   const findSession = async (userId: string, id: string) => {
     if (!isUuid(id)) return null;
     const [row] = await db
@@ -278,8 +279,11 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
     }
   };
 
-  const canApply = (userId: string, proposal: Proposal) =>
-    proposal.kind === "reschedule" ? tasks.ownsAll(userId, proposal.payload.moves.map((move) => move.taskId)) : true;
+  const canApply = (userId: string, proposal: Proposal) => {
+    if (proposal.kind === "reschedule") return tasks.ownsAll(userId, proposal.payload.moves.map((move) => move.taskId));
+    if (proposal.kind === "roadmap") return planning.canApplyRoadmapOps(userId, proposal.payload.ops);
+    return true;
+  };
 
   const decide = async (userId: string, id: string, status: "approved" | "rejected") => {
     if (!isUuid(id)) return null;
@@ -317,6 +321,7 @@ export const createInterviewRepo = (db: Db, clock: Clock, { agents, limits, revi
       await tracks.createTrack(userId, { ...track, color: "azure" }, metrics);
     }
     if (proposal.kind === "application") await career.createApplication(userId, proposal.payload);
+    if (proposal.kind === "roadmap") await planning.applyRoadmapOps(userId, proposal.payload.ops);
     if (proposal.kind === "scorecard" && session) {
       await db
         .update(mockSessions)

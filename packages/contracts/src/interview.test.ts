@@ -7,6 +7,7 @@ import {
   MockSession,
   Proposal,
   ROUND_TYPES,
+  RoadmapProposalPayload,
   RoundType,
   Scorecard,
   TurnRequest,
@@ -199,6 +200,8 @@ describe("Proposal", () => {
     ["cards not an array", { ...cardsProposalJson, payload: { cards: "Q/A" } }, false],
     ["scorecard with two gaps", { ...scorecardProposalJson, payload: { scorecard: { ...scorecardJson, gaps: [gap, gap] } } }, false],
     ["scorecard kind with cards payload", { ...scorecardProposalJson, payload: { cards: [flashcard] } }, false],
+    ["roadmap from chat", { ...cardsProposalJson, agent: "chat", sourceSessionId: null, kind: "roadmap", payload: { summary: "Rename phase 1", ops: [{ op: "update_phase", phase: 1, name: "Basics" }] } }, true],
+    ["roadmap with no ops", { ...cardsProposalJson, kind: "roadmap", payload: { summary: "Nothing", ops: [] } }, false],
     ["unknown kind", { ...cardsProposalJson, kind: "email" }, false],
     ["unknown status", { ...cardsProposalJson, status: "expired" }, false],
     ["bad id", { ...cardsProposalJson, id: "nope" }, false],
@@ -250,5 +253,38 @@ describe("ApiEnv", () => {
     ["javascript AGENTS_URL", { AGENTS_URL: "javascript:alert(1)" }, false],
   ])("%s -> valid %s", (_label, env, ok) => {
     expect(ApiEnv.safeParse(env).success).toBe(ok);
+  });
+});
+
+describe("RoadmapProposalPayload", () => {
+  const ops = (...list: unknown[]) => ({ summary: "Change the roadmap", ops: list });
+  it.each<Row>([
+    ["rename plan", ops({ op: "rename_plan", name: "Backend year" }), true],
+    ["move start date", ops({ op: "set_start_date", startDate: "2027-01-04" }), true],
+    ["update a phase name", ops({ op: "update_phase", phase: 2, name: "DSA" }), true],
+    ["update phase targets and checkpoint", ops({ op: "update_phase", phase: 1, targets: "50 problems", checkpoint: "Mock" }), true],
+    ["add a phase", ops({ op: "add_phase", name: "System design" }), true],
+    ["delete a phase", ops({ op: "delete_phase", phase: 3 }), true],
+    ["add a week to a phase", ops({ op: "add_week", topics: "Graphs, BFS", phase: 2 }), true],
+    ["add a week to the last phase", ops({ op: "add_week", topics: "Tries" }), true],
+    ["update a week", ops({ op: "update_week", week: 4, topics: "Heaps" }), true],
+    ["delete a week", ops({ op: "delete_week", week: 4 }), true],
+    ["several ops", ops({ op: "delete_week", week: 4 }, { op: "add_phase", name: "Extra" }), true],
+    ["empty strings are ignored", ops({ op: "update_phase", phase: 1, name: "Basics", targets: "", checkpoint: null }), true],
+    ["update phase with no fields", ops({ op: "update_phase", phase: 1 }), false],
+    ["phase 0", ops({ op: "delete_phase", phase: 0 }), false],
+    ["week with empty topics", ops({ op: "update_week", week: 1, topics: " " }), false],
+    ["bad start date", ops({ op: "set_start_date", startDate: "soon" }), false],
+    ["unknown op", ops({ op: "drop_table" }), false],
+    ["no ops", ops(), false],
+    ["41 ops", ops(...Array(41).fill({ op: "delete_week", week: 1 })), false],
+    ["missing summary", { ops: [{ op: "delete_week", week: 1 }] }, false],
+  ])("%s -> valid %s", (_label, input, ok) => {
+    expect(RoadmapProposalPayload.safeParse(input).success).toBe(ok);
+  });
+
+  it("drops empty optional fields", () => {
+    const parsed = RoadmapProposalPayload.parse(ops({ op: "update_phase", phase: 1, name: "Basics", targets: "", checkpoint: null }));
+    expect(parsed.ops[0]).toEqual({ op: "update_phase", phase: 1, name: "Basics" });
   });
 });

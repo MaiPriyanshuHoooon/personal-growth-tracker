@@ -735,14 +735,15 @@ describe("chat mapping", () => {
     respondWith(new Response(null, { status: 204 }));
     await expect(deleteConversation(CONVERSATION_ID)).resolves.toBeUndefined();
   });
+  const DONE_ID = "dededede-dede-4ede-8ede-ffffffffffff";
 
   it.each([
-    ["one chunk", [sseChunk("delta", { text: "Hel" }) + sseChunk("delta", { text: "lo" }) + sseChunk("done", { messageId: "m-1" })]],
-    ["events split across chunks", ["event: delta\ndata: {\"te", 'xt":"Hel"}\n\n' + sseChunk("delta", { text: "lo" }), sseChunk("done", { messageId: "m-1" })]],
+    ["one chunk", [sseChunk("delta", { text: "Hel" }) + sseChunk("delta", { text: "lo" }) + sseChunk("done", { messageId: DONE_ID })]],
+    ["events split across chunks", ["event: delta\ndata: {\"te", 'xt":"Hel"}\n\n' + sseChunk("delta", { text: "lo" }), sseChunk("done", { messageId: DONE_ID })]],
   ])("streamChat calls onDelta per delta and resolves the done payload for %s", async (_label, chunks) => {
     respondWith(sseResponse(...chunks));
     const deltas: string[] = [];
-    await expect(streamChat(CONVERSATION_ID, "Hi", (text) => deltas.push(text))).resolves.toEqual({ messageId: "m-1" });
+    await expect(streamChat(CONVERSATION_ID, "Hi", (text) => deltas.push(text))).resolves.toEqual({ messageId: DONE_ID, proposals: [] });
     expect(deltas).toEqual(["Hel", "lo"]);
   });
 

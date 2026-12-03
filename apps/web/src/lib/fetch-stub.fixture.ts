@@ -476,7 +476,19 @@ export const chatMessageJson = (role: "user" | "model", text: string) => {
   return { id: `dededede-dede-4ede-8ede-${String(chatMessageCount).padStart(12, "0")}`, role, text, createdAt: "2026-11-30T04:00:00.000Z" };
 };
 
-export const chatThreadJson = (conversation: Record<string, unknown>, messages: unknown[] = []) => ({ conversation, messages });
+export const chatThreadJson = (conversation: Record<string, unknown>, messages: unknown[] = [], proposals: unknown[] = []) => ({ conversation, messages, proposals });
+
+export const roadmapProposalJson = (ops: unknown[], overrides: Record<string, unknown> = {}) => ({
+  id: PROPOSAL_ID,
+  sourceSessionId: null,
+  agent: "chat",
+  kind: "roadmap",
+  payload: { summary: "Reshape the roadmap", ops },
+  status: "pending",
+  createdAt: "2026-11-30T04:00:00.000Z",
+  decidedAt: null,
+  ...overrides,
+});
 
 export const sseChunk = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 

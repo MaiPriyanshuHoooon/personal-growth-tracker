@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
-import { ChatThread, Conversation, DueResponse, InsightsSummary, Task, TodayResponse, Track } from "@pgt/contracts";
+import { ChatDone, ChatThread, Conversation, DueResponse, InsightsSummary, PlanResponse, Proposal, Task, TodayResponse, Track } from "@pgt/contracts";
 import { agentRuns } from "./db/schema";
 import { createTestApp, expectProblem, type TestClient } from "./http-client.fixture";
 import { AgentsCapError, AgentsUnavailableError, type AgentsClient } from "./modules/interview/index.js";
@@ -106,7 +106,7 @@ describe("conversations CRUD", () => {
   ])("POST /chat with %s returns 201 with useMyData off", async (_label, body, title) => {
     const conversation = await create(body);
     expect(conversation).toMatchObject({ title, useMyData: false });
-    expect(await threadOf(conversation.id)).toEqual({ conversation, messages: [] });
+    expect(await threadOf(conversation.id)).toEqual({ conversation, messages: [], proposals: [] });
     expect(fake.calls).toEqual([]);
   });
 
@@ -182,7 +182,7 @@ describe("POST /chat/:id/messages", () => {
       ["user", "Hi"],
       ["model", "Hello there!"],
     ]);
-    expect(events[3]!.data).toEqual({ messageId: thread.messages[1]!.id });
+    expect(events[3]!.data).toEqual({ messageId: thread.messages[1]!.id, proposals: [] });
     expect(fake.calls).toEqual([{ agentId: "chat", userId: await userIdOf(owner), sessionId: id, message: "Hi", history: [] }]);
   });
 
@@ -292,12 +292,22 @@ const expectedContext = async (user: TestClient) => {
   const today = TodayResponse.parse(await (await user.send("GET", "/today?date=2026-11-30")).json());
   const due = DueResponse.parse(await (await user.send("GET", "/revision/due?date=2026-11-30")).json());
   const summary = InsightsSummary.parse(await (await user.send("GET", "/insights/summary?date=2026-11-30")).json());
+  const tracks = Track.array().parse(await (await user.send("GET", "/tracks")).json());
+  const planRes = await user.send("GET", "/plan");
+  const plan = planRes.status === 200 ? PlanResponse.parse(await planRes.json()) : null;
   return {
     today: "2026-11-30",
-    tasksToday: today.tasks.map(({ title, minutes, status }) => ({ title, minutes, status })),
+    tasksToday: today.tasks.map(({ id, title, minutes, status }) => ({ id, title, minutes, status })),
     cardsDue: due.due.length,
     streak: summary.streak.current,
     forecast: summary.forecast,
+    trackers: tracks.map(({ name, template }) => ({ name, template })),
+    roadmap: plan && {
+      name: plan.plan.name,
+      startDate: plan.plan.startDate,
+      phases: plan.phases.map(({ number, name, targets, checkpoint }) => ({ number, name, targets, checkpoint })),
+      weeks: plan.weeks.map(({ weekNo, phaseNumber, topics }) => ({ week: weekNo, phase: phaseNumber, topics })),
+    },
   };
 };
 
@@ -336,6 +346,15 @@ describe("Use my data", () => {
     expect(lines(await threadOf(id))[0]).toEqual(["user", "How am I doing?"]);
     await send(id, "And now?");
     expect(fake.calls[1]!.history[0]).toEqual({ role: "user", text: "How am I doing?" });
+  });
+
+  it("when on, includes the roadmap with phase and week numbers", async () => {
+    expect((await owner.send("POST", "/plan/seed", { template: "blank", weeks: 2, startDate: "2026-11-30" })).status).toBe(201);
+    const { id } = await create({ useMyData: true });
+    await send(id, "Rename phase 1");
+    const context = contextOf(fake.calls[0]!.message, "Rename phase 1");
+    expect(context).toEqual(await expectedContext(owner));
+    expect(context).toMatchObject({ roadmap: { phases: [{ number: 1, name: "Phase 1" }], weeks: [{ week: 1, phase: 1 }, { week: 2, phase: 1 }] } });
   });
 
   it("never includes another user's rows", async () => {
@@ -385,5 +404,108 @@ describe("chat authz matrix", () => {
       expect((await list()).map((c) => c.id)).toEqual([id]);
     }
     if (actor === "other" && expected === 200) expect(JSON.stringify(await (await other.send("GET", "/chat")).json())).not.toContain(id);
+  });
+});
+
+const roadmapProposal = (ops: unknown[], summary = "Change the roadmap") => ({ tool: "propose_roadmap_changes", payload: { summary, ops } });
+
+const proposalsStep = (text: string, proposals: unknown[]): StreamStep => ({
+  events: [{ type: "delta", text }, { type: "done", text, proposals, usage: { tokensIn: 10, tokensOut: 5, model: MODEL } }],
+});
+
+const planOf = async (user: TestClient = owner) => PlanResponse.parse(await (await user.send("GET", "/plan")).json());
+
+describe("assistant proposals", () => {
+  beforeEach(async () => {
+    expect((await owner.send("POST", "/plan/seed", { template: "blank", weeks: 2, startDate: "2026-11-30" })).status).toBe(201);
+  });
+
+  const proposeAndGet = async (raw: unknown[]) => {
+    const { id } = await create({ useMyData: true });
+    fake.script.push(proposalsStep("Here is the change. Approve it below.", raw));
+    const events = await send(id, "Do it");
+    const doneEvent = events.find((e) => e.event === "done");
+    return { id, done: ChatDone.parse(doneEvent!.data) };
+  };
+
+  it("stores valid proposals from the assistant, returns them with done and lists them in the thread", async () => {
+    const { id, done: finished } = await proposeAndGet([
+      roadmapProposal([{ op: "update_phase", phase: 1, name: "Basics" }], "Rename phase 1"),
+      { tool: "propose_application", payload: { company: "Acme", role: "SDE", stage: "applied" } },
+      { tool: "propose_scorecard", payload: { scorecard: {} } },
+      roadmapProposal([{ op: "drop_table" }]),
+    ]);
+    expect(finished.proposals.map((p) => [p.kind, p.agent, p.status])).toEqual([
+      ["roadmap", "chat", "pending"],
+      ["application", "chat", "pending"],
+    ]);
+    expect((await threadOf(id)).proposals).toEqual(finished.proposals);
+  });
+
+  it("does not show one conversation's proposals in another or to another user", async () => {
+    const { id } = await proposeAndGet([roadmapProposal([{ op: "add_week", topics: "Graphs" }])]);
+    const second = await create();
+    expect((await threadOf(second.id)).proposals).toEqual([]);
+    await expectProblem(await other.send("GET", `/chat/${id}`), 404);
+  });
+
+  it.each([
+    ["rename the plan", [{ op: "rename_plan", name: "Backend year" }], (plan: PlanResponse) => expect(plan.plan.name).toBe("Backend year")],
+    ["move the start date", [{ op: "set_start_date", startDate: "2026-12-07" }], (plan: PlanResponse) => expect(plan.weeks.map((w) => w.startDate)).toEqual(["2026-12-07", "2026-12-14"])],
+    [
+      "update a phase",
+      [{ op: "update_phase", phase: 1, name: "Basics", targets: "50 problems" }],
+      (plan: PlanResponse) => expect(plan.phases[0]).toMatchObject({ name: "Basics", targets: "50 problems" }),
+    ],
+    ["add a phase", [{ op: "add_phase", name: "System design" }], (plan: PlanResponse) => expect(plan.phases.map((p) => p.name)).toEqual(["Phase 1", "System design"])],
+    ["add a week", [{ op: "add_week", topics: "Graphs, BFS" }], (plan: PlanResponse) => expect(plan.weeks.map((w) => w.topics)).toEqual(["", "", "Graphs, BFS"])],
+    ["update a week", [{ op: "update_week", week: 2, topics: "Heaps" }], (plan: PlanResponse) => expect(plan.weeks.map((w) => w.topics)).toEqual(["", "Heaps"])],
+    ["delete a week", [{ op: "delete_week", week: 1 }], (plan: PlanResponse) => expect(plan.weeks.map((w) => w.weekNo)).toEqual([1])],
+    [
+      "deletes run last, highest number first, so numbers refer to the roadmap before the change",
+      [
+        { op: "delete_week", week: 1 },
+        { op: "update_week", week: 2, topics: "Kept" },
+        { op: "add_phase", name: "Second" },
+        { op: "add_week", topics: "New in second", phase: 2 },
+        { op: "delete_week", week: 2 },
+      ],
+      (plan: PlanResponse) => {
+        expect(plan.weeks.map((w) => [w.weekNo, w.phaseNumber, w.topics])).toEqual([[1, 2, "New in second"]]);
+        expect(plan.phases.map((p) => p.name)).toEqual(["Phase 1", "Second"]);
+      },
+    ],
+  ] as const)("approving a roadmap proposal can %s", async (_label, ops, check) => {
+    const { done: finished } = await proposeAndGet([roadmapProposal([...ops])]);
+    const res = await owner.send("POST", `/proposals/${finished.proposals[0]!.id}/approve`);
+    expect(res.status).toBe(200);
+    expect(Proposal.parse(await res.json()).status).toBe("approved");
+    check(await planOf());
+  });
+
+  it.each([
+    ["a week that does not exist", [{ op: "update_week", week: 9, topics: "Nope" }]],
+    ["a phase that does not exist", [{ op: "delete_phase", phase: 4 }]],
+    ["a week added to a missing phase", [{ op: "add_week", topics: "Nope", phase: 3 }]],
+  ])("approving a roadmap proposal that names %s returns 404, changes nothing and stays pending", async (_label, ops) => {
+    const before = await planOf();
+    const { done: finished } = await proposeAndGet([roadmapProposal(ops)]);
+    await expectProblem(await owner.send("POST", `/proposals/${finished.proposals[0]!.id}/approve`), 404);
+    expect(await planOf()).toEqual(before);
+    const listed = Proposal.array().parse(await (await owner.send("GET", "/proposals?status=pending")).json());
+    expect(listed.map((p) => p.id)).toContain(finished.proposals[0]!.id);
+  });
+
+  it("another user cannot approve the proposal", async () => {
+    const { done: finished } = await proposeAndGet([roadmapProposal([{ op: "rename_plan", name: "Hijacked" }])]);
+    await expectProblem(await other.send("POST", `/proposals/${finished.proposals[0]!.id}/approve`), 404);
+    expect((await planOf()).plan.name).not.toBe("Hijacked");
+  });
+
+  it("rejecting a roadmap proposal changes nothing", async () => {
+    const before = await planOf();
+    const { done: finished } = await proposeAndGet([roadmapProposal([{ op: "rename_plan", name: "Nope" }])]);
+    expect((await owner.send("POST", `/proposals/${finished.proposals[0]!.id}/reject`)).status).toBe(200);
+    expect(await planOf()).toEqual(before);
   });
 });

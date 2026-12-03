@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ChatPage } from "./ChatPage";
-import { callsTo, chatMessageJson, chatThreadJson, conversationJson, json, problem, sseChunk, sseResponse, sseStream, stubFetch } from "../lib/fetch-stub.fixture";
+import { callsTo, chatMessageJson, chatThreadJson, conversationJson, json, PROPOSAL_ID, problem, roadmapProposalJson, sseChunk, sseResponse, sseStream, stubFetch } from "../lib/fetch-stub.fixture";
 
 type Routes = Parameters<typeof stubFetch>[0];
 
@@ -94,7 +94,7 @@ describe("ChatPage: titles", () => {
     const fetchMock = await renderChat([], { "POST /api/chat": () => json(created, 201), [`POST ${sendUrl(created.id)}`]: () => sseResponse(sseChunk("done", { messageId: "dededede-dede-4ede-8ede-ffffffffffff" })) }, null, vi.fn());
     send(text);
     await waitFor(() => expect(callsTo(fetchMock, "POST", "/api/chat")).toHaveLength(1));
-    expect(callsTo(fetchMock, "POST", "/api/chat")[0]?.body).toEqual({ title });
+    expect(callsTo(fetchMock, "POST", "/api/chat")[0]?.body).toEqual({ title, useMyData: true });
   });
 });
 
@@ -214,5 +214,54 @@ describe("ChatPage: Use my data", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(callsTo(fetchMock, "PATCH", threadUrl(first.id))).toEqual([expect.objectContaining({ body: { useMyData: to } })]));
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe(String(to)));
+  });
+});
+
+describe("ChatPage: assistant proposals", () => {
+  const ops = [
+    { op: "update_phase", phase: 2, name: "DSA" },
+    { op: "add_week", topics: "Graphs, BFS", phase: 2 },
+    { op: "delete_week", week: 9 },
+  ];
+  const proposal = roadmapProposalJson(ops, { payload: { summary: "Rename phase 2 and add a graphs week", ops } });
+  const approveUrl = `/api/proposals/${PROPOSAL_ID}/approve`;
+  const rejectUrl = `/api/proposals/${PROPOSAL_ID}/reject`;
+
+  const renderWithProposal = (routes: Routes = {}) =>
+    renderChat([], { [`GET ${threadUrl(first.id)}`]: () => json(chatThreadJson(first, [chatMessageJson("model", "Approve it below.")], [proposal])), ...routes });
+
+  it("shows a pending roadmap proposal from the thread in plain words", async () => {
+    await renderWithProposal();
+    const card = await screen.findByRole("region", { name: "Proposed roadmap" });
+    expect(within(card).getByText("Rename phase 2 and add a graphs week")).toBeDefined();
+    expect(within(card).getByText('Phase 2: set name "DSA"')).toBeDefined();
+    expect(within(card).getByText("Add a week to phase 2: Graphs, BFS")).toBeDefined();
+    expect(within(card).getByText("Delete week 9 and its tasks")).toBeDefined();
+  });
+
+  it.each([
+    ["Approve roadmap", approveUrl, "approved", "Roadmap approved"],
+    ["Dismiss", rejectUrl, "rejected", "Roadmap dismissed"],
+  ])("%s calls the proposal endpoint and shows the result", async (button, url, status, shown) => {
+    const fetchMock = await renderWithProposal({ [`POST ${url}`]: () => json({ ...proposal, status, decidedAt: "2026-11-30T04:01:00.000Z" }) });
+    fireEvent.click(await screen.findByRole("button", { name: button }));
+    expect(await screen.findByText(shown)).toBeDefined();
+    expect(callsTo(fetchMock, "POST", url)).toHaveLength(1);
+  });
+
+  it("shows why approving failed and keeps the buttons", async () => {
+    await renderWithProposal({ [`POST ${approveUrl}`]: () => problem(404, "Not Found") });
+    fireEvent.click(await screen.findByRole("button", { name: "Approve roadmap" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("That change no longer fits. Ask the assistant again.");
+    expect(screen.getByRole("button", { name: "Approve roadmap" })).toBeDefined();
+  });
+
+  it("shows proposals that arrive with the streamed reply", async () => {
+    await renderChat([], {
+      [`POST ${sendUrl(first.id)}`]: () => sseResponse(sseChunk("delta", { text: "Done. Approve below." }), sseChunk("done", { messageId: "dededede-dede-4ede-8ede-ffffffffffff", proposals: [proposal] })),
+    });
+    send("Rename phase 2 to DSA");
+    expect(await screen.findByRole("region", { name: "Proposed roadmap" })).toBeDefined();
+    expect(await thread().findByText("Done. Approve below.")).toBeDefined();
   });
 });

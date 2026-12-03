@@ -5,6 +5,7 @@ import {
   MetricCreate,
   MetricDefinition,
   Card,
+  ChatDone,
   ChatThread,
   CoachThread,
   Conversation,
@@ -503,8 +504,10 @@ export const deleteApplication = async (id: string) => {
 export const getAiUsage = async (days?: number) =>
   AiUsage.parse(await payloadOf(await request(withQuery("/ai/usage", "days", days === undefined ? undefined : String(days)))));
 
-export const createConversation = async (title?: string) =>
-  Conversation.parse(await payloadOf(await request("/chat", "POST", title === undefined ? {} : { title })));
+export const createConversation = async (title?: string, useMyData?: boolean) =>
+  Conversation.parse(
+    await payloadOf(await request("/chat", "POST", { ...(title === undefined ? {} : { title }), ...(useMyData === undefined ? {} : { useMyData }) })),
+  );
 
 export const listConversations = async () => Conversation.array().parse(await payloadOf(await request("/chat")));
 
@@ -519,8 +522,6 @@ export const deleteConversation = async (id: string) => {
 
 const STREAM_INTERRUPTED = "The reply was interrupted";
 
-type ChatDone = { messageId: string };
-
 const parseSseBlock = (block: string) => {
   const fields = block.split("\n");
   const event = fields.find((field) => field.startsWith("event: "))?.slice(7);
@@ -530,7 +531,7 @@ const parseSseBlock = (block: string) => {
 
 export const streamChat = async (id: string, text: string, onDelta: (text: string) => void) => {
   const response = await request(`/chat/${id}/messages`, "POST", { text });
-  if (!response.ok || !response.body) return (await payloadOf(response)) as ChatDone;
+  if (!response.ok || !response.body) return ChatDone.parse(await payloadOf(response));
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
@@ -542,7 +543,7 @@ export const streamChat = async (id: string, text: string, onDelta: (text: strin
     for (const block of blocks) {
       const parsed = parseSseBlock(block);
       if (parsed?.event === "delta") onDelta((parsed.data as { text: string }).text);
-      if (parsed?.event === "done") return parsed.data as ChatDone;
+      if (parsed?.event === "done") return ChatDone.parse(parsed.data);
       if (parsed?.event === "error") throw new ApiError(502, (parsed.data as { title: string }).title);
     }
   }

@@ -34,6 +34,27 @@ def _week_topics(_user_id: str, args: dict[str, Any]) -> Any:
     return {"week": week, "topics": list(WEEK_TOPICS[week])}
 
 
+ROADMAP_OPS = [
+    "rename_plan",
+    "set_start_date",
+    "update_phase",
+    "add_phase",
+    "delete_phase",
+    "add_week",
+    "update_week",
+    "delete_week",
+]
+
+ROADMAP_DESCRIPTION = (
+    "Propose edits to the user's study roadmap for them to approve. Each op is one of: "
+    "rename_plan(name); set_start_date(startDate YYYY-MM-DD, shifts every week); "
+    "update_phase(phase, name?, targets?, checkpoint?); add_phase(name, targets?, checkpoint?) "
+    "appends a phase at the end; delete_phase(phase) removes it with its weeks and tasks; "
+    "add_week(topics, phase?) appends a week to that phase (default: the last phase); "
+    "update_week(week, topics); delete_week(week). Phase and week numbers refer to the "
+    "roadmap as it is now, before any of these ops."
+)
+
 TOOLS: dict[str, Tool] = {
     "get_week_topics": Tool(
         ToolSpec(
@@ -159,6 +180,41 @@ TOOLS: dict[str, Tool] = {
                     },
                 },
                 "required": ["name", "template", "metrics"],
+            },
+        ),
+    ),
+    "propose_roadmap_changes": Tool(
+        ToolSpec(
+            "propose_roadmap_changes",
+            ROADMAP_DESCRIPTION,
+            {
+                "type": "object",
+                "properties": {
+                    "summary": {"type": "string", "description": "One line the user reads."},
+                    "ops": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 40,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "op": {"type": "string", "enum": ROADMAP_OPS},
+                                "phase": {"type": "integer", "minimum": 1},
+                                "week": {"type": "integer", "minimum": 1},
+                                "name": {"type": "string"},
+                                "targets": {"type": "string"},
+                                "checkpoint": {"type": "string"},
+                                "topics": {"type": "string"},
+                                "startDate": {
+                                    "type": "string",
+                                    "pattern": r"^\d{4}-\d{2}-\d{2}$",
+                                },
+                            },
+                            "required": ["op"],
+                        },
+                    },
+                },
+                "required": ["summary", "ops"],
             },
         ),
     ),

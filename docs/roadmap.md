@@ -111,3 +111,12 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done. Each ✅ links its commit.
 - ✅ Progress split into Overview · Activity · Charts
 - ✅ Deploy (2026-12-03, smoke checks green)
 - ⬜ Live Lighthouse mobile check (Priyanshu)
+
+## M10 — Themes, phones, assistant agent (3 Dec 2026)
+- ✅ Scenes animate on phones (lighter "phone" setting); reduced density keeps leaves; sharper canvas under 768 px
+- ✅ 2D fallback (no WebGL) draws sun/sunset, real leaves, petals, brighter aurora ribbons
+- ✅ Cherry blossom scene: gusty horizontal wind, wind streaks, tumbling petals, tree canopy
+- ✅ Select options readable on Windows (opaque option colours)
+- ✅ Phone layout: track rows, roadmap pager, chat composer above the tab bar
+- ✅ Chat assistant acts: roadmap edits, reschedule, trackers, cards, applications as in-chat proposals with Approve (Neon 0012 needed)
+- ⬜ Apply Neon migration 0012 + deploy (Priyanshu)

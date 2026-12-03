@@ -252,7 +252,7 @@ export const gapItems = pgTable("gap_items", {
 export const mockSessionStatus = pgEnum("mock_session_status", ["active", "completed"]);
 export const mockMessageRole = pgEnum("mock_message_role", ["user", "model"]);
 export const agentRunStatus = pgEnum("agent_run_status", ["ok", "error"]);
-export const proposalKind = pgEnum("proposal_kind", ["cards", "scorecard", "plan", "reschedule", "track", "application"]);
+export const proposalKind = pgEnum("proposal_kind", ["cards", "scorecard", "plan", "reschedule", "track", "application", "roadmap"]);
 export const proposalStatus = pgEnum("proposal_status", ["pending", "approved", "rejected"]);
 
 export const mockSessions = pgTable(
@@ -305,7 +305,8 @@ export const proposals = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     sourceSessionId: uuid("source_session_id").references(() => mockSessions.id, { onDelete: "set null" }),
-    agent: text("agent").$type<"interviewer" | CoachAgent>().notNull().default("interviewer"),
+    sourceConversationId: uuid("source_conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+    agent: text("agent").$type<"interviewer" | "chat" | CoachAgent>().notNull().default("interviewer"),
     kind: proposalKind("kind").notNull(),
     payload: jsonb("payload").$type<unknown>().notNull(),
     status: proposalStatus("status").notNull().default("pending"),

@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
-import { IsoDate, PhaseCreate, PhasePatch, PlanPatch, PlanResponse, SeedRequest, WeekCreate, WeekPatch, type TrackCreate } from "@pgt/contracts";
+import { IsoDate, PhaseCreate, PhasePatch, PlanPatch, PlanResponse, SeedRequest, WeekCreate, WeekPatch, type RoadmapOp, type TrackCreate } from "@pgt/contracts";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { phases, planWeeks, plans, restDays, tasks } from "../../db/schema.js";
 import { createTracksService, type Db } from "../tracks/index.js";
@@ -229,7 +229,7 @@ export const createPlanningService = (db: Db) => {
     });
   };
 
-  return {
+  const service = {
     getPlan,
 
     async listWeekTasks(userId: string) {
@@ -482,6 +482,39 @@ export const createPlanningService = (db: Db) => {
       return { moved: next.filter((t, i) => t.plannedDate !== current[i]!.plannedDate).length };
     },
   };
+
+  const canApplyRoadmapOps = async (userId: string, ops: RoadmapOp[]) => {
+    const plan = await getPlan(userId);
+    if (!plan) return false;
+    const phaseCount = plan.phases.length + ops.filter((op) => op.op === "add_phase").length;
+    const weekCount = plan.weeks.length;
+    const phaseOk = (phase: number) => phase <= phaseCount;
+    const existingPhaseOk = (phase: number) => phase <= plan.phases.length;
+    const weekOk = (week: number) => week <= weekCount;
+    return ops.every((op) => {
+      if (op.op === "update_phase" || op.op === "delete_phase") return existingPhaseOk(op.phase);
+      if (op.op === "add_week") return op.phase === undefined || phaseOk(op.phase);
+      if (op.op === "update_week" || op.op === "delete_week") return weekOk(op.week);
+      return true;
+    });
+  };
+
+  const applyRoadmapOps = async (userId: string, ops: RoadmapOp[]) => {
+    const weekDeletes = ops.flatMap((op) => (op.op === "delete_week" ? [op.week] : [])).sort((a, b) => b - a);
+    const phaseDeletes = ops.flatMap((op) => (op.op === "delete_phase" ? [op.phase] : [])).sort((a, b) => b - a);
+    for (const op of ops) {
+      if (op.op === "rename_plan") await service.updatePlan(userId, { name: op.name });
+      if (op.op === "set_start_date") await service.updatePlan(userId, { startDate: op.startDate });
+      if (op.op === "update_phase") await service.updatePhase(userId, op.phase, { name: op.name, targets: op.targets, checkpoint: op.checkpoint });
+      if (op.op === "add_phase") await service.addPhase(userId, { name: op.name, targets: op.targets, checkpoint: op.checkpoint });
+      if (op.op === "add_week") await service.addWeek(userId, { topics: op.topics, phaseNumber: op.phase });
+      if (op.op === "update_week") await service.updateWeek(userId, op.week, { topics: op.topics });
+    }
+    for (const week of [...new Set(weekDeletes)]) await service.deleteWeek(userId, week);
+    for (const phase of [...new Set(phaseDeletes)]) await service.deletePhase(userId, phase);
+  };
+
+  return { ...service, canApplyRoadmapOps, applyRoadmapOps };
 };
 
 export { addDays, weekdayOf } from "./domain/dates.js";
