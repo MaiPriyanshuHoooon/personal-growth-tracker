@@ -44,3 +44,4 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E038 | Scenes static on phones; leaves/sunset missing on another laptop | Gate froze every screen under 768 px; no WebGL → bare 2D fallback. Phones animate now, fallback draws sun, leaves, ribbons | [E038](E038-scenes-static-on-phones-and-missing-without-webgl.md) |
 | E039 | Dropdown options white until hovered (Windows) | Translucent select background + white text; options get opaque `--canvas-raised` + `--label-1` | [E039](E039-select-options-white-on-windows.md) |
 | E040 | Track names one letter per line on phones | Flex child with `min-width: 0` lost to three buttons; actions wrap to their own line, name keeps 12ch | [E040](E040-text-one-letter-per-line-on-phones.md) |
+| E041 | `./BubblePop` imported the wrong file | Case-insensitive macOS disk: `bubblePop.ts` vs `BubblePop.tsx`; rules renamed `bubbleRules.ts` | [E041](E041-case-only-filename-clash-on-macos.md) |

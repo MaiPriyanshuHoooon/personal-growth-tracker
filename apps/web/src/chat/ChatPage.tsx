@@ -1,31 +1,12 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
-import {
-  ChatSend,
-  type ChatMessage,
-  type Conversation,
-  type Proposal,
-} from "@pgt/contracts";
-import {
-  ApiError,
-  approveProposal,
-  createConversation,
-  getConversation,
-  notifyTasksChanged,
-  rejectProposal,
-  streamChat,
-  updateConversation,
-} from "../lib/api";
+import { ChatSend, type ChatMessage, type Conversation, type Proposal } from "@pgt/contracts";
+import { ApiError, approveProposal, createConversation, getConversation, notifyTasksChanged, rejectProposal, streamChat, updateConversation } from "../lib/api";
 import { ProposalView, isShownProposal } from "../components/ProposalView";
 import { notifyConversationsChanged } from "./conversationsChanged";
+import { ErrorPlayground } from "../game/ErrorPlayground";
 import "../interview/practice.css";
 import "./chat.css";
 
@@ -40,10 +21,8 @@ const mergeProposals = (current: Proposal[], incoming: Proposal[]) => {
 };
 
 const failureMessage = (failure: unknown) => {
-  if (failure instanceof ApiError && failure.status === 429)
-    return "Daily AI limit reached. Try again tomorrow.";
-  if (failure instanceof ApiError && failure.status === 503)
-    return "AI is not configured yet.";
+  if (failure instanceof ApiError && failure.status === 429) return "Daily AI limit reached. Try again tomorrow.";
+  if (failure instanceof ApiError && failure.status === 503) return "AI is not configured yet.";
   if (failure instanceof ApiError && failure.title) return failure.title;
   return GENERIC_FAILURE;
 };
@@ -64,10 +43,7 @@ const markdownComponents: Components = {
         <a href={href} target="_blank" rel="noopener noreferrer">
           {children}
         </a>
-        <span className="chat-host t-footnote">
-          {" "}
-          {new URL(href as string).hostname}
-        </span>
+        <span className="chat-host t-footnote"> {new URL(href as string).hostname}</span>
       </>
     ) : (
       <span>{children}</span>
@@ -79,12 +55,7 @@ const markdownComponents: Components = {
 
 const Markdown = ({ text }: { text: string }) => (
   <div className="chat-markdown">
-    <ReactMarkdown
-      rehypePlugins={[rehypeSanitize]}
-      components={markdownComponents}
-      disallowedElements={["img", "iframe", "script"]}
-      unwrapDisallowed
-    >
+    <ReactMarkdown rehypePlugins={[rehypeSanitize]} components={markdownComponents} disallowedElements={["img", "iframe", "script"]} unwrapDisallowed>
       {text}
     </ReactMarkdown>
   </div>
@@ -107,10 +78,7 @@ const titleFrom = (text: string) => {
   return `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : cut.length)}…`;
 };
 
-type Props = {
-  conversationId: string | null;
-  onConversation: (id: string) => void;
-};
+type Props = { conversationId: string | null; onConversation: (id: string) => void };
 
 export const ChatPage = ({ conversationId, onConversation }: Props) => {
   const [conversation, setConversation] = useState<Conversation | null>(null);
@@ -124,6 +92,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
   const counter = useRef(0);
   const adopted = useRef<string | null>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLFormElement>(null);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -170,11 +139,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
     if (!conversation) return;
     setFailure("");
     try {
-      setConversation(
-        await updateConversation(conversation.id, {
-          useMyData: !conversation.useMyData,
-        }),
-      );
+      setConversation(await updateConversation(conversation.id, { useMyData: !conversation.useMyData }));
     } catch (error) {
       setFailure(failureMessage(error));
     }
@@ -190,10 +155,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
     setFailure("");
     setBusy(true);
     setDraft("");
-    setMessages((list) => [
-      ...list,
-      { id: `local-user-${counter.current}`, role: "user", text },
-    ]);
+    setMessages((list) => [...list, { id: `local-user-${counter.current}`, role: "user", text }]);
     let reply = "";
     try {
       let id = conversationId;
@@ -212,10 +174,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
         if (mounted.current) setStreaming(reply);
       });
       if (!mounted.current) return notifyConversationsChanged();
-      setMessages((list) => [
-        ...list,
-        { id: done.messageId, role: "model", text: reply },
-      ]);
+      setMessages((list) => [...list, { id: done.messageId, role: "model", text: reply }]);
       setProposals((list) => mergeProposals(list, done.proposals));
       notifyConversationsChanged();
     } catch (error) {
@@ -235,31 +194,19 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
     setFailure("");
     setDeciding(true);
     try {
-      const decided = await (approve
-        ? approveProposal(proposal.id)
-        : rejectProposal(proposal.id));
+      const decided = await (approve ? approveProposal(proposal.id) : rejectProposal(proposal.id));
       if (!mounted.current) return;
       setProposals((list) => mergeProposals(list, [decided]));
       if (approve) notifyTasksChanged();
     } catch (error) {
-      if (mounted.current)
-        setFailure(
-          error instanceof ApiError && error.status === 404
-            ? STALE_PROPOSAL
-            : failureMessage(error),
-        );
+      if (mounted.current) setFailure(error instanceof ApiError && error.status === 404 ? STALE_PROPOSAL : failureMessage(error));
     } finally {
       if (mounted.current) setDeciding(false);
     }
   };
 
   const submitOnEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (
-      event.key !== "Enter" ||
-      event.shiftKey ||
-      event.nativeEvent.isComposing
-    )
-      return;
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
   };
@@ -267,55 +214,28 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
   return (
     <section aria-label="Chat" className="chat-page">
       <div className="chat-scroll">
-        <ul
-          aria-label="Conversation"
-          aria-busy={busy}
-          className="practice-thread"
-        >
+        <ul aria-label="Conversation" aria-busy={busy} className="practice-thread">
           {messages.map((message) => (
             <MessageRow key={message.id} message={message} />
           ))}
-          {streaming && (
-            <MessageRow
-              message={{ id: "streaming", role: "model", text: streaming }}
-            />
-          )}
+          {streaming && <MessageRow message={{ id: "streaming", role: "model", text: streaming }} />}
         </ul>
         {proposals.filter(isShownProposal).map((proposal) => (
-          <ProposalView
-            key={proposal.id}
-            proposal={proposal}
-            busy={deciding}
-            onDecide={(approve) => void decide(proposal, approve)}
-          />
+          <ProposalView key={proposal.id} proposal={proposal} busy={deciding} onDecide={(approve) => void decide(proposal, approve)} />
         ))}
-        {failure && (
-          <p role="alert" className="t-subhead chat-error">
-            {failure}
-          </p>
-        )}
+        {failure && <ErrorPlayground message={failure} onRetry={() => composer.current?.requestSubmit()} />}
         <div ref={threadEnd} />
       </div>
       <div className="chat-footer">
         {conversation && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={conversation.useMyData}
-            className="chat-switch t-footnote"
-            onClick={() => void toggleUseMyData()}
-          >
+          <button type="button" role="switch" aria-checked={conversation.useMyData} className="chat-switch t-footnote" onClick={() => void toggleUseMyData()}>
             <span className="chat-switch-track" aria-hidden="true">
               <span className="chat-switch-knob" />
             </span>
             Use my data
           </button>
         )}
-        <form
-          className="chat-composer"
-          aria-label="Send message"
-          onSubmit={(event) => void send(event)}
-        >
+        <form ref={composer} className="chat-composer" aria-label="Send message" onSubmit={(event) => void send(event)}>
           <label htmlFor="chat-message" className="sr-only">
             Message
           </label>
@@ -328,12 +248,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
             rows={1}
             placeholder="Message"
           />
-          <button
-            type="submit"
-            className="chat-send"
-            aria-label="Send"
-            disabled={busy}
-          >
+          <button type="submit" className="chat-send" aria-label="Send" disabled={busy}>
             <ArrowUp aria-hidden="true" />
           </button>
         </form>

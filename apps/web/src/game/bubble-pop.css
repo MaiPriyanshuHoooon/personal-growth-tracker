@@ -1,0 +1,177 @@
+.bubble-game {
+  display: grid;
+  gap: var(--s2);
+}
+.bubble-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--label-1);
+  font-variant-numeric: tabular-nums;
+}
+.bubble-combo {
+  padding: 2px var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--tint-fill);
+  color: var(--tint);
+}
+.bubble-lives {
+  display: inline-flex;
+  gap: 2px;
+}
+.bubble-lives svg {
+  width: 14px;
+  height: 14px;
+  color: var(--label-4);
+}
+.bubble-lives svg.is-full {
+  color: var(--bad);
+  fill: currentColor;
+}
+.bubble-field {
+  position: relative;
+  height: 240px;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background:
+    radial-gradient(120% 90% at 50% 110%, var(--tint-fill), transparent 70%),
+    var(--fill-2);
+  box-shadow: 0 0 0 1px var(--hairline) inset;
+  touch-action: manipulation;
+  user-select: none;
+}
+.bubble-field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tint-strong) 18%, transparent),
+    transparent 60%
+  );
+  transition: opacity 300ms ease;
+}
+.bubble-field.is-frozen::after {
+  opacity: 1;
+}
+.bubble {
+  --hue: var(--tint);
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  will-change: transform;
+  background:
+    radial-gradient(
+      circle at 32% 28%,
+      var(--edge-light) 0 10%,
+      transparent 24%
+    ),
+    radial-gradient(
+      circle at 70% 78%,
+      color-mix(in srgb, var(--edge-light) 50%, transparent) 0 6%,
+      transparent 14%
+    ),
+    radial-gradient(
+      circle at 50% 50%,
+      color-mix(in srgb, var(--hue) 8%, transparent) 40%,
+      color-mix(in srgb, var(--hue) 55%, transparent) 100%
+    );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--hue) 45%, transparent) inset,
+    0 8px 22px -10px color-mix(in srgb, var(--hue) 70%, transparent);
+  backdrop-filter: blur(2px) saturate(140%);
+  -webkit-backdrop-filter: blur(2px) saturate(140%);
+}
+.bubble[data-kind="tiny"] {
+  --hue: var(--good);
+}
+.bubble[data-kind="gold"] {
+  --hue: var(--warn);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--warn) 70%, transparent) inset,
+    0 0 24px -4px var(--warn);
+}
+.bubble[data-kind="ice"] {
+  --hue: var(--tint-strong);
+  box-shadow:
+    0 0 0 2px var(--edge-light) inset,
+    0 8px 22px -10px var(--tint-strong);
+}
+.bubble[data-kind="thorn"] {
+  --hue: var(--bad);
+  outline: 2px dashed color-mix(in srgb, var(--bad) 80%, transparent);
+  outline-offset: -5px;
+}
+.bubble:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 2px;
+}
+.bubble-flash {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  color: var(--label-1);
+  translate: -50% -50%;
+  animation: bubble-flash 600ms ease-out forwards;
+}
+@keyframes bubble-flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: -50% -160%;
+  }
+}
+.bubble-start {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--s2);
+  padding: var(--s4);
+  text-align: center;
+  background: var(--mat-toolbar);
+  backdrop-filter: blur(var(--lg-blur-sm));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm));
+}
+.bubble-start p {
+  margin: 0;
+  max-width: 32ch;
+}
+.error-play {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border-radius: var(--r-card);
+  background: var(--mat-pop);
+  box-shadow: var(--shadow-card);
+}
+.error-play-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+.error-play-head p {
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bubble-flash {
+    animation: none;
+    opacity: 0;
+  }
+  .bubble-field::after {
+    transition: none;
+  }
+}

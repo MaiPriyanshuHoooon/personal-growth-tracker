@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { TurnRequest, type CoachAgent, type CoachMessage, type Proposal } from "@pgt/contracts";
 import { Button } from "../components/Button";
 import { ProposalView, isShownProposal as isShown } from "../components/ProposalView";
 import { ApiError, approveProposal, notifyTasksChanged, getCoach, rejectProposal, sendCoachTurn } from "../lib/api";
+import { ErrorPlayground } from "../game/ErrorPlayground";
 import "../interview/practice.css";
 
 const GENERIC_FAILURE = "Something went wrong. Try again.";
@@ -24,6 +25,7 @@ export const CoachCard = ({ agent }: { agent: CoachAgent }) => {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -74,11 +76,7 @@ export const CoachCard = ({ agent }: { agent: CoachAgent }) => {
 
   return (
     <div className="stack-lg">
-      {error && (
-        <p role="alert" className="field-error t-subhead">
-          {error}
-        </p>
-      )}
+      {error && <ErrorPlayground message={error} onRetry={() => form.current?.requestSubmit()} />}
       <ul aria-label="Conversation" className="practice-thread">
         {messages.map((message) => (
           <li key={message.id} data-role={message.role} className="practice-message t-body">
@@ -89,7 +87,7 @@ export const CoachCard = ({ agent }: { agent: CoachAgent }) => {
       {proposals.filter(isShown).map((proposal) => (
         <ProposalView key={proposal.id} proposal={proposal} busy={busy} onDecide={(approve) => void decide(proposal, approve)} />
       ))}
-      <form aria-label="Send message" onSubmit={send} noValidate className="stack-lg">
+      <form ref={form} aria-label="Send message" onSubmit={send} noValidate className="stack-lg">
         <div className="field">
           <label htmlFor={`coach-${agent}`} className="field-label t-footnote">
             Message

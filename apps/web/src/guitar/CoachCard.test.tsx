@@ -77,12 +77,15 @@ describe("CoachCard: conversation", () => {
   it.each([
     [429, "Daily AI limit reached", /daily ai limit reached/i],
     [503, "AI is not configured", /not configured/i],
+    [502, "Bad Gateway", /something went wrong/i],
   ])("a %s shows a friendly alert and keeps the thread", async (status, title, message) => {
     await renderCoach({ [`POST ${TURN_URL}`]: () => problem(status, title) });
     await conversation().findByText(GREETING);
     send("Hi");
     expect((await screen.findByRole("alert")).textContent).toMatch(message);
     expect(conversation().getByText(GREETING)).toBeDefined();
+    expect(screen.getByRole("region", { name: "Bubble pop" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDefined();
   });
 });
 

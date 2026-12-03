@@ -145,6 +145,26 @@ describe("ChatPage: streaming", () => {
     send("Hi");
     expect((await screen.findByRole("alert")).textContent).toMatch(message);
     expect(thread().getByText("Earlier reply")).toBeDefined();
+    const game = screen.getByRole("region", { name: "Bubble pop" });
+    fireEvent.click(within(game).getByRole("button", { name: "Play Bubble pop" }));
+    expect(within(game).getByLabelText("3 lives")).toBeDefined();
+  });
+
+  it("Try again resends the failed message and clears the error", async () => {
+    let attempts = 0;
+    const retried = () => sseResponse(sseChunk("delta", { text: "Back again" }), sseChunk("done", { messageId: "dededede-dede-4ede-8ede-eeeeeeeeeeee" }));
+    const fetchMock = await renderChat([], {
+      [`POST ${sendUrl(first.id)}`]: () => {
+        attempts += 1;
+        return attempts === 1 ? problem(502, "Bad Gateway") : retried();
+      },
+    });
+    send("Hello?");
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await thread().findByText("Back again")).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(callsTo(fetchMock, "POST", sendUrl(first.id)).map((call) => call.body)).toEqual([{ text: "Hello?" }, { text: "Hello?" }]);
   });
 });
 
