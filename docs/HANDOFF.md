@@ -11,13 +11,14 @@ Updated 3 Dec 2026 (session 4, cloud, branch `claude/theme-mobile-agent-fixes-p4
 - Tests: `npm test` → 3865 green; `cd apps/agents && uv run pytest` → 196 green. All AI calls in tests use fakes.
 - Pre-commit: typecheck, lint, `vitest related` on staged files, plus deploy/design-tokens tests when config or styles change. Full suite only in CI. CI runs the full suite on every push. Don't write RED tests while a commit hook runs (E028), and never pipe `git commit` into `tail` (it hides the exit code).
 
-## Session 4 (3 Dec 2026, cloud) — M10, not merged or deployed yet
+## Session 4 (3 Dec 2026, cloud) — M10, merged into `main`, Neon 0012 applied, not deployed yet
 - Branch `claude/theme-mobile-agent-fixes-p4godn`. Tests: web 1646, API 1694, agents 215, all green.
 - Scenes: phones animate (gate `phone` setting), reduced density 0.75, 0.9× canvas under 768 px, 2D fallback with sun/sunset, leaves, petals, aurora ribbons (E038). New **Cherry blossom** scene (`worlds/sakura.ts`): gusty horizontal wind, streaks, tumbling petals. Inline theme script changed → CSP hash in `vercel.json` updated.
 - Windows select options readable (E039). Phone layout: track rows, roadmap pager, chat composer (E040).
 - Assistant agent (learn 077): chat agent has `propose_roadmap_changes`, `propose_reschedule`, `propose_track`, `propose_cards`, `propose_application`. API stores them as pending proposals linked to the conversation (`proposals.source_conversation_id`, kind `roadmap`), chat shows Approve/Dismiss cards, approve applies via `planning.applyRoadmapOps`. New chats start with "Use my data" on so the agent can see the roadmap.
 - Free: Gemini free tier through the existing agents service; ADK not added (see learn 077).
-- **Needs Priyanshu:** apply Neon migration `0012_assistant_roadmap_proposals` before deploying (enum value + column), then merge and deploy. Live Gemini smoke only with his OK.
+- 3 Dec, laptop: fast-forwarded into `main` (`89f055e`), Neon `0012_assistant_roadmap_proposals` applied and checked (`proposals.source_conversation_id` uuid nullable, `proposal_kind` has `roadmap`, 13 migrations).
+- **Needs Priyanshu:** deploy to Vercel. Live Gemini smoke only with his OK.
 
 ## Session 3 (1 Dec 2026, laptop) — in progress
 - Done + deployed: Neon 0004–0009 applied, session 2 merged to `main` and deployed (CLI), `pgt-agents` Vercel project live (root `apps/agents`, git-connected, auto-deploys from `main`), sign-up allowlist (`ALLOWED_EMAILS`), Pool driver (transactions work), Gemini default `gemini-3.5-flash`, low thinking + 50 s agents timeout. Live Gemini smoke passed (3 calls).
