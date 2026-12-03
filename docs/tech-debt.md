@@ -54,3 +54,10 @@
 - The chat `<context>` block is HTML-escaped inside `<data>` (`&lt;context&gt;`); Gemini reads it fine, but a raw JSON part would be cleaner. (3 Dec 2026)
 
 - Sakura scene: the 2D fallback (no WebGL or a lost context) still paints the old drawn scene, not the photo.
+- Roadmap proposal approval (M10 review/audit): `decide` flips the status to approved, then `applyRoadmapOps` runs up to 40 ops outside that transaction. A timeout or DB error midway leaves a half-edited roadmap and a proposal that can't be retried. Fix: pass `tx` through the planning methods and apply inside the claim transaction.
+- Chat context size: "Use my data" plus a big custom roadmap can pass the agents service's 8000-char message limit (422). Trim the context to a budget server-side.
+- AI caps: failed runs don't count, and parallel sends can all pass `assertUnderCaps`. Reserve a run row before calling the agent.
+- Proposal cards: reschedule shows no task titles; the roadmap headline is the model's summary and can contradict the ops. Show the ops first and style `delete_*` as destructive.
+- Deleting a chat leaves its pending proposals approvable from `/proposals` (owner-scoped, not a leak).
+- New chats start with "Use my data" on, so the first message always sends your data to Gemini. Product call for Priyanshu.
+- Error dialogs (chat delete, Bubble pop) have no focus trap; consider native `<dialog>`.
