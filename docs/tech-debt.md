@@ -52,3 +52,5 @@
 - Persisted reads (`pgt-read:*`) sit in plaintext localStorage while signed in; they are wiped on sign-out, session loss and account delete. Fine for a personal device, not for shared ones.
 - Approving a roadmap proposal applies its ops one service call at a time (each with its own transaction). A failure halfway leaves the earlier ops applied. Wrap `applyRoadmapOps` in one transaction if that ever bites. (3 Dec 2026)
 - The chat `<context>` block is HTML-escaped inside `<data>` (`&lt;context&gt;`); Gemini reads it fine, but a raw JSON part would be cleaner. (3 Dec 2026)
+
+- Sakura scene: the 2D fallback (no WebGL or a lost context) still paints the old drawn scene, not the photo.

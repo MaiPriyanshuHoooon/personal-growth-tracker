@@ -9,4 +9,4 @@ export type SceneRenderer = {
 
 export type RenderOptions = { scene: World; density: number; speed: number; fps: number };
 
-export type WorldModule = { fragmentSource: string };
+export type WorldModule = { fragmentSource: string; photo?: string };

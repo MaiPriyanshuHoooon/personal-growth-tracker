@@ -51,11 +51,33 @@ const build = (canvas: HTMLCanvasElement, fragmentSource: string) => {
     density: at("uDensity"),
     speed: at("uSpeed"),
     tint: at("uTint"),
+    photoSize: at("uPhotoSize"),
     lose: gl.getExtension("WEBGL_lose_context"),
   };
 };
 
 type Live = ReturnType<typeof build>;
+
+const loadPhoto = (live: Live, url: string, onReady: () => void) => {
+  const { gl } = live;
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([214, 168, 190, 255]));
+  gl.uniform2f(live.photoSize, 1, 1);
+  const image = new Image();
+  image.decoding = "async";
+  image.onload = () => {
+    if (gl.isContextLost()) return;
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.uniform2f(live.photoSize, image.naturalWidth, image.naturalHeight);
+    onReady();
+  };
+  image.src = url;
+};
 
 export const createGlRenderer = (canvas: HTMLCanvasElement, options: RenderOptions): SceneRenderer => {
   let live: Live | null = null;
@@ -119,9 +141,10 @@ export const createGlRenderer = (canvas: HTMLCanvasElement, options: RenderOptio
 
   const load = loaderFor(options.scene);
   void (load ? load() : Promise.reject(new Error("unknown scene")))
-    .then(({ fragmentSource }) => {
+    .then(({ fragmentSource, photo }) => {
       if (disposed) return;
       live = build(canvas, fragmentSource);
+      if (photo) loadPhoto(live, photo, () => draw(lastDrawn));
       tint = readTint();
       if (pendingStill !== null) draw(pendingStill);
       else if (running) {

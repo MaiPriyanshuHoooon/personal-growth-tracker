@@ -172,11 +172,11 @@
     background:
       linear-gradient(
         180deg,
-        color-mix(in srgb, var(--canvas) 30%, transparent) 0%,
-        transparent 30%,
+        color-mix(in srgb, var(--canvas) 45%, transparent) 0%,
+        color-mix(in srgb, var(--canvas) 10%, transparent) 35%,
         color-mix(in srgb, var(--canvas) 55%, transparent) 90%
       ),
-      color-mix(in srgb, var(--canvas) 12%, transparent);
+      color-mix(in srgb, var(--canvas) 20%, transparent);
   }
   .scene-swatch { box-shadow: inset 0 0 0 1px var(--hairline); }
 

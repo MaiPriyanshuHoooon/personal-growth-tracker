@@ -16,6 +16,16 @@ describe("scene registry", () => {
     expect(typeof loaderFor(scene, someDay)).toBe("function");
   });
 
+  it.each([
+    ["sakura", true],
+    ["autumn", false],
+    ["ocean", false],
+    ["aurora", false],
+  ] as const)("%s ships a photo backdrop: %s", async (scene, hasPhoto) => {
+    const world = await loaderFor(scene, someDay)?.();
+    expect(typeof world?.photo === "string" && world.photo.length > 0).toBe(hasPhoto);
+  });
+
   it("calm has no loader and resolves to nothing", () => {
     expect(loaderFor("calm", someDay)).toBeNull();
     expect(resolveScene("calm", someDay)).toBeNull();

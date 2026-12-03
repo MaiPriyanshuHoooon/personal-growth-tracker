@@ -175,3 +175,4 @@ flowchart LR
 | 076 | Module store + useSyncExternalStore | Timer and metronome live outside React so they keep running when you leave Studio; elapsed = banked + now − startedAt | [076](076-module-store-usesyncexternalstore.md) |
 | 077 | Acting agent: tool loop + proposals | Chat assistant calls `propose_roadmap_changes` etc.; you approve in chat; API applies ops (updates first, deletes highest-first). Gemini free tier, own loop instead of ADK | [077](077-acting-agent-tool-loop-and-proposals.md) |
 | 078 | Game loop: pure rules + rAF | Bubble pop rules are pure functions (`step`, `pop`, `spawn`); rAF supplies elapsed time; random and time are injected so tests need no browser | [078](078-game-loop-pure-rules-raf.md) |
+| 079 | Photo texture + wind shader | Sakura scene samples a real photo in the fragment shader, shifts the sample by noise × wind on the canopy only, petals drawn on top | [079](079-photo-texture-wind-shader.md) |
