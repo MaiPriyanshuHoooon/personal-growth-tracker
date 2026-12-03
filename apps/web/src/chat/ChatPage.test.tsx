@@ -147,7 +147,7 @@ describe("ChatPage: streaming", () => {
     expect(thread().getByText("Earlier reply")).toBeDefined();
     expect(screen.queryByRole("dialog", { name: "Bubble pop" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Play Bubble pop" }));
-    const game = screen.getByRole("dialog", { name: "Bubble pop" });
+    const game = within(screen.getByRole("region", { name: "Chat" })).getByRole("dialog", { name: "Bubble pop" });
     expect(within(game).getByLabelText("3 lives")).toBeDefined();
     fireEvent.keyDown(game, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Bubble pop" })).toBeNull();

@@ -96,6 +96,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
   const adopted = useRef<string | null>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLFormElement>(null);
+  const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -218,18 +219,20 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
 
   return (
     <section aria-label="Chat" className="chat-page">
-      <div className="chat-scroll">
-        <ul aria-label="Conversation" aria-busy={busy} className="practice-thread">
-          {messages.map((message) => (
-            <MessageRow key={message.id} message={message} />
+      <div ref={setStage} className="chat-stage">
+        <div className="chat-scroll">
+          <ul aria-label="Conversation" aria-busy={busy} className="practice-thread">
+            {messages.map((message) => (
+              <MessageRow key={message.id} message={message} />
+            ))}
+            {streaming && <MessageRow message={{ id: "streaming", role: "model", text: streaming }} />}
+          </ul>
+          {proposals.filter(isShownProposal).map((proposal) => (
+            <ProposalView key={proposal.id} proposal={proposal} busy={deciding} onDecide={(approve) => void decide(proposal, approve)} />
           ))}
-          {streaming && <MessageRow message={{ id: "streaming", role: "model", text: streaming }} />}
-        </ul>
-        {proposals.filter(isShownProposal).map((proposal) => (
-          <ProposalView key={proposal.id} proposal={proposal} busy={deciding} onDecide={(approve) => void decide(proposal, approve)} />
-        ))}
-        {failure && <ErrorPlayground message={failure} onRetry={() => composer.current?.requestSubmit()} />}
-        <div ref={threadEnd} />
+          {failure && <ErrorPlayground message={failure} host={stage} onRetry={() => composer.current?.requestSubmit()} />}
+          <div ref={threadEnd} />
+        </div>
       </div>
       <div className="chat-footer">
         {conversation && (

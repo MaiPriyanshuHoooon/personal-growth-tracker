@@ -34,7 +34,7 @@ const LABEL: Record<Bubble["kind"], string> = {
 
 type Flash = { x: number; y: number; text: string; key: number };
 
-export const BubblePop = ({ onClose }: { onClose: () => void }) => {
+export const BubblePop = ({ onClose, host }: { onClose: () => void; host?: HTMLElement | null | undefined }) => {
   const [game, setGame] = useState<Game>(newGame);
   const [best, setBest] = useState(readBest);
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -134,6 +134,6 @@ export const BubblePop = ({ onClose }: { onClose: () => void }) => {
         )}
       </div>
     </div>,
-    document.body,
+    host ?? document.body,
   );
 };

@@ -4,7 +4,7 @@ import { Button } from "../components/Button";
 import { BubblePop } from "./BubblePop";
 import "./bubble-pop.css";
 
-export const ErrorPlayground = ({ message, onRetry }: { message: string; onRetry?: () => void }) => {
+export const ErrorPlayground = ({ message, onRetry, host }: { message: string; onRetry?: () => void; host?: HTMLElement | null | undefined }) => {
   const [playing, setPlaying] = useState(false);
   return (
     <div className="error-play">
@@ -21,7 +21,7 @@ export const ErrorPlayground = ({ message, onRetry }: { message: string; onRetry
           <Gamepad2 aria-hidden="true" /> Play Bubble pop
         </Button>
       </div>
-      {playing && <BubblePop onClose={() => setPlaying(false)} />}
+      {playing && <BubblePop host={host} onClose={() => setPlaying(false)} />}
     </div>
   );
 };
