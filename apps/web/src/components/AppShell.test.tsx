@@ -196,6 +196,10 @@ describe("AppShell: sidebar", () => {
       go(name);
       expect(navItem(name).getAttribute("aria-expanded")).toBe("false");
       expect(navItem(name).getAttribute("data-active")).toBe("true");
+      go(name);
+      go("Career");
+      expect(navItem("Career").getAttribute("data-active")).toBe("true");
+      expect(navItem(name).getAttribute("data-active")).toBeNull();
     },
   );
 

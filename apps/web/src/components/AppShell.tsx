@@ -271,7 +271,7 @@ export const AppShell = () => {
 
   const navigate = (next: string) => {
     const module = resolveRoute(next)?.module;
-    if (module) setExpandedId((current) => (current === module.id ? current : module.subs.length > 0 || module.history ? module.id : current));
+    if (module) setExpandedId((current) => (current === module.id ? current : module.subs.length > 0 || module.history ? module.id : null));
     if (next === window.location.pathname) return;
     window.history.pushState({}, "", next);
     setPath(next);
