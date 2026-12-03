@@ -40,11 +40,47 @@ float petalLayer(vec2 p,float t,float scale,float drift,float fall,float seed,fl
   float d=petalSD(l)*size;
   float edge=blur+.006;
   float body=smoothstep(edge,-edge,d);
-  vec3 pink=mix(vec3(1.,.93,.96),vec3(1.,.72,.84),r2.x);
-  pink=mix(pink,vec3(1.,.95,.96),smoothstep(.75,1.,r2.y));
+  vec3 pink=mix(vec3(1.,.78,.88),vec3(.98,.52,.72),r2.x);
+  pink=mix(pink,vec3(1.,.9,.94),smoothstep(.8,1.,r2.y));
   float shade=.95+.3*abs(face);
   tone=pink*shade*(1.-.22*smoothstep(.25,0.,length(l-vec2(0.,-.5))));
   return body*present*(1.-blur*2.5);
+}
+float limb(vec2 p,vec2 a,vec2 b,float ra,float rb,float px){
+  vec2 pa=p-a;vec2 ba=b-a;
+  float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);
+  float r=mix(ra,rb,h);
+  return smoothstep(r+px,r-px,length(pa-ba*h));
+}
+float blossoms(vec2 q,float scale,float seed,out float pick){
+  vec2 g=rot(.6+seed)*q*scale+seed*17.;
+  vec2 cell=floor(g);
+  vec2 f=fract(g)-.5;
+  vec4 h=hash24(cell+seed);
+  float r=.18+.2*h.z;
+  float d=length(f-(h.xy-.5)*.6);
+  pick=h.w;
+  return smoothstep(r,r*.35,d)*step(.25,h.z);
+}
+float cluster(vec2 p,vec2 c,float r,float t,float seed,float cover,inout vec3 bloom,float px){
+  vec2 q=p-c;
+  float n=fbm3(q*8.+seed*7.);
+  float shape=length(q*vec2(.82,1.12))-r-(n-.5)*r*.6;
+  float a=smoothstep(px*2.,-px*2.,shape);
+  float lit=smoothstep(-r,r*.7,q.y+(n-.5)*.08);
+  vec3 deep=vec3(.95,.5,.7);
+  vec3 mid=vec3(1.,.66,.82);
+  vec3 light=vec3(1.,.87,.93);
+  vec3 tone=mix(deep,mid,.35+.65*lit);
+  tone=mix(tone,mid*.9,smoothstep(.55,.75,fbm3(q*22.+seed)));
+  float pickA;float pickB;
+  float fa=blossoms(q,46.,seed,pickA);
+  float fb=blossoms(q,31.,seed+3.,pickB);
+  tone=mix(tone,mix(mid,light,pickA),fa*.7);
+  tone=mix(tone,mix(light,vec3(1.,.95,.97),pickB),fb*.55*lit);
+  tone*=.92+.1*sin(t*1.2+seed+n*6.);
+  bloom=mix(bloom,tone,a);
+  return max(cover,a);
 }
 float streaks(vec2 p,float t){
   float s=0.;
@@ -80,23 +116,29 @@ void main(){
   col=mix(col,vec3(.46,.36,.56),smoothstep(h1+.008,h1-.008,uv.y));
   col=mix(col,vec3(1.,.9,.93),exp(-max(uv.y-.05,0.)*9.)*.35);
 
-  float tx=-.5*asp+.12;
-  float trunkX=tx+.05*sin(uv.y*3.+.5)+.03*uv.y;
-  float trunkW=.035*(1.25-uv.y);
-  float trunk=smoothstep(trunkW+.004,trunkW-.004,abs(p.x-trunkX))*step(uv.y,.8);
-  vec2 bp=p-vec2(tx,.55);
-  float branchY=.12*bp.x+.08*sin(bp.x*5.);
-  float branchW=.012*(1.-bp.x/.5);
-  float branch=smoothstep(branchW+.004,branchW-.002,abs(bp.y-branchY))*step(0.,bp.x)*step(bp.x,.45);
-  col=mix(col,vec3(.25,.15,.21),max(trunk,branch));
+  float px=1.6/uResolution.y;
+  float sway=(sin(t*.9)*.6+sin(t*2.3+1.)*.25)*.012*ws;
+  float bx=.5*asp-.3;
+  float trunkX=bx-.16*uv.y*uv.y+.025*sin(uv.y*7.);
+  float trunkW=.05*(1.-uv.y*.85)+.006;
+  float wood=smoothstep(trunkW+px,trunkW-px,abs(p.x-trunkX))*step(uv.y,.66);
+  wood=max(wood,limb(p,vec2(bx-.03,.40),vec2(bx-.44,.73+sway),.022,.006,px));
+  wood=max(wood,limb(p,vec2(bx-.06,.52),vec2(bx-.2,.93+sway),.019,.005,px));
+  wood=max(wood,limb(p,vec2(bx-.07,.62),vec2(bx+.13,.88+sway),.017,.005,px));
+  wood=max(wood,limb(p,vec2(bx-.02,.30),vec2(bx+.22,.58+sway*.6),.015,.004,px));
+  wood=max(wood,limb(p,vec2(bx-.27,.61),vec2(bx-.6,.66+sway),.011,.003,px));
+  float bark=.85+.3*noise(vec2(p.x*40.,uv.y*6.));
+  col=mix(col,vec3(.24,.13,.18)*bark,wood);
 
-  float sway=sin(t*.8)*.012*ws;
-  vec2 cp=p-vec2(tx+.12+sway,.82);
-  float n=fbm(cp*5.+vec2(t*.05,0.));
-  float blob=length(cp*vec2(.75,1.25))-.32-n*.18;
-  float canopy=smoothstep(.02,-.02,blob);
-  vec3 bloom=mix(vec3(.96,.62,.76),vec3(1.,.86,.92),smoothstep(.35,.75,n));
-  bloom*=.85+.25*smoothstep(-.1,.2,cp.y);
+  float canopy=0.;
+  vec3 bloom=vec3(0.);
+  canopy=cluster(p,vec2(bx-.6+sway*1.2,.69),.11,t,1.,canopy,bloom,px);
+  canopy=cluster(p,vec2(bx-.44+sway*1.2,.77),.16,t,2.,canopy,bloom,px);
+  canopy=cluster(p,vec2(bx+.22+sway*.8,.62),.12,t,3.,canopy,bloom,px);
+  canopy=cluster(p,vec2(bx-.06+sway,.76),.17,t,4.,canopy,bloom,px);
+  canopy=cluster(p,vec2(bx+.13+sway*1.1,.9),.16,t,5.,canopy,bloom,px);
+  canopy=cluster(p,vec2(bx-.21+sway*1.2,.96),.19,t,6.,canopy,bloom,px);
+  canopy=cluster(p,vec2(bx-.3+sway,.64),.1,t,7.,canopy,bloom,px);
   col=mix(col,bloom,canopy);
 
   vec3 tone;

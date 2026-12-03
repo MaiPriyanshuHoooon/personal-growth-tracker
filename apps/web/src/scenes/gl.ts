@@ -3,7 +3,7 @@ import type { RenderOptions, SceneRenderer } from "./types";
 
 const vertexSource = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 const precisionHeader = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
-const resolutionScale = () => (window.innerWidth < 768 ? 0.9 : 0.6);
+const resolutionScale = () => (window.innerWidth < 768 ? 0.9 : 0.75);
 const startClock = 37;
 const fallbackTint: [number, number, number] = [0.55, 0.5, 0.9];
 

@@ -65,7 +65,7 @@ const specs: Record<World, Spec> = {
     waves: false,
     sun: { x: 0.78, y: 0.22, radius: 0.045, glow: "#fff2f4" },
     gusts: true,
-    colors: ["#ffd0de", "#f7a1bf", "#fff0f4"],
+    colors: ["#ffc2d8", "#f58cb4", "#ffe3ee"],
   },
 };
 

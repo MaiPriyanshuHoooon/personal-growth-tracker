@@ -168,6 +168,16 @@
       ),
       color-mix(in srgb, var(--canvas) 35%, transparent);
   }
+  .scene[data-scene="sakura"] .scene-scrim {
+    background:
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--canvas) 30%, transparent) 0%,
+        transparent 30%,
+        color-mix(in srgb, var(--canvas) 55%, transparent) 90%
+      ),
+      color-mix(in srgb, var(--canvas) 12%, transparent);
+  }
   .scene-swatch { box-shadow: inset 0 0 0 1px var(--hairline); }
 
   .nav {

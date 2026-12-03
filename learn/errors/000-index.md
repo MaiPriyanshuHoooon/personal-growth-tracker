@@ -46,3 +46,4 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E040 | Track names one letter per line on phones | Flex child with `min-width: 0` lost to three buttons; actions wrap to their own line, name keeps 12ch | [E040](E040-text-one-letter-per-line-on-phones.md) |
 | E041 | `./BubblePop` imported the wrong file | Case-insensitive macOS disk: `bubblePop.ts` vs `BubblePop.tsx`; rules renamed `bubbleRules.ts` | [E041](E041-case-only-filename-clash-on-macos.md) |
 | E042 | Chat bubbles invisible; error card under "Use my data" | `practice.css` loaded later won the tie; chat page was 100dvh below a 138px header; failed send duplicated on retry | [E042](E042-chat-bubbles-lost-to-shared-css-and-page-overflow.md) |
+| E043 | Cherry blossom tree looked blurred | Tree sat under the frosted sidebar, scene rendered at 0.6×, heavy scrim; tree moved right, 0.75×, lighter sakura scrim | [E043](E043-sakura-tree-hidden-and-soft.md) |
