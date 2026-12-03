@@ -32,6 +32,7 @@ const sceneLabels: Record<Scene, string> = {
   autumn: "Autumn",
   ocean: "Ocean",
   aurora: "Aurora",
+  sakura: "Cherry blossom",
 };
 const motionLabels: Record<Motion, string> = { full: "Full", reduced: "Reduced", off: "Off" };
 

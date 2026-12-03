@@ -28,3 +28,7 @@
 .chat-history-item[aria-current] { background: var(--tint-fill); color: var(--tint); }
 .chat-history-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .chat-switch-knob, .chat-send { transition: none; } }
+@media (max-width: 767px) {
+  .chat-page { height: calc(100dvh - 248px - env(safe-area-inset-bottom)); min-height: 320px; }
+  .chat-composer { bottom: calc(var(--s12) * 2 - var(--s2) + env(safe-area-inset-bottom)); }
+}

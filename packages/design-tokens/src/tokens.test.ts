@@ -767,7 +767,7 @@ describe("toCss", () => {
     expect(swatch).toContain(roomValues[room].to);
   });
 
-  it.each(["--swatch-graphite", "--swatch-casefile", "--scene-swatch-calm", "--scene-swatch-autumn", "--scene-swatch-ocean", "--scene-swatch-aurora"])(
+  it.each(["--swatch-graphite", "--swatch-casefile", "--scene-swatch-calm", "--scene-swatch-autumn", "--scene-swatch-ocean", "--scene-swatch-aurora", "--scene-swatch-sakura"])(
     ":root emits %s",
     (name) => {
       expect(squash(declsFor(":root")[name])).not.toBe("");

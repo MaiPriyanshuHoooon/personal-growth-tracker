@@ -2,14 +2,74 @@ import { sceneWorlds } from "@pgt/design-tokens";
 import type { World } from "./registry";
 import type { RenderOptions, SceneRenderer } from "./types";
 
-type Shape = "dot" | "petal" | "streak";
-type Spec = { count: number; vx: number; vy: number; sway: number; size: number; shape: Shape; alpha: number; ridges: number; ribbons: boolean; waves: boolean };
+type Shape = "dot" | "leaf" | "petal" | "streak";
+type Sun = { x: number; y: number; radius: number; glow: string };
+type Spec = {
+  count: number;
+  vx: number;
+  vy: number;
+  sway: number;
+  size: number;
+  shape: Shape;
+  alpha: number;
+  ridges: number;
+  ribbons: boolean;
+  waves: boolean;
+  sun: Sun | null;
+  gusts: boolean;
+  colors: readonly string[] | null;
+};
 
 const specs: Record<World, Spec> = {
-  autumn: { count: 36, vx: 0.015, vy: 0.04, sway: 0.05, size: 7, shape: "petal", alpha: 0.85, ridges: 2, ribbons: false, waves: false },
-  ocean: { count: 14, vx: 0.004, vy: 0, sway: 0.01, size: 1.5, shape: "dot", alpha: 0.5, ridges: 0, ribbons: false, waves: true },
-  aurora: { count: 70, vx: 0, vy: 0, sway: 0, size: 1.4, shape: "dot", alpha: 0.9, ridges: 1, ribbons: true, waves: false },
+  autumn: {
+    count: 40,
+    vx: 0.02,
+    vy: 0.045,
+    sway: 0.05,
+    size: 9,
+    shape: "leaf",
+    alpha: 0.95,
+    ridges: 2,
+    ribbons: false,
+    waves: false,
+    sun: { x: 0.34, y: 0.16, radius: 0.05, glow: "#ffd28a" },
+    gusts: false,
+    colors: ["#b8261a", "#e8641c", "#f0a82a", "#7a3a14"],
+  },
+  ocean: {
+    count: 14,
+    vx: 0.004,
+    vy: 0,
+    sway: 0.01,
+    size: 1.5,
+    shape: "dot",
+    alpha: 0.5,
+    ridges: 0,
+    ribbons: false,
+    waves: true,
+    sun: { x: 0.62, y: 0.47, radius: 0.06, glow: "#ffd9a0" },
+    gusts: false,
+    colors: null,
+  },
+  aurora: { count: 70, vx: 0, vy: 0, sway: 0, size: 1.4, shape: "dot", alpha: 0.9, ridges: 1, ribbons: true, waves: false, sun: null, gusts: false, colors: null },
+  sakura: {
+    count: 48,
+    vx: 0.06,
+    vy: 0.02,
+    sway: 0.03,
+    size: 6,
+    shape: "petal",
+    alpha: 0.95,
+    ridges: 2,
+    ribbons: false,
+    waves: false,
+    sun: { x: 0.78, y: 0.22, radius: 0.045, glow: "#fff2f4" },
+    gusts: true,
+    colors: ["#ffd0de", "#f7a1bf", "#fff0f4"],
+  },
 };
+
+export const windTravel = (t: number) => 0.3 * t + 0.28 * (t - Math.sin(t * 0.55) / 0.55) + 0.12 * (t - Math.sin(t * 1.7 + 1) / 1.7);
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -35,7 +95,7 @@ export const createFallbackRenderer = (canvas: HTMLCanvasElement, options: Rende
   const draw = (t: number) => {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const scale = Math.min(window.devicePixelRatio || 1, 1) * 0.6;
+    const scale = Math.min(window.devicePixelRatio || 1, 1) * (window.innerWidth < 768 ? 0.9 : 0.6);
     const w = Math.max(2, Math.round((canvas.clientWidth || window.innerWidth) * scale));
     const h = Math.max(2, Math.round((canvas.clientHeight || window.innerHeight) * scale));
     if (canvas.width !== w || canvas.height !== h) {
@@ -48,13 +108,28 @@ export const createFallbackRenderer = (canvas: HTMLCanvasElement, options: Rende
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, h);
 
+    if (spec.sun) {
+      const { x, y, radius, glow } = spec.sun;
+      const halo = ctx.createRadialGradient(x * w, y * h, 0, x * w, y * h, Math.max(w, h) * radius * 6);
+      halo.addColorStop(0, glow);
+      halo.addColorStop(0.18, glow);
+      halo.addColorStop(1, "transparent");
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.arc(x * w, y * h, Math.max(w, h) * radius * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     if (spec.ribbons) {
       palette.sky.forEach((_stop, band) => {
         const gradient = ctx.createLinearGradient(0, h * 0.1, 0, h * 0.7);
         gradient.addColorStop(0, "transparent");
-        gradient.addColorStop(0.5, palette.particle);
+        gradient.addColorStop(0.5, band % 2 ? "#9a6cf0" : palette.particle);
         gradient.addColorStop(1, "transparent");
-        ctx.globalAlpha = 0.18;
+        ctx.globalAlpha = 0.3;
         ctx.fillStyle = gradient;
         ctx.beginPath();
         ctx.moveTo(0, h * 0.7);
@@ -91,9 +166,10 @@ export const createFallbackRenderer = (canvas: HTMLCanvasElement, options: Rende
 
     ctx.fillStyle = palette.particle;
     ctx.strokeStyle = palette.particle;
-    particles.forEach((p) => {
+    const travel = spec.gusts ? windTravel(t) : t;
+    particles.forEach((p, index) => {
       const depth = 0.4 + p.z;
-      const x = wrap(p.x + spec.vx * t * depth + Math.sin(t * 0.6 + p.phase) * spec.sway * depth) * w;
+      const x = wrap(p.x + spec.vx * travel * depth + Math.sin(t * 0.6 + p.phase) * spec.sway * depth) * w;
       const y = wrap(p.y + spec.vy * t * depth) * h;
       const twinkle = spec.vy === 0 && !spec.waves ? 0.6 + 0.4 * Math.sin(t * (0.8 + p.z * 2) + p.phase) : 1;
       ctx.globalAlpha = spec.alpha * (0.3 + p.z * 0.7) * twinkle;
@@ -105,7 +181,19 @@ export const createFallbackRenderer = (canvas: HTMLCanvasElement, options: Rende
         ctx.stroke();
         return;
       }
-      if (spec.shape === "petal") ctx.ellipse(x, y, size, size * 0.55, t * 0.8 + p.phase, 0, Math.PI * 2);
+      if (spec.colors) ctx.fillStyle = spec.colors[index % spec.colors.length]!;
+      const angle = t * (spec.gusts ? 2.2 : 0.8) + p.phase;
+      const flip = Math.max(0.25, Math.abs(Math.cos(t * 1.4 + p.phase)));
+      if (spec.shape === "leaf") {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.scale(flip, 1);
+        ctx.moveTo(0, -size);
+        ctx.quadraticCurveTo(size * 0.9, 0, 0, size);
+        ctx.quadraticCurveTo(-size * 0.9, 0, 0, -size);
+        ctx.restore();
+      } else if (spec.shape === "petal") ctx.ellipse(x, y, size, size * 0.6 * flip, angle, 0, Math.PI * 2);
       else ctx.arc(x, y, size, 0, Math.PI * 2);
       ctx.fill();
     });

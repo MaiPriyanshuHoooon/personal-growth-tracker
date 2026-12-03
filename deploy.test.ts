@@ -317,6 +317,15 @@ describe("styles.css: opaque move menu", () => {
   });
 });
 
+describe("styles.css: readable select options", () => {
+  it.each([
+    ["background-color", /^var\(--canvas-raised\)$/],
+    ["color", /^var\(--label-1\)$/],
+  ])("select option sets an opaque %s", (property, value) => {
+    expect(bodiesOf(css, "select option").some((b) => declares(b, property, value))).toBe(true);
+  });
+});
+
 describe("styles.css: layout system", () => {
   it(".main is an inline-size container", () => {
     expect(bodiesOf(css, ".main").some((b) => declares(b, "container-type", /^inline-size$/))).toBe(true);

@@ -11,7 +11,7 @@ const lookAttributes: Record<Look, { mode: "dark" | "light" | null; room: string
 };
 const migratedModes: Record<string, Look> = { light: "casefile", dark: "graphite", system: "system" };
 export const roomLooks: readonly Look[] = lookNames.filter((look) => lookAttributes[look].room);
-export const sceneNames = ["calm", "autumn", "ocean", "aurora"] as const;
+export const sceneNames = ["calm", "autumn", "ocean", "aurora", "sakura"] as const;
 export const motionPreferences = ["full", "reduced", "off"] as const;
 export type Scene = (typeof sceneNames)[number];
 export type Motion = (typeof motionPreferences)[number];

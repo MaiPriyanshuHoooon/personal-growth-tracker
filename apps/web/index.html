@@ -27,7 +27,7 @@
         var t = JSON.parse(localStorage.getItem("pgt-theme") || "null") || {};
         if (typeof t.look === "string" && Object.prototype.hasOwnProperty.call(looks, t.look)) look = t.look;
         else if (t.look === undefined && typeof t.mode === "string" && Object.prototype.hasOwnProperty.call(migrated, t.mode)) look = migrated[t.mode];
-        if (["calm", "autumn", "ocean", "aurora"].indexOf(t.scene) >= 0) scene = t.scene;
+        if (["calm", "autumn", "ocean", "aurora", "sakura"].indexOf(t.scene) >= 0) scene = t.scene;
         if (["full", "reduced", "off"].indexOf(t.motion) >= 0) motion = t.motion;
       } catch (e) {}
       var r = document.documentElement;

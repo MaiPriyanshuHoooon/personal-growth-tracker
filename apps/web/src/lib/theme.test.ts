@@ -2,7 +2,7 @@ import html from "../../index.html?raw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyTheme, defaultTheme, lookNames, loadTheme, motionPreferences, sceneNames } from "./theme";
 
-const scenes = ["calm", "autumn", "ocean", "aurora"] as const;
+const scenes = ["calm", "autumn", "ocean", "aurora", "sakura"] as const;
 const removedScenes = ["seasonal", "winter", "monsoon", "cosmos", "seasons", "spring"] as const;
 const motions = ["full", "reduced", "off"] as const;
 const looks = ["system", "graphite", "casefile", "spruce", "ember", "violet", "crimson"] as const;

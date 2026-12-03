@@ -39,7 +39,7 @@ const studioTools = [
   ["Tabs", "/studio/tabs", "Open tab viewer"],
 ] as const;
 const modes = ["System", "Graphite", "Case File", "Spruce", "Ember", "Violet", "Crimson"];
-const scenes = ["Calm", "Autumn", "Ocean", "Aurora"];
+const scenes = ["Calm", "Autumn", "Ocean", "Aurora", "Cherry blossom"];
 const motions = ["Full", "Reduced", "Off"];
 const titleAt = (path: string) => subItems.find(([, , subPath]) => subPath === path)?.[1] ?? modules.find(([, modulePath]) => modulePath === path)?.[0];
 const exact = (name: string) => new RegExp(`^${name}$`, "i");
@@ -498,7 +498,7 @@ describe("AppShell: appearance popover", () => {
 
   it.each([
     ["Full", "animated", "1"],
-    ["Reduced", "animated", "0.4"],
+    ["Reduced", "animated", "0.75"],
     ["Off", "still", "1"],
   ] as const)("Motion %s keeps the scene on screen as %s with density %s", (motionName, sceneMode, density) => {
     renderWithAppearance();

@@ -12,7 +12,8 @@ const capable = {
 } as const;
 
 const full = { mode: "animated", density: 1, speed: 1, fps: 30 } as const;
-const reduced = { mode: "animated", density: 0.4, speed: 0.5, fps: 24 } as const;
+const reduced = { mode: "animated", density: 0.75, speed: 0.7, fps: 24 } as const;
+const phone = { mode: "animated", density: 0.7, speed: 0.85, fps: 24 } as const;
 const still = { mode: "still", density: 1, speed: 0, fps: 0 } as const;
 
 const modeCases = [
@@ -33,8 +34,11 @@ const modeCases = [
   ["2 GB memory", still, { deviceMemory: 2 }],
   ["0.5 GB memory", still, { deviceMemory: 0.5 }],
   ["battery saver", still, { batterySaver: true }],
-  ["a narrow phone screen", still, { narrowScreen: true }],
-  ["a narrow screen with motion setting reduced", still, { narrowScreen: true, motionSetting: "reduced" }],
+  ["a narrow phone screen", phone, { narrowScreen: true }],
+  ["a narrow phone screen with unknown cores", phone, { narrowScreen: true, hardwareConcurrency: undefined, deviceMemory: undefined }],
+  ["a narrow phone screen with 4 cores", phone, { narrowScreen: true, hardwareConcurrency: 4 }],
+  ["a narrow screen with motion setting reduced", reduced, { narrowScreen: true, motionSetting: "reduced" }],
+  ["a narrow screen with prefers-reduced-motion", still, { narrowScreen: true, reducedMotion: true }],
   ["4 cores and 2 GB memory", still, { hardwareConcurrency: 4, deviceMemory: 2 }],
   ["several conditions at once", still, { reducedMotion: true, saveData: true, hardwareConcurrency: 2 }],
 ] as const;

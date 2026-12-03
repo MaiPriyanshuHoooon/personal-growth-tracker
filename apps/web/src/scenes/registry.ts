@@ -9,6 +9,7 @@ const loaders: Record<World, () => Promise<WorldModule>> = {
   autumn: () => import("./worlds/autumn"),
   ocean: () => import("./worlds/ocean"),
   aurora: () => import("./worlds/aurora"),
+  sakura: () => import("./worlds/sakura"),
 };
 
 export const loaderFor: (scene: Scene, date?: Date) => (() => Promise<WorldModule>) | null = (scene) => {

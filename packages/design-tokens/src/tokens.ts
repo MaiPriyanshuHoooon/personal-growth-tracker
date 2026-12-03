@@ -381,4 +381,5 @@ export const sceneWorlds = {
   autumn: { sky: ["#6a2f3a", "#d2713a", "#f2b35c"], particle: "#e0812e" },
   ocean: { sky: ["#f7a35c", "#d4627a", "#0b3a52"], particle: "#ffe2b0" },
   aurora: { sky: ["#050a1c", "#0f4a46", "#3a2a78"], particle: "#7dffc8" },
+  sakura: { sky: ["#f9d4e0", "#f4a7c0", "#8a7fc7"], particle: "#ffc2d6" },
 } as const;

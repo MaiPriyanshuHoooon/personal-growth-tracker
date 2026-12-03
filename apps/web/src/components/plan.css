@@ -1,6 +1,11 @@
 @layer components {
   .pager { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
-  .pager-status { flex: 1; min-width: 0; text-align: center; margin: 0; }
+  .pager-status { flex: 1 0 auto; text-align: center; margin: 0; white-space: nowrap; }
+  @media (max-width: 640px) {
+    .pager { flex: 1 0 100%; }
+    .pager-status { order: -1; flex-basis: 100%; }
+    .pager-btn { flex: 1; padding: 0 var(--s2); }
+  }
   .pager-btn {
     min-height: 44px;
     min-width: 44px;

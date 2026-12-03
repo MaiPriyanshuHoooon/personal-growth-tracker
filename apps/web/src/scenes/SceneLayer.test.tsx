@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { SceneLayer } from "./SceneLayer";
 import type { Scene } from "../lib/theme";
 
-const worlds = ["autumn", "ocean", "aurora"] as const;
+const worlds = ["autumn", "ocean", "aurora", "sakura"] as const;
 const full = { mode: "animated", density: 1, speed: 1, fps: 30 } as const;
 const reduced = { mode: "animated", density: 0.4, speed: 0.5, fps: 24 } as const;
 const still = { mode: "still", density: 1, speed: 0, fps: 0 } as const;
@@ -110,6 +110,7 @@ describe("SceneLayer", () => {
     ["autumn", "autumn"],
     ["ocean", "ocean"],
     ["aurora", "aurora"],
+    ["sakura", "sakura"],
   ] as const)("passes the %s world and reduced settings to the renderer", (scene, world) => {
     const { gl, props } = stubFactories();
     render(show(scene, reduced, props));

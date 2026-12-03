@@ -396,6 +396,8 @@
     letter-spacing: var(--tr-body);
     transition: box-shadow var(--t-fast) var(--ease);
   }
+  select { color-scheme: inherit; }
+  select option, select optgroup { background-color: var(--canvas-raised); color: var(--label-1); }
   .field-control:focus-visible { border-radius: var(--r-control); box-shadow: inset 0 0 0 1px var(--tint); }
   .field-control[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--bad); }
   .field-reveal { position: relative; display: grid; }
@@ -450,7 +452,12 @@
   .track-actions { display: flex; gap: var(--s2); }
   .track-row + .track-row { border-top: 1px solid var(--hairline); }
   .track-dot { flex: none; width: var(--s3); height: var(--s3); border-radius: var(--r-pill); }
-  .track-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .track-name { flex: 1 1 12ch; min-width: 12ch; overflow-wrap: break-word; }
+  .track-row-actions { display: flex; gap: var(--s2); flex: none; }
+  @media (max-width: 640px) {
+    .track-row-actions { flex: 1 0 100%; padding-left: calc(var(--s3) + var(--s3)); }
+    .track-row-actions > * { flex: 1; }
+  }
 
   .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
   .chip {

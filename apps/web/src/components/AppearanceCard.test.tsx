@@ -16,6 +16,7 @@ const scenes = [
   ["Autumn", "autumn"],
   ["Ocean", "ocean"],
   ["Aurora", "aurora"],
+  ["Cherry blossom", "sakura"],
 ] as const;
 const removedScenes = ["seasonal", "winter", "monsoon", "cosmos", "seasons", "spring"] as const;
 const exact = (name: string) => new RegExp(`^${name}$`, "i");

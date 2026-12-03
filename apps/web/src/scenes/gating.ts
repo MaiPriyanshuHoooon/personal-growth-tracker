@@ -13,7 +13,8 @@ export type SceneGate = {
 };
 
 const full: SceneSettings = { mode: "animated", density: 1, speed: 1, fps: 30 };
-const reduced: SceneSettings = { mode: "animated", density: 0.4, speed: 0.5, fps: 24 };
+const reduced: SceneSettings = { mode: "animated", density: 0.75, speed: 0.7, fps: 24 };
+const phone: SceneSettings = { mode: "animated", density: 0.7, speed: 0.85, fps: 24 };
 const still: SceneSettings = { mode: "still", density: 1, speed: 0, fps: 0 };
 
 export const sceneMode = (gate: SceneGate): SceneSettings => {
@@ -22,11 +23,12 @@ export const sceneMode = (gate: SceneGate): SceneSettings => {
     gate.motionSetting === "off" ||
     gate.saveData ||
     gate.batterySaver ||
-    gate.narrowScreen === true ||
     (gate.deviceMemory !== undefined && gate.deviceMemory <= 2)
   )
     return still;
-  if (gate.motionSetting === "reduced" || (gate.hardwareConcurrency !== undefined && gate.hardwareConcurrency <= 4)) return reduced;
+  if (gate.motionSetting === "reduced") return reduced;
+  if (gate.narrowScreen === true) return phone;
+  if (gate.hardwareConcurrency !== undefined && gate.hardwareConcurrency <= 4) return reduced;
   return full;
 };
 

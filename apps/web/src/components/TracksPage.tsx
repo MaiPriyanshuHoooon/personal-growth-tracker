@@ -72,15 +72,17 @@ const TrackRow = ({ track, onUpdated, onDeleted }: TrackRowProps) => {
       <span aria-hidden="true" className="track-dot" style={{ background: `var(--swatch-${track.color})` }} />
       <span className="t-body track-name">{track.name}</span>
       <span className="t-subhead c-2">{capitalised(track.template)}</span>
-      <Button className="btn-sm" aria-expanded={panel === "metrics"} onClick={() => (panel === "metrics" ? setPanel(null) : open("metrics"))}>
-        Metrics
-      </Button>
-      <Button className="btn-sm" aria-label={`Edit ${track.name}`} onClick={() => open("edit")}>
-        Edit
-      </Button>
-      <Button className="btn-sm" aria-label={`Delete ${track.name}`} onClick={() => open("delete")}>
-        Delete
-      </Button>
+      <span className="track-row-actions">
+        <Button className="btn-sm" aria-expanded={panel === "metrics"} onClick={() => (panel === "metrics" ? setPanel(null) : open("metrics"))}>
+          Metrics
+        </Button>
+        <Button className="btn-sm" aria-label={`Edit ${track.name}`} onClick={() => open("edit")}>
+          Edit
+        </Button>
+        <Button className="btn-sm" aria-label={`Delete ${track.name}`} onClick={() => open("delete")}>
+          Delete
+        </Button>
+      </span>
       {panel === "edit" && (
         <form aria-label="Edit track" onSubmit={save} noValidate className="track-panel stack-lg">
           <TextField label="Name" value={name} onChange={(event) => setName(event.target.value)} error={nameError} autoComplete="off" />

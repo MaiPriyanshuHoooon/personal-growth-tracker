@@ -3,7 +3,7 @@ import type { RenderOptions, SceneRenderer } from "./types";
 
 const vertexSource = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
 const precisionHeader = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
-const resolutionScale = 0.6;
+const resolutionScale = () => (window.innerWidth < 768 ? 0.9 : 0.6);
 const startClock = 37;
 const fallbackTint: [number, number, number] = [0.55, 0.5, 0.9];
 
@@ -77,7 +77,7 @@ export const createGlRenderer = (canvas: HTMLCanvasElement, options: RenderOptio
   };
 
   const fit = (target: Live) => {
-    const scale = Math.min(window.devicePixelRatio || 1, 1) * resolutionScale;
+    const scale = Math.min(window.devicePixelRatio || 1, 1) * resolutionScale();
     const width = Math.max(2, Math.round((canvas.clientWidth || window.innerWidth) * scale));
     const height = Math.max(2, Math.round((canvas.clientHeight || window.innerHeight) * scale));
     if (canvas.width !== width || canvas.height !== height) {
