@@ -25,6 +25,7 @@ import { AgentsCapError, AgentsNotConfiguredError } from "../interview/index.js"
 import type { Db } from "../tracks/repo.js";
 
 const AGENT_ID = "chat" as const;
+const MAX_PROPOSALS_PER_REPLY = 3;
 const DEFAULT_TITLE = "New chat";
 const HISTORY_LIMIT = 30;
 const STREAM_FAILED_TITLE = "The assistant is unavailable";
@@ -118,10 +119,11 @@ export const createChatRepo = (db: Db, clock: Clock, { agents, interview, tasks,
     return rows.map(toProposal);
   };
 
-  const storeReply = (userId: string, conversationId: string, done: Extract<StreamEvent, { type: "done" }>) => {
+  const storeReply = (userId: string, conversationId: string, text: string, done: Extract<StreamEvent, { type: "done" }>) => {
     const now = clock.now();
-    const valid = validChatProposals(done.proposals);
+    const valid = validChatProposals(done.proposals).slice(0, MAX_PROPOSALS_PER_REPLY);
     return db.transaction(async (tx) => {
+      await tx.insert(chatMessages).values({ userId, conversationId, role: "user", text, createdAt: now });
       const [reply] = await tx.insert(chatMessages).values({ userId, conversationId, role: "model", text: done.text, createdAt: now }).returning();
       await tx.insert(agentRuns).values({
         userId,
@@ -203,7 +205,6 @@ export const createChatRepo = (db: Db, clock: Clock, { agents, interview, tasks,
         .orderBy(desc(chatMessages.seq))
         .limit(HISTORY_LIMIT);
       const history = recent.reverse().map(({ role, text: messageText }) => ({ role, text: messageText }));
-      await db.insert(chatMessages).values({ userId, conversationId: id, role: "user", text, createdAt: clock.now() });
       const message = conversation.useMyData ? await withMyData(userId, text) : text;
       const stream = agents.stream({ agentId: AGENT_ID, userId, sessionId: id, history, message });
 
@@ -219,7 +220,7 @@ export const createChatRepo = (db: Db, clock: Clock, { agents, interview, tasks,
             const event = step.value;
             if (event.type === "delta") yield { event: "delta", data: { text: event.text } };
             else {
-              const stored = await storeReply(userId, id, event);
+              const stored = await storeReply(userId, id, text, event);
               yield { event: "done", data: { messageId: stored.reply.id, proposals: stored.proposals } };
             }
             step = await stream.next();

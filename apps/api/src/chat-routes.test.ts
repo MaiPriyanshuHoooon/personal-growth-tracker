@@ -252,14 +252,20 @@ describe("chat failures, caps and configuration", () => {
     expect(await expectProblem(await owner.send("POST", `/chat/${id}/messages`, { text: "Hi" }), 429)).toMatchObject(capped);
   });
 
-  it("a mid-stream failure emits an error event, no done, stores no model message and records an error run", async () => {
+  it("a mid-stream failure emits an error event, no done, stores neither message so a retry does not repeat it, and records an error run", async () => {
     const { id } = await create();
     fake.script.push({ events: [{ type: "delta", text: "Partial" }], fail: new AgentsUnavailableError("down") });
     const events = await send(id, "Hi");
     expect(events.map((e) => e.event)).toEqual(["delta", "error"]);
     expect(events[1]!.data).toMatchObject({ title: expect.any(String) });
     expect(JSON.stringify(events)).not.toContain("down");
-    expect(lines(await threadOf(id))).toEqual([["user", "Hi"]]);
+    expect(lines(await threadOf(id))).toEqual([]);
+    fake.script.push({ events: [{ type: "delta", text: "Hello" }, done("Hello", 10, 5)] });
+    await send(id, "Hi");
+    expect(lines(await threadOf(id))).toEqual([
+      ["user", "Hi"],
+      ["model", "Hello"],
+    ]);
     const runs = await ctx.db.select().from(agentRuns).where(eq(agentRuns.status, "error"));
     expect(runs.map((r) => r.agent)).toEqual(["chat"]);
   });
@@ -440,6 +446,13 @@ describe("assistant proposals", () => {
       ["application", "chat", "pending"],
     ]);
     expect((await threadOf(id)).proposals).toEqual(finished.proposals);
+  });
+
+  it("keeps at most three proposals from one reply", async () => {
+    const { done: finished } = await proposeAndGet(Array.from({ length: 5 }, (_, index) => roadmapProposal([{ op: "rename_plan", name: `Plan ${index}` }])));
+    expect(finished.proposals).toHaveLength(3);
+    const listed = Proposal.array().parse(await (await owner.send("GET", "/proposals?status=pending")).json());
+    expect(listed).toHaveLength(3);
   });
 
   it("does not show one conversation's proposals in another or to another user", async () => {
