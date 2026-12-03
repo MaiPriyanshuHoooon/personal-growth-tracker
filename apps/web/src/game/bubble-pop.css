@@ -8,8 +8,8 @@
   padding: var(--s3);
   border-radius: var(--r-sheet);
   background: linear-gradient(180deg, color-mix(in srgb, var(--edge-light) 8%, transparent), transparent 30%), color-mix(in srgb, var(--mat-pop) 10%, transparent);
-  backdrop-filter: blur(3px) saturate(var(--lg-saturate));
-  -webkit-backdrop-filter: blur(3px) saturate(var(--lg-saturate));
+  backdrop-filter: blur(6px) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(6px) saturate(var(--lg-saturate));
   box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 40%, transparent) inset, 0 0 0 1px var(--hairline) inset, var(--shadow-card);
 }
 .bubble-hud {
@@ -17,8 +17,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
+  padding: var(--s1) var(--s1) var(--s1) var(--s4);
+  border-radius: var(--r-pill);
   color: var(--label-1);
   font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--mat-pop) 55%, transparent);
+  backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate));
+  box-shadow: 0 0 0 1px var(--hairline) inset;
 }
 .bubble-close {
   display: grid;
