@@ -51,7 +51,8 @@ export const BubblePop = () => {
     let frame = requestAnimationFrame(function tick(now) {
       const elapsed = Math.min(64, now - last);
       last = now;
-      if (!document.hidden) setGame((current) => (current ? step(current, elapsed, now, { moving, random: Math.random }) : current));
+      const box = { width: field.current?.clientWidth || 320, height: field.current?.clientHeight || 200 };
+      if (!document.hidden) setGame((current) => (current ? step(current, elapsed, now, { moving, random: Math.random, ...box }) : current));
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);

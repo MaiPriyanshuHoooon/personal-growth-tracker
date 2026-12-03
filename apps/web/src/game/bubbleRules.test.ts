@@ -8,6 +8,8 @@ const bubble = (overrides: Partial<Bubble> = {}): Bubble => ({
   y: 0.5,
   size: 64,
   speed: 0.1,
+  vx: 0,
+  vy: -0.1,
   age: 0,
   ...overrides,
 });
@@ -74,22 +76,22 @@ describe("comboMultiplier and levelOf", () => {
 
   it.each([
     [0, 1],
-    [14, 1],
-    [15, 2],
-    [100, 7],
+    [11, 1],
+    [12, 2],
+    [100, 9],
     [1000, 10],
   ])("score %i is level %i", (score, level) => expect(levelOf(score)).toBe(level));
 });
 
 describe("step", () => {
   it("floats bubbles up by speed and ages them", () => {
-    const game = step(withBubbles([bubble({ y: 0.5, speed: 0.2 })]), 500, 1000, { moving: true, random: fixed(0.99) });
+    const game = step(withBubbles([bubble({ y: 0.5, speed: 0.2, vy: -0.2 })]), 500, 1000, { moving: true, random: fixed(0.99) });
     expect(game.bubbles[0]?.y).toBeCloseTo(0.4);
     expect(game.bubbles[0]?.age).toBe(500);
   });
 
   it("moves at half speed while frozen", () => {
-    const game = step(withBubbles([bubble({ y: 0.5, speed: 0.2 })], { frozenUntil: 2000 }), 500, 1000, { moving: true, random: fixed(0.99) });
+    const game = step(withBubbles([bubble({ y: 0.5, speed: 0.2, vy: -0.2 })], { frozenUntil: 2000 }), 500, 1000, { moving: true, random: fixed(0.99) });
     expect(game.bubbles[0]?.y).toBeCloseTo(0.45);
   });
 
@@ -100,10 +102,37 @@ describe("step", () => {
     ["thorn", 3, 1],
     ["ice", 3, 1],
   ] as const)("an escaped %s bubble leaves %i lives and combo %i", (kind, lives, combo) => {
-    const game = step(withBubbles([bubble({ kind, y: 0.01, speed: 1 })], { combo: 1 }), 100, 1000, { moving: true, random: fixed(0.99) });
+    const game = step(withBubbles([bubble({ kind, y: 0.01, speed: 1, vy: -1 })], { combo: 1 }), 100, 1000, { moving: true, random: fixed(0.99) });
     expect(game.bubbles).toHaveLength(0);
     expect(game.lives).toBe(lives);
     expect(game.combo).toBe(combo);
+  });
+
+  it("bounces off the side walls", () => {
+    const game = step(withBubbles([bubble({ x: 0.03, vx: -0.5 })]), 50, 1000, { moving: true, random: fixed(0.99) });
+    expect(game.bubbles[0]?.vx).toBeGreaterThan(0);
+  });
+
+  it("two bubbles that touch bounce apart and stop overlapping", () => {
+    const left = bubble({ id: 1, x: 0.45, vx: 0.3, vy: -0.1 });
+    const right = bubble({ id: 2, x: 0.55, vx: -0.3, vy: -0.1 });
+    const game = step(withBubbles([left, right]), 16, 1000, { moving: true, random: fixed(0.99), width: 320, height: 200 });
+    const [a, b] = game.bubbles;
+    expect(a!.vx).toBeLessThan(0);
+    expect(b!.vx).toBeGreaterThan(0);
+    expect(Math.hypot((b!.x - a!.x) * 320, (b!.y - a!.y) * 200)).toBeGreaterThanOrEqual(63.9);
+  });
+
+  it("a tiny bubble is knocked harder than the big one that hits it", () => {
+    const big = bubble({ id: 1, x: 0.45, vx: 0.4, vy: -0.1, size: 64 });
+    const tiny = bubble({ id: 2, kind: "tiny", x: 0.55, vx: 0, vy: -0.1, size: 40 });
+    const game = step(withBubbles([big, tiny]), 16, 1000, { moving: true, random: fixed(0.99), width: 320, height: 200 });
+    expect(Math.abs(game.bubbles[1]!.vx)).toBeGreaterThan(Math.abs(game.bubbles[0]!.vx));
+  });
+
+  it("a bubble knocked downwards turns back up", () => {
+    const game = step(withBubbles([bubble({ y: 0.5, speed: 0.2, vy: 0.5 })]), 1000, 1000, { moving: true, random: fixed(0.99) });
+    expect(game.bubbles[0]?.vy).toBeLessThan(0);
   });
 
   it("without motion, bubbles stay put and escape when their time runs out", () => {
@@ -137,8 +166,9 @@ describe("spawn", () => {
     [0.07, 1, "ice"],
     [0.12, 1, "tiny"],
     [0.5, 1, "plain"],
-    [0.95, 1, "plain"],
-    [0.95, 6, "thorn"],
+    [0.9, 1, "plain"],
+    [0.95, 1, "thorn"],
+    [0.8, 6, "thorn"],
   ] as const)("roll %d on level %i is %s", (roll, level, kind) => {
     expect(spawn(fixed(roll), level, 7).kind).toBe(kind);
   });

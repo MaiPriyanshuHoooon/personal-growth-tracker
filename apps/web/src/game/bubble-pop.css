@@ -34,10 +34,8 @@
   height: 200px;
   overflow: hidden;
   border-radius: var(--r-card);
-  background:
-    radial-gradient(120% 90% at 50% 110%, var(--tint-fill), transparent 70%),
-    var(--fill-2);
-  box-shadow: 0 0 0 1px var(--hairline) inset;
+  background: radial-gradient(120% 90% at 50% 110%, var(--tint-fill), transparent 70%), color-mix(in srgb, var(--mat-pop) 18%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--edge-light) 14%, transparent) inset;
   touch-action: manipulation;
   user-select: none;
 }
@@ -140,9 +138,9 @@
   gap: var(--s2);
   padding: var(--s4);
   text-align: center;
-  background: var(--mat-toolbar);
-  backdrop-filter: blur(var(--lg-blur-sm));
-  -webkit-backdrop-filter: blur(var(--lg-blur-sm));
+  background: color-mix(in srgb, var(--mat-pop) 25%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 .bubble-start p {
   margin: 0;
@@ -153,8 +151,10 @@
   gap: var(--s3);
   padding: var(--s4);
   border-radius: var(--r-card);
-  background: var(--mat-pop);
-  box-shadow: var(--shadow-card);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--edge-light) 10%, transparent), transparent 40%), color-mix(in srgb, var(--mat-pop) 38%, transparent);
+  backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate));
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 45%, transparent) inset, 0 0 0 1px var(--hairline) inset, var(--shadow-card);
 }
 .error-play-head {
   display: flex;
