@@ -84,6 +84,7 @@ export const ChatHistoryNav = ({ activeId, onOpen }: Props) => {
                   defaultValue={conversation.title}
                   maxLength={120}
                   autoFocus
+                  onFocus={(event) => event.currentTarget.select()}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") setRow(null);
                   }}

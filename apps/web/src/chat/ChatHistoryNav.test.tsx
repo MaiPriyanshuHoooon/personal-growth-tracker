@@ -69,6 +69,8 @@ describe("ChatHistoryNav: rename and delete", () => {
       name: "Chat name",
     }) as HTMLInputElement;
     expect(field.value).toBe("Older chat");
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, "Older chat".length]);
     fireEvent.change(field, { target: { value: "  Rust notes " } });
     fireEvent.submit(field.form!);
     expect(await screen.findByRole("button", { name: "Rust notes" })).toBeDefined();

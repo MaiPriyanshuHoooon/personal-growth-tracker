@@ -160,9 +160,12 @@ describe("ChatPage: streaming", () => {
       },
     });
     send("Hello?");
-    await screen.findByRole("alert");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't reach the assistant. Try again in a moment.");
+    expect(thread().queryByText("Hello?")).toBeNull();
+    expect((screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe("Hello?");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await thread().findByText("Back again")).toBeDefined();
+    expect(thread().getAllByText("Hello?")).toHaveLength(1);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(callsTo(fetchMock, "POST", sendUrl(first.id)).map((call) => call.body)).toEqual([{ text: "Hello?" }, { text: "Hello?" }]);
   });

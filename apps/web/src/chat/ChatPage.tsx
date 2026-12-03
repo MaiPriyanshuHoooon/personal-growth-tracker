@@ -11,6 +11,8 @@ import "../interview/practice.css";
 import "./chat.css";
 
 const GENERIC_FAILURE = "Something went wrong. Try again.";
+const UNREACHABLE = "Couldn't reach the assistant. Try again in a moment.";
+const HTTP_PHRASES = new Set(["", "Internal Server Error", "Bad Gateway", "Service Unavailable", "Gateway Timeout"]);
 const STALE_PROPOSAL = "That change no longer fits. Ask the assistant again.";
 
 const mergeProposals = (current: Proposal[], incoming: Proposal[]) => {
@@ -23,6 +25,7 @@ const mergeProposals = (current: Proposal[], incoming: Proposal[]) => {
 const failureMessage = (failure: unknown) => {
   if (failure instanceof ApiError && failure.status === 429) return "Daily AI limit reached. Try again tomorrow.";
   if (failure instanceof ApiError && failure.status === 503) return "AI is not configured yet.";
+  if (failure instanceof ApiError && failure.status >= 500 && HTTP_PHRASES.has(failure.title)) return UNREACHABLE;
   if (failure instanceof ApiError && failure.title) return failure.title;
   return GENERIC_FAILURE;
 };
@@ -133,7 +136,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
 
   useEffect(() => {
     threadEnd.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, streaming, proposals]);
+  }, [messages, streaming, proposals, failure]);
 
   const toggleUseMyData = async () => {
     if (!conversation) return;
@@ -152,10 +155,11 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
     if (!parsed.success) return;
     const { text } = parsed.data;
     counter.current += 1;
+    const localId = `local-user-${counter.current}`;
     setFailure("");
     setBusy(true);
     setDraft("");
-    setMessages((list) => [...list, { id: `local-user-${counter.current}`, role: "user", text }]);
+    setMessages((list) => [...list, { id: localId, role: "user", text }]);
     let reply = "";
     try {
       let id = conversationId;
@@ -179,6 +183,7 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
       notifyConversationsChanged();
     } catch (error) {
       if (mounted.current) {
+        setMessages((list) => list.filter((message) => message.id !== localId));
         setDraft(text);
         setFailure(failureMessage(error));
       }
