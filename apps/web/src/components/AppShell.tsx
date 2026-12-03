@@ -291,7 +291,7 @@ export const AppShell = () => {
 
   const onModule = (module: AppModule) => {
     if (phone()) return navigate(entryPath(module));
-    if (module.history && active !== module.id) {
+    if (active !== module.id) {
       setExpandedId(module.id);
       return navigate(entryPath(module));
     }

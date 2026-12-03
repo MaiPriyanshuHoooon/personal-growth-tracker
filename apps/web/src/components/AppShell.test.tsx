@@ -178,18 +178,22 @@ describe("AppShell: sidebar", () => {
     expect(await main().findByRole("textbox", { name: "Message" })).toBeDefined();
   });
 
-  it.each(disclosures.filter((name) => name !== "Chat"))("clicking %s on a wide screen only opens its sub-modules", (name) => {
-    renderAt("/career");
-    const push = vi.spyOn(window.history, "pushState");
-    go(name);
-    expect(push).not.toHaveBeenCalled();
-    expect(window.location.pathname).toBe("/career");
-    expect(heading()).toBe("Career");
-    expect(navItem(name).getAttribute("aria-expanded")).toBe("true");
-    disclosures.filter((other) => other !== name).forEach((other) => expect(navItem(other).getAttribute("aria-expanded")).toBe("false"));
-    go(name);
-    expect(navItem(name).getAttribute("aria-expanded")).toBe("false");
-  });
+  it.each(modules.filter(([name]) => disclosures.includes(name) && name !== "Chat"))(
+    "clicking %s on a wide screen opens %s, moves the selection there and shows its sub-modules",
+    (name, path) => {
+      renderAt("/career");
+      go(name);
+      expect(window.location.pathname).toBe(path);
+      expect(heading()).toBe(titleAt(path));
+      expect(navItem(name).getAttribute("data-active")).toBe("true");
+      expect(navItem("Career").getAttribute("aria-current")).toBeNull();
+      expect(navItem(name).getAttribute("aria-expanded")).toBe("true");
+      disclosures.filter((other) => other !== name).forEach((other) => expect(navItem(other).getAttribute("aria-expanded")).toBe("false"));
+      go(name);
+      expect(navItem(name).getAttribute("aria-expanded")).toBe("false");
+      expect(window.location.pathname).toBe(path);
+    },
+  );
 
   it.each(modules.filter(([name]) => disclosures.includes(name)))("clicking %s on a phone opens %s", (name, path) => {
     phoneWidth();
