@@ -367,6 +367,28 @@ describe("AppShell: pages stay mounted", () => {
   });
 });
 
+describe("AppShell: skeletons while data loads", () => {
+  const never = () => new Promise<Response>(() => undefined);
+  it.each([
+    ["/roadmap", "GET /api/plan"],
+    ["/roadmap/edit", "GET /api/plan"],
+    ["/learn/topics", "GET /api/plan"],
+    ["/learn/review", `GET /api/revision/due?date=${isoToday()}`],
+    ["/career", "GET /api/applications"],
+    ["/chat/efefefef-efef-4fef-8fef-000000000001", "GET /api/chat/efefefef-efef-4fef-8fef-000000000001"],
+  ])("%s shows a shimmering skeleton until %s answers", async (path, route) => {
+    fetchMock = stubFetch({ ...routes(), "GET /api/applications": () => json([]), "GET /api/revision/due": never, [route]: never });
+    renderAt(path);
+    const skeleton = await waitFor(() => {
+      const found = [...screen.getByRole("main").querySelectorAll('.skeleton-card[aria-busy="true"]')].find((el) => !el.closest("[hidden]"));
+      expect(found?.querySelector(".sk-line")).toBeTruthy();
+      return found as HTMLElement;
+    });
+    expect(skeleton.querySelectorAll(".sk-line").length).toBeGreaterThan(1);
+    expect(within(skeleton).getByText("Loading")).toBeDefined();
+  });
+});
+
 describe("AppShell: approved assistant changes", () => {
   it("approving a roadmap change in chat opens Customize with fresh data and says what changed", async () => {
     const conversation = conversationJson({ title: "Shift my plan" });

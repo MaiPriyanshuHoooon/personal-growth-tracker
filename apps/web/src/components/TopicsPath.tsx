@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { SkeletonCard } from "./SkeletonCard";
 import { resourcesForPhase, type PlanResponse } from "@pgt/contracts";
 import { Check } from "lucide-react";
 import { Button } from "./Button";
@@ -118,7 +119,7 @@ export const TopicsPath = ({ today }: { today: string }) => {
         </GlassCard>
       </>
     ) : (
-      alert || null
+      alert || <SkeletonCard className="skeleton-topics" lines={6} />
     );
   }
 

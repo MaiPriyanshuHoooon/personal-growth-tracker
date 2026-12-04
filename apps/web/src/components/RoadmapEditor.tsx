@@ -1,3 +1,4 @@
+import { SkeletonCard } from "./SkeletonCard";
 import {
   createContext,
   useCallback,
@@ -762,7 +763,10 @@ export const RoadmapEditor = ({ today }: { today: string }) => {
             </div>
           </Card>
         ) : plan === undefined ? (
-          <p className="t-subhead editor-hint">Loading your roadmap…</p>
+          <>
+            <SkeletonCard lines={3} />
+            <SkeletonCard lines={5} />
+          </>
         ) : (
           <>
             <HowItWorks steps={plan ? HOW_WITH_PLAN : HOW_NO_PLAN} />

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { SkeletonCard } from "../components/SkeletonCard";
 import { CardCreate, type Card, type DueResponse } from "@pgt/contracts";
 import { Button } from "../components/Button";
 import { GlassCard } from "../components/GlassCard";
@@ -148,6 +149,9 @@ export const RevisePage = ({ today }: { today: string }) => {
           {error}
         </p>
       )}
+      {queue === null && !error ? (
+        <SkeletonCard lines={3} />
+      ) : (
       <GlassCard className="stack-lg" label="Revision session">
         <h2 className="t-headline">Due today</h2>
         {current ? (
@@ -156,6 +160,7 @@ export const RevisePage = ({ today }: { today: string }) => {
           queue && <p className="t-subhead c-2">All caught up</p>
         )}
       </GlassCard>
+      )}
 
       {upcoming.length > 0 && (
         <GlassCard className="stack-lg" label="Upcoming">

@@ -6,6 +6,7 @@ import { ChatSend, type ChatMessage, type Conversation, type Proposal } from "@p
 import { ApiError, approveProposal, createConversation, getConversation, notifyTasksChanged, rejectProposal, streamChat, updateConversation } from "../lib/api";
 import { ProposalView, isShownProposal } from "../components/ProposalView";
 import { ThinkingRow } from "./ThinkingRow";
+import { SkeletonCard } from "../components/SkeletonCard";
 import { notifyConversationsChanged } from "./conversationsChanged";
 import { ErrorPlayground } from "../game/ErrorPlayground";
 import "../interview/practice.css";
@@ -95,6 +96,7 @@ export const ChatPage = ({ conversationId, onConversation, onApplied }: Props) =
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const [loadingThread, setLoadingThread] = useState(false);
   const counter = useRef(0);
   const adopted = useRef<string | null>(null);
   const threadEnd = useRef<HTMLDivElement>(null);
@@ -123,6 +125,7 @@ export const ChatPage = ({ conversationId, onConversation, onApplied }: Props) =
     let cancelled = false;
     setStreaming("");
     setFailure("");
+    setLoadingThread(true);
     getConversation(conversationId)
       .then((thread) => {
         if (cancelled) return;
@@ -132,9 +135,13 @@ export const ChatPage = ({ conversationId, onConversation, onApplied }: Props) =
       })
       .catch(() => {
         if (!cancelled) setFailure(GENERIC_FAILURE);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingThread(false);
       });
     return () => {
       cancelled = true;
+      setLoadingThread(false);
     };
   }, [conversationId]);
 
@@ -231,6 +238,7 @@ export const ChatPage = ({ conversationId, onConversation, onApplied }: Props) =
     <section aria-label="Chat" className="chat-page">
       <div ref={setStage} className="chat-stage">
         <div className="chat-scroll">
+          {loadingThread && <SkeletonCard className="chat-skeleton" lines={4} />}
           <ul aria-label="Conversation" aria-busy={busy} className="practice-thread">
             {messages.map((message) => (
               <MessageRow key={message.id} message={message} />

@@ -13,6 +13,7 @@ import {
 } from "@pgt/contracts";
 import { Ellipsis } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import { SkeletonCard } from "./SkeletonCard";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { UndoToast } from "./UndoToast";
@@ -409,7 +410,7 @@ export const PlanPage = ({ today }: { today: string }) => {
         </GlassCard>
       </>
     ) : (
-      alert || null
+      alert || <SkeletonCard className="skeleton-plan" lines={4} />
     );
   }
 

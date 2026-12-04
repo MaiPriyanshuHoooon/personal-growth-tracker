@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { SkeletonCard } from "../components/SkeletonCard";
 import { APPLICATION_STAGES, ApplicationCreate, type Application } from "@pgt/contracts";
 import { Ellipsis } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -148,7 +149,7 @@ const AddForm = ({ onAdded, onFailed }: { onAdded: (application: Application) =>
 };
 
 export const CareerBoard = () => {
-  const [applications, setApplications] = useState<Application[]>([]);
+  const [applications, setApplications] = useState<Application[] | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -158,7 +159,10 @@ export const CareerBoard = () => {
         if (live) setApplications(list);
       },
       () => {
-        if (live) setError(GENERIC_FAILURE);
+        if (live) {
+          setApplications([]);
+          setError(GENERIC_FAILURE);
+        }
       },
     );
     return () => {
@@ -170,14 +174,14 @@ export const CareerBoard = () => {
 
   const added = (application: Application) => {
     setError("");
-    setApplications((current) => [...current, application]);
+    setApplications((current) => [...(current ?? []), application]);
   };
 
   const move = async (application: Application, stage: Stage) => {
     setError("");
     try {
       const updated = await updateApplication(application.id, { stage });
-      setApplications((current) => current.map((candidate) => (candidate.id === updated.id ? updated : candidate)));
+      setApplications((current) => (current ?? []).map((candidate) => (candidate.id === updated.id ? updated : candidate)));
     } catch {
       failed();
     }
@@ -187,7 +191,7 @@ export const CareerBoard = () => {
     setError("");
     try {
       await deleteApplication(application.id);
-      setApplications((current) => current.filter((candidate) => candidate.id !== application.id));
+      setApplications((current) => (current ?? []).filter((candidate) => candidate.id !== application.id));
     } catch {
       failed();
     }
@@ -201,6 +205,13 @@ export const CareerBoard = () => {
         </p>
       )}
       <AddForm onAdded={added} onFailed={failed} />
+      {applications === null ? (
+        <div className="career-board">
+          {APPLICATION_STAGES.map((stage) => (
+            <SkeletonCard key={stage} className="career-skeleton" lines={2} />
+          ))}
+        </div>
+      ) : (
       <div className="career-board">
         {APPLICATION_STAGES.map((stage) => {
           const inStage = applications.filter((application) => application.stage === stage).sort(byPosition);
@@ -225,6 +236,7 @@ export const CareerBoard = () => {
           );
         })}
       </div>
+      )}
     </div>
   );
 };

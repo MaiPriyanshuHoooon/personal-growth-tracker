@@ -1058,3 +1058,22 @@
   .applied-banner { animation: applied-in var(--t-base) var(--ease) both; }
   @keyframes applied-in { from { opacity: 0; transform: translateY(-6px); } }
 }
+
+@layer components {
+  .skeleton-card { display: grid; gap: var(--s3); align-content: start; overflow: hidden; }
+  .sk { display: block; height: 12px; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--fill-2) 0%, var(--fill-1) 50%, var(--fill-2) 100%); background-size: 200% 100%; }
+  .sk-title { width: 38%; height: 18px; margin-bottom: var(--s2); }
+  .sk-line:nth-of-type(2) { width: 92%; }
+  .sk-line:nth-of-type(3) { width: 78%; }
+  .sk-line:nth-of-type(4) { width: 85%; }
+  .sk-line:nth-of-type(5) { width: 64%; }
+  .sk-line:nth-of-type(n + 6) { width: 72%; }
+  .skeleton-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--label-1) 9%, transparent) 50%, transparent 80%); transform: translateX(-100%); pointer-events: none; }
+  .skeleton-plan { min-height: 260px; }
+  .career-skeleton { min-height: 120px; padding: var(--s4); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-card::after { animation: sk-shimmer 1.4s ease-in-out infinite; }
+  @keyframes sk-shimmer { to { transform: translateX(100%); } }
+}
