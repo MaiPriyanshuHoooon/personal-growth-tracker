@@ -5,6 +5,7 @@ import rehypeSanitize from "rehype-sanitize";
 import { ChatSend, type ChatMessage, type Conversation, type Proposal } from "@pgt/contracts";
 import { ApiError, approveProposal, createConversation, getConversation, notifyTasksChanged, rejectProposal, streamChat, updateConversation } from "../lib/api";
 import { ProposalView, isShownProposal } from "../components/ProposalView";
+import { ThinkingRow } from "./ThinkingRow";
 import { notifyConversationsChanged } from "./conversationsChanged";
 import { ErrorPlayground } from "../game/ErrorPlayground";
 import "../interview/practice.css";
@@ -81,13 +82,15 @@ const titleFrom = (text: string) => {
   return `${cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : cut.length)}…`;
 };
 
-type Props = { conversationId: string | null; onConversation: (id: string) => void };
+const OPEN_DELAY_MS = 900;
 
-export const ChatPage = ({ conversationId, onConversation }: Props) => {
+type Props = { conversationId: string | null; onConversation: (id: string) => void; onApplied?: (proposal: Proposal) => void };
+
+export const ChatPage = ({ conversationId, onConversation, onApplied }: Props) => {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Shown[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
-  const [deciding, setDeciding] = useState(false);
+  const [deciding, setDeciding] = useState<{ id: string; phase: "applying" | "opening" } | null>(null);
   const [streaming, setStreaming] = useState("");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -198,16 +201,23 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
 
   const decide = async (proposal: Proposal, approve: boolean) => {
     setFailure("");
-    setDeciding(true);
+    setDeciding({ id: proposal.id, phase: approve ? "applying" : "opening" });
     try {
       const decided = await (approve ? approveProposal(proposal.id) : rejectProposal(proposal.id));
       if (!mounted.current) return;
       setProposals((list) => mergeProposals(list, [decided]));
-      if (approve) notifyTasksChanged();
+      if (!approve) return setDeciding(null);
+      notifyTasksChanged();
+      setDeciding({ id: proposal.id, phase: "opening" });
+      await new Promise((resolve) => setTimeout(resolve, OPEN_DELAY_MS));
+      if (!mounted.current) return;
+      setDeciding(null);
+      onApplied?.(decided);
     } catch (error) {
-      if (mounted.current) setFailure(error instanceof ApiError && error.status === 404 ? STALE_PROPOSAL : failureMessage(error));
-    } finally {
-      if (mounted.current) setDeciding(false);
+      if (mounted.current) {
+        setDeciding(null);
+        setFailure(error instanceof ApiError && error.status === 404 ? STALE_PROPOSAL : failureMessage(error));
+      }
     }
   };
 
@@ -226,9 +236,10 @@ export const ChatPage = ({ conversationId, onConversation }: Props) => {
               <MessageRow key={message.id} message={message} />
             ))}
             {streaming && <MessageRow message={{ id: "streaming", role: "model", text: streaming }} />}
+            {busy && !streaming && <ThinkingRow useMyData={conversation?.useMyData ?? true} />}
           </ul>
           {proposals.filter(isShownProposal).map((proposal) => (
-            <ProposalView key={proposal.id} proposal={proposal} busy={deciding} onDecide={(approve) => void decide(proposal, approve)} />
+            <ProposalView key={proposal.id} proposal={proposal} busy={deciding !== null} phase={deciding?.id === proposal.id && (deciding.phase === "applying" || proposal.status === "approved") ? deciding.phase : "idle"} onDecide={(approve) => void decide(proposal, approve)} />
           ))}
           {failure && <ErrorPlayground message={failure} host={stage} onRetry={() => composer.current?.requestSubmit()} />}
           <div ref={threadEnd} />

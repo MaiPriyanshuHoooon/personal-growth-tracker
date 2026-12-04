@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ChatPage } from "./ChatPage";
-import { callsTo, chatMessageJson, chatThreadJson, conversationJson, json, PROPOSAL_ID, problem, roadmapProposalJson, sseChunk, sseResponse, sseStream, stubFetch } from "../lib/fetch-stub.fixture";
+import { applicationProposalJson, agentCardsProposalJson, callsTo, chatMessageJson, chatThreadJson, conversationJson, json, PROPOSAL_ID, problem, rescheduleProposalJson, roadmapProposalJson, sseChunk, sseResponse, sseStream, stubFetch, trackProposalJson } from "../lib/fetch-stub.fixture";
+import { appliedRoute } from "../components/ProposalView";
+import type { Proposal } from "@pgt/contracts";
 
 type Routes = Parameters<typeof stubFetch>[0];
 
@@ -10,13 +12,13 @@ const second = conversationJson({ title: "Guitar goals" });
 const threadUrl = (id: string) => `/api/chat/${id}`;
 const sendUrl = (id: string) => `/api/chat/${id}/messages`;
 
-const renderChat = async (messages: unknown[] = [], routes: Routes = {}, conversationId: string | null = first.id, onConversation = vi.fn()) => {
+const renderChat = async (messages: unknown[] = [], routes: Routes = {}, conversationId: string | null = first.id, onConversation = vi.fn(), onApplied = vi.fn()) => {
   const fetchMock = stubFetch({
     [`GET ${threadUrl(first.id)}`]: () => json(chatThreadJson(first, messages)),
     [`GET ${threadUrl(second.id)}`]: () => json(chatThreadJson(second, [])),
     ...routes,
   });
-  render(<ChatPage conversationId={conversationId} onConversation={onConversation} />);
+  render(<ChatPage conversationId={conversationId} onConversation={onConversation} onApplied={onApplied} />);
   if (conversationId) await screen.findByRole("switch", { name: "Use my data" });
   return fetchMock;
 };
@@ -127,6 +129,19 @@ describe("ChatPage: streaming", () => {
     await waitFor(() => expect((screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe(""));
     expect(thread().getByText("Lifetimes scope references.")).toBeDefined();
     expect(callsTo(fetchMock, "POST", sendUrl(first.id))[0]).toMatchObject({ body: { text: "How do lifetimes work?" }, credentials: "include" });
+  });
+
+  it("shows a thinking indicator from send until the first words arrive", async () => {
+    const stream = sseStream();
+    await renderChat([], { [`POST ${sendUrl(first.id)}`]: () => stream.response() });
+    expect(screen.queryByRole("status", { name: "Assistant is thinking" })).toBeNull();
+    send("Plan my week");
+    const indicator = await thread().findByRole("status", { name: "Assistant is thinking" });
+    expect(indicator.textContent).toMatch(/thinking/i);
+    stream.push(sseChunk("delta", { text: "Here is" }));
+    await waitFor(() => expect(screen.queryByRole("status", { name: "Assistant is thinking" })).toBeNull());
+    stream.push(sseChunk("done", { messageId: "dededede-dede-4ede-8ede-ffffffffffff" }));
+    stream.close();
   });
 
   it.each([["empty", ""], ["whitespace only", "   "], ["over 4000 characters", "a".repeat(4001)]])("does not send an %s message", async (_label, text) => {
@@ -281,6 +296,31 @@ describe("ChatPage: assistant proposals", () => {
     expect(callsTo(fetchMock, "POST", url)).toHaveLength(1);
   });
 
+  it("approving shows Applying on the card, then hands the applied proposal on so the app can open it", async () => {
+    let finish: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const onApplied = vi.fn();
+    await renderChat([], { [`GET ${threadUrl(first.id)}`]: () => json(chatThreadJson(first, [], [proposal])), [`POST ${approveUrl}`]: async () => (await held, json({ ...proposal, status: "approved", decidedAt: "2026-11-30T04:01:00.000Z" })) }, first.id, vi.fn(), onApplied);
+    fireEvent.click(await screen.findByRole("button", { name: "Approve roadmap" }));
+    const card = screen.getByRole("region", { name: "Proposed roadmap" });
+    expect(within(card).getByRole("status").textContent).toMatch(/applying/i);
+    expect(onApplied).not.toHaveBeenCalled();
+    finish();
+    expect(await within(card).findByText(/opening customize/i)).toBeDefined();
+    await waitFor(() => expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ id: PROPOSAL_ID, status: "approved" })), { timeout: 3000 });
+  });
+
+  it("dismissing never hands anything on", async () => {
+    const onApplied = vi.fn();
+    await renderChat([], { [`GET ${threadUrl(first.id)}`]: () => json(chatThreadJson(first, [], [proposal])), [`POST ${rejectUrl}`]: () => json({ ...proposal, status: "rejected", decidedAt: "2026-11-30T04:01:00.000Z" }) }, first.id, vi.fn(), onApplied);
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    expect(await screen.findByText("Roadmap dismissed")).toBeDefined();
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+
   it("shows why approving failed and keeps the buttons", async () => {
     await renderWithProposal({ [`POST ${approveUrl}`]: () => problem(404, "Not Found") });
     fireEvent.click(await screen.findByRole("button", { name: "Approve roadmap" }));
@@ -295,5 +335,17 @@ describe("ChatPage: assistant proposals", () => {
     send("Rename phase 2 to DSA");
     expect(await screen.findByRole("region", { name: "Proposed roadmap" })).toBeDefined();
     expect(await thread().findByText("Done. Approve below.")).toBeDefined();
+  });
+});
+
+describe("appliedRoute", () => {
+  it.each([
+    ["roadmap", roadmapProposalJson([]), "/roadmap/edit", "Customize"],
+    ["reschedule", rescheduleProposalJson(), "/roadmap", "Plan"],
+    ["cards", agentCardsProposalJson(), "/learn/review", "Review"],
+    ["application", applicationProposalJson(), "/career", "Career"],
+    ["track", trackProposalJson(), "/", "Today"],
+  ])("an approved %s opens %s (%s)", (_kind, proposal, path, label) => {
+    expect(appliedRoute(proposal as unknown as Proposal)).toEqual({ path, label });
   });
 });

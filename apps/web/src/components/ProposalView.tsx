@@ -1,5 +1,8 @@
 import { APPLICATION_STAGES, type Proposal, type RoadmapOp } from "@pgt/contracts";
 import { Button } from "./Button";
+import { appliedRoute } from "./appliedRoute";
+
+export { appliedRoute };
 import "../interview/practice.css";
 
 export type ShownProposal = Exclude<Proposal, { kind: "scorecard" }>;
@@ -123,10 +126,17 @@ export const ProposalBody = ({ proposal }: { proposal: Shown }) => {
   }
 };
 
-export const ProposalView = ({ proposal, busy, onDecide }: { proposal: Shown; busy: boolean; onDecide: (approve: boolean) => void }) => (
-  <section aria-label={`Proposed ${proposal.kind}`} className="practice-proposal">
+type Phase = "idle" | "applying" | "opening";
+
+export const ProposalView = ({ proposal, busy, phase = "idle", onDecide }: { proposal: Shown; busy: boolean; phase?: Phase; onDecide: (approve: boolean) => void }) => (
+  <section aria-label={`Proposed ${proposal.kind}`} className="practice-proposal" data-phase={phase}>
     <ProposalBody proposal={proposal} />
-    {proposal.status === "pending" ? (
+    {phase === "applying" ? (
+      <p role="status" className="proposal-progress t-subhead">
+        <span aria-hidden="true" className="proposal-spinner" />
+        Applying the change…
+      </p>
+    ) : proposal.status === "pending" ? (
       <div className="revise-actions">
         <Button disabled={busy} onClick={() => onDecide(true)}>
           Approve {proposal.kind}
@@ -136,10 +146,17 @@ export const ProposalView = ({ proposal, busy, onDecide }: { proposal: Shown; bu
         </Button>
       </div>
     ) : (
-      <span className="t-headline">
-        {capitalised(proposal.kind)} {proposal.status === "approved" ? "approved" : "dismissed"}
-      </span>
+      <div className="grid-tight">
+        <span className="t-headline">
+          {capitalised(proposal.kind)} {proposal.status === "approved" ? "approved" : "dismissed"}
+        </span>
+        {phase === "opening" && (
+          <p role="status" className="proposal-progress t-subhead">
+            <span aria-hidden="true" className="proposal-spinner" />
+            Done. Opening {appliedRoute(proposal).label}…
+          </p>
+        )}
+      </div>
     )}
   </section>
 );
-

@@ -70,3 +70,14 @@
   .chat-page { height: calc(100dvh - 248px - env(safe-area-inset-bottom)); min-height: 320px; }
   .chat-footer { bottom: calc(var(--s12) * 2 - var(--s2) + env(safe-area-inset-bottom)); }
 }
+.practice-thread .chat-thinking { display: inline-flex; align-items: center; gap: var(--s3); justify-self: start; }
+.chat-thinking-label { color: var(--label-2); }
+.thinking-orb { position: relative; flex: 0 0 auto; width: 28px; height: 28px; border-radius: var(--r-pill); overflow: hidden; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--label-1) 85%, transparent), transparent 55%), var(--tint); box-shadow: 0 0 18px color-mix(in srgb, var(--tint) 60%, transparent); animation: orb-breathe 2.4s ease-in-out infinite; }
+.thinking-orb span { position: absolute; inset: -30%; border-radius: var(--r-pill); background: conic-gradient(from 0deg, transparent 0 20%, color-mix(in srgb, var(--label-1) 55%, transparent) 30%, transparent 45% 70%, color-mix(in srgb, var(--tint-strong) 80%, transparent) 82%, transparent 95%); mix-blend-mode: screen; animation: orb-swirl 2.8s linear infinite; }
+.thinking-orb span + span { animation-duration: 4.2s; animation-direction: reverse; opacity: 0.7; }
+@keyframes orb-breathe { 0%, 100% { transform: scale(0.88); opacity: 0.85; } 50% { transform: scale(1.04); opacity: 1; } }
+@keyframes orb-swirl { to { transform: rotate(360deg); } }
+.proposal-progress { display: inline-flex; align-items: center; gap: var(--s2); margin: 0; color: var(--label-2); }
+.proposal-spinner { width: 14px; height: 14px; border-radius: var(--r-pill); border: 2px solid var(--fill-3); border-top-color: var(--tint); animation: proposal-spin 0.8s linear infinite; }
+@keyframes proposal-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .thinking-orb, .thinking-orb span, .proposal-spinner { animation: none; } }

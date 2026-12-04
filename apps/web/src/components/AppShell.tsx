@@ -8,6 +8,8 @@ import { SegmentedSwitch } from "./SegmentedSwitch";
 import { LiquidDefs } from "./LiquidGlass";
 import { chatIdOf, entryPath, modules, resolveRoute, type AppModule } from "./modules";
 import { ChatHistoryNav } from "../chat/ChatHistoryNav";
+import { appliedRoute, appliedSummary } from "./appliedRoute";
+import type { Proposal } from "@pgt/contracts";
 import { DATA_REFRESHED } from "../lib/api";
 import { resetPractice } from "../guitar/practiceStore";
 import type { ProgressSection } from "../insights/InsightsPage";
@@ -208,6 +210,7 @@ export const AppShell = () => {
   const [routed, setRouted] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
   const [chatKey, setChatKey] = useState(0);
+  const [applied, setApplied] = useState<{ path: string; text: string } | null>(null);
   const [today, setToday] = useState(() => dateFormat.format(new Date()));
   const [isoToday, setIsoToday] = useState(() => isoFormat.format(new Date()));
 
@@ -235,6 +238,7 @@ export const AppShell = () => {
   useEffect(() => {
     const onPop = () => {
       const next = readPath();
+      setApplied(null);
       setPath(next);
       setExpandedId(resolveRoute(next)?.module.id ?? null);
     };
@@ -270,6 +274,7 @@ export const AppShell = () => {
   }, []);
 
   const navigate = (next: string) => {
+    setApplied((current) => (current?.path === next ? current : null));
     const module = resolveRoute(next)?.module;
     if (module) setExpandedId((current) => (current === module.id ? current : module.subs.length > 0 || module.history ? module.id : null));
     if (next === window.location.pathname) return;
@@ -280,6 +285,12 @@ export const AppShell = () => {
   const openThread = (id: string | null) => {
     setChatKey((key) => key + 1);
     navigate(id ? `/chat/${id}` : "/chat");
+  };
+  const onApplied = (proposal: Proposal) => {
+    const destination = appliedRoute(proposal).path;
+    setDataVersion((version) => version + 1);
+    setApplied({ path: destination, text: appliedSummary(proposal) });
+    navigate(destination);
   };
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
@@ -334,6 +345,12 @@ export const AppShell = () => {
       </div>
 
       <main id="main" className="main">
+        {applied?.path === path && (
+          <p role="status" aria-label="Assistant change applied" className="applied-banner t-subhead">
+            <span className="t-headline">Done by the assistant</span>
+            {applied.text}
+          </p>
+        )}
         <Kept active={active === "today"} className="page">
           <PageHead {...head(moduleById("today"))} />
           <div className="stack">
@@ -349,7 +366,7 @@ export const AppShell = () => {
           </Kept>
           <Kept active={active === "roadmap" && subPath === "/roadmap/edit"} className="stack">
             <Lazy>
-              <RoadmapEditor today={isoToday} />
+              <RoadmapEditor key={dataVersion} today={isoToday} />
             </Lazy>
           </Kept>
         </Kept>
@@ -357,7 +374,7 @@ export const AppShell = () => {
           <PageHead {...head(moduleById("learn"))} />
           <Kept active={active === "learn" && subPath === "/learn/review"} className="stack">
             <Lazy>
-              <RevisePage today={isoToday} />
+              <RevisePage key={dataVersion} today={isoToday} />
             </Lazy>
           </Kept>
           <Kept active={active === "learn" && subPath === "/learn/practice"} className="stack">
@@ -390,7 +407,7 @@ export const AppShell = () => {
             </details>
           )}
           <Lazy>
-            <ChatPage key={chatKey} conversationId={chatId} onConversation={(id) => navigate(`/chat/${id}`)} />
+            <ChatPage key={chatKey} conversationId={chatId} onConversation={(id) => navigate(`/chat/${id}`)} onApplied={onApplied} />
           </Lazy>
         </Kept>
         <Kept active={active === "progress"} className="page">
@@ -407,7 +424,7 @@ export const AppShell = () => {
           <PageHead {...head(moduleById("career"))} />
           <div className="stack">
             <Lazy>
-              <CareerBoard />
+              <CareerBoard key={dataVersion} />
             </Lazy>
           </div>
         </Kept>

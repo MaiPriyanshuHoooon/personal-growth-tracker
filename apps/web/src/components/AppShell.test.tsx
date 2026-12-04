@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
-import { callsTo, insightsChartsJson, insightsSummaryJson, json, planJson, problem, sessionBody, stubFetch, sundayReportJson, todayJson } from "../lib/fetch-stub.fixture";
+import { callsTo, chatThreadJson, conversationJson, insightsChartsJson, PROPOSAL_ID, roadmapProposalJson, insightsSummaryJson, json, planJson, problem, sessionBody, stubFetch, sundayReportJson, todayJson } from "../lib/fetch-stub.fixture";
 import { storeTheme, stubReducedMotion } from "../lib/motion-stub.fixture";
 import { installAudio } from "../guitar/audio.fixture";
 import type { Motion } from "../lib/theme";
@@ -364,6 +364,28 @@ describe("AppShell: pages stay mounted", () => {
     expect(screen.getByText("Nothing planned today").closest("[hidden]")).not.toBeNull();
     go("Today");
     expect(screen.getByText("Nothing planned today").closest("[hidden]")).toBeNull();
+  });
+});
+
+describe("AppShell: approved assistant changes", () => {
+  it("approving a roadmap change in chat opens Customize with fresh data and says what changed", async () => {
+    const conversation = conversationJson({ title: "Shift my plan" });
+    const proposal = roadmapProposalJson([{ op: "set_start_date", startDate: "2026-12-07" }], { payload: { summary: "Start the roadmap on 7 December", ops: [{ op: "set_start_date", startDate: "2026-12-07" }] } });
+    fetchMock = stubFetch({
+      ...routes(),
+      "GET /api/chat": () => json([conversation]),
+      [`GET /api/chat/${conversation.id}`]: () => json(chatThreadJson(conversation, [], [proposal])),
+      [`POST /api/proposals/${PROPOSAL_ID}/approve`]: () => json({ ...proposal, status: "approved", decidedAt: "2026-12-04T04:00:00.000Z" }),
+    });
+    renderAt(`/chat/${conversation.id}`);
+    fireEvent.click(await main().findByRole("button", { name: "Approve roadmap" }));
+    await waitFor(() => expect(window.location.pathname).toBe("/roadmap/edit"), { timeout: 3000 });
+    expect(heading()).toBe("Customize");
+    const banner = await main().findByRole("status", { name: "Assistant change applied" });
+    expect(banner.textContent).toMatch(/Start the roadmap on 7 December/);
+    expect(callsTo(fetchMock, "GET", "/api/plan").length).toBeGreaterThan(0);
+    go("Today");
+    expect(main().queryByRole("status", { name: "Assistant change applied" })).toBeNull();
   });
 });
 
