@@ -305,6 +305,33 @@ const declares = (body: string, property: string, value: RegExp) =>
     return name?.trim() === property && value.test(v.join(":").trim());
   });
 
+describe("styles.css: readable over every scene", () => {
+  const veilPercent = () => Number(/--veil:\s*color-mix\(in srgb, var\(--canvas\) (\d+)%/.exec(css)?.[1] ?? 0);
+
+  it("--veil keeps at least 70% of the canvas colour behind content", () => {
+    expect(veilPercent()).toBeGreaterThanOrEqual(70);
+  });
+
+  it.each([".card", ".week-pill", ".main .career-column", ".main .field-control"])("%s sits on the veil with a blur", (selector) => {
+    const bodies = bodiesOf(css, selector);
+    expect(bodies.some((b) => declares(b, "background-color", /^var\(--veil\)$/))).toBe(true);
+    expect(bodies.some((b) => declares(b, "backdrop-filter", /blur\(/))).toBe(true);
+  });
+
+  it("text straight on the scene gets a canvas halo", () => {
+    expect(bodiesOf(css, ".main").some((b) => declares(b, "text-shadow", /^var\(--text-halo\)$/))).toBe(true);
+  });
+
+  it.each([
+    ["apps/web/src/game/bubble-pop.css", ".bubble-game", "--mat-pop"],
+    ["apps/web/src/chat/chat.css", '.practice-thread .chat-message[data-role="model"]', "--canvas"],
+  ])("%s: %s is at least 70%% opaque", (file, selector, base) => {
+    const body = bodiesOf(read(file), selector).join(";");
+    const percent = Number(new RegExp(`color-mix\\(in srgb, var\\(${base}\\) (\\d+)%, transparent\\)`).exec(body)?.[1] ?? 0);
+    expect(percent).toBeGreaterThanOrEqual(70);
+  });
+});
+
 describe("styles.css: opaque move menu", () => {
   it("menu background is var(--mat-pop)", () => {
     expect(bodiesOf(css, ".menu").some((b) => declares(b, "background", /^var\(--mat-pop\)$/))).toBe(true);

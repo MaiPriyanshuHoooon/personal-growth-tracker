@@ -7,9 +7,9 @@
   gap: var(--s2);
   padding: var(--s3);
   border-radius: var(--r-sheet);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--edge-light) 8%, transparent), transparent 30%), color-mix(in srgb, var(--mat-pop) 10%, transparent);
-  backdrop-filter: blur(6px) saturate(var(--lg-saturate));
-  -webkit-backdrop-filter: blur(6px) saturate(var(--lg-saturate));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--edge-light) 8%, transparent), transparent 30%), color-mix(in srgb, var(--mat-pop) 92%, transparent);
+  backdrop-filter: blur(var(--lg-blur-sheet)) saturate(var(--lg-saturate));
+  -webkit-backdrop-filter: blur(var(--lg-blur-sheet)) saturate(var(--lg-saturate));
   box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 40%, transparent) inset, 0 0 0 1px var(--hairline) inset, var(--shadow-card);
 }
 .bubble-hud {
@@ -189,7 +189,7 @@
   gap: var(--s3);
   padding: var(--s4);
   border-radius: var(--r-card);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--edge-light) 10%, transparent), transparent 40%), color-mix(in srgb, var(--mat-pop) 38%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--edge-light) 10%, transparent), transparent 40%), color-mix(in srgb, var(--canvas) 74%, transparent);
   backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate));
   -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate));
   box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 45%, transparent) inset, 0 0 0 1px var(--hairline) inset, var(--shadow-card);

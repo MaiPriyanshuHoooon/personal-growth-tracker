@@ -3,8 +3,8 @@
 .chat-stage > .bubble-game { position: absolute; inset: 0 0 var(--s2); }
 .chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: var(--s3); align-content: start; padding: var(--s2) 0 var(--s4); scrollbar-width: thin; }
 .practice-thread .chat-message[data-role] { border-radius: var(--r-card); padding: var(--s2) var(--s4); line-height: 1.4; }
-.practice-thread .chat-message[data-role="user"] { background: color-mix(in srgb, var(--tint) 34%, transparent); color: var(--label-1); box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 35%, transparent) inset; backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); border-bottom-right-radius: var(--r-chip); }
-.practice-thread .chat-message[data-role="model"] { background: color-mix(in srgb, var(--mat-pop) 22%, transparent); color: var(--label-1); box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 25%, transparent) inset, 0 0 0 1px var(--hairline) inset; border-bottom-left-radius: var(--r-chip); backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); }
+.practice-thread .chat-message[data-role="user"] { background: color-mix(in srgb, color-mix(in srgb, var(--tint) 45%, var(--canvas)) 82%, transparent); color: var(--label-1); box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 35%, transparent) inset; backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); border-bottom-right-radius: var(--r-chip); }
+.practice-thread .chat-message[data-role="model"] { background: color-mix(in srgb, var(--canvas) 74%, transparent); color: var(--label-1); box-shadow: 0 1px 0 color-mix(in srgb, var(--edge-light) 25%, transparent) inset, 0 0 0 1px var(--hairline) inset; border-bottom-left-radius: var(--r-chip); backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); }
 .practice-thread .chat-message[data-role="user"]:has(+ .chat-message[data-role="user"]), .practice-thread .chat-message[data-role="model"]:has(+ .chat-message[data-role="model"]) { border-radius: var(--r-card); }
 .practice-thread .chat-message[data-role="user"] .chat-markdown a { color: inherit; }
 .practice-thread .chat-message[data-role="model"] { white-space: normal; }
@@ -13,7 +13,7 @@
 .chat-markdown a { color: var(--tint); text-decoration: underline; }
 .chat-markdown pre { overflow-x: auto; padding: var(--s3); border-radius: var(--r-row); background: var(--fill-2); }
 .chat-footer { position: sticky; bottom: var(--s3); flex: 0 0 auto; display: grid; gap: var(--s1); }
-.chat-composer { display: flex; align-items: flex-end; gap: var(--s2); padding: var(--s2); border: 1px solid var(--label-3); border-radius: var(--r-card); background: var(--mat-toolbar); }
+.chat-composer { display: flex; align-items: flex-end; gap: var(--s2); padding: var(--s2); border: 1px solid var(--label-3); border-radius: var(--r-card); background: color-mix(in srgb, var(--canvas) 78%, transparent); backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); -webkit-backdrop-filter: blur(var(--lg-blur-sm)) saturate(var(--lg-saturate)); }
 .chat-composer:focus-within { border-color: var(--label-2); }
 .chat-input { flex: 1 1 auto; min-height: 44px; max-height: 160px; padding: var(--s3); resize: none; field-sizing: content; border: 0; outline: none; background: transparent; color: var(--label-1); box-shadow: none; }
 .chat-send { flex: 0 0 auto; display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-pill); background: var(--tint); color: var(--on-tint); cursor: pointer; transition: transform 120ms ease, opacity 120ms ease; }
