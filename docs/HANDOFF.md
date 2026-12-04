@@ -11,6 +11,14 @@ Updated 3 Dec 2026 (session 4, cloud, branch `claude/theme-mobile-agent-fixes-p4
 - Tests: `npm test` → 3865 green; `cd apps/agents && uv run pytest` → 196 green. All AI calls in tests use fakes.
 - Pre-commit: typecheck, lint, `vitest related` on staged files, plus deploy/design-tokens tests when config or styles change. Full suite only in CI. CI runs the full suite on every push. Don't write RED tests while a commit hook runs (E028), and never pipe `git commit` into `tail` (it hides the exit code).
 
+## Session 5 (4 Dec 2026, laptop) — UI polish, pushed, NOT deployed
+- Laptop layout: hidden kept-mounted chat page made `.main` a flex column and squeezed every page (E045, `8b6b5e0`).
+- Chat: glowing thinking orb with step labels until the reply starts; approving a proposal shows "Applying…", then opens the changed page (roadmap → Customize) with a "Done by the assistant" banner and fresh data (`b9f3056`).
+- Shimmering skeletons on Plan, Customize, Topics, Review, Career, chat threads (`ad8fea8`).
+- Readability on every scene: `--veil` (72% canvas + blur) under cards/pills/fields/career columns, text halo, heavier sakura scrim, opaque Bubble pop and chat bubbles (E046, `6e6ff1d`).
+- Priyanshu's live roadmap already starts Mon 7 Dec (the assistant's set_start_date was applied).
+- Open ask: 30 min public speaking every day on the live roadmap — no bulk "repeat daily" in Customize yet.
+
 ## Session 4 (3 Dec 2026, cloud + laptop) — M10 + UI round, Neon 0012 applied, deployed
 - Branch `claude/theme-mobile-agent-fixes-p4godn`. Tests: web 1646, API 1694, agents 215, all green.
 - Scenes: phones animate (gate `phone` setting), reduced density 0.75, 0.9× canvas under 768 px, 2D fallback with sun/sunset, leaves, petals, aurora ribbons (E038). New **Cherry blossom** scene (`worlds/sakura.ts`): gusty horizontal wind, streaks, tumbling petals. Inline theme script changed → CSP hash in `vercel.json` updated.
