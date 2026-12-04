@@ -11,7 +11,7 @@ Updated 3 Dec 2026 (session 4, cloud, branch `claude/theme-mobile-agent-fixes-p4
 - Tests: `npm test` → 3865 green; `cd apps/agents && uv run pytest` → 196 green. All AI calls in tests use fakes.
 - Pre-commit: typecheck, lint, `vitest related` on staged files, plus deploy/design-tokens tests when config or styles change. Full suite only in CI. CI runs the full suite on every push. Don't write RED tests while a commit hook runs (E028), and never pipe `git commit` into `tail` (it hides the exit code).
 
-## Session 5 (4 Dec 2026, laptop) — UI polish, pushed, NOT deployed
+## Session 5 (4 Dec 2026, laptop) — UI polish, deployed 4 Dec (CLI, `2be8dab`): healthz 200, /api/chat + /api/proposals 401, /, /chat, sw.js 200
 - Laptop layout: hidden kept-mounted chat page made `.main` a flex column and squeezed every page (E045, `8b6b5e0`).
 - Chat: glowing thinking orb with step labels until the reply starts; approving a proposal shows "Applying…", then opens the changed page (roadmap → Customize) with a "Done by the assistant" banner and fresh data (`b9f3056`).
 - Shimmering skeletons on Plan, Customize, Topics, Review, Career, chat threads (`ad8fea8`).
