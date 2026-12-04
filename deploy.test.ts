@@ -341,6 +341,13 @@ describe("styles.css: layout system", () => {
     expect(wide.some((block) => cssRules(block).some((r) => declares(r.body, "grid-template-columns", /^repeat\(12,/)))).toBe(true);
   });
 
+  it("the chat page only reshapes .main while it is visible, so kept-mounted chat never squeezes other pages", () => {
+    const chatCss = read("apps/web/src/chat/chat.css");
+    const mainSelectors = cssRules(chatCss).flatMap((r) => r.selectors).filter((s) => s.startsWith(".main:has("));
+    expect(mainSelectors.length).toBeGreaterThan(0);
+    expect(mainSelectors.filter((s) => !s.includes(".page-chat:not([hidden])"))).toEqual([]);
+  });
+
   it.each([4, 6, 8])(".span-%i spans that many columns inside the wide container", (n) => {
     const wide = blockAfter(css, /@container\s*(?:\w+\s*)?\(min-width:\s*900px\)\s*\{/).join("\n");
     const spans = cssRules(wide).filter((r) => r.selectors.some((s) => s.endsWith(`.span-${n}`)));
