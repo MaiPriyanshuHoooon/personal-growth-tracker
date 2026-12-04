@@ -48,4 +48,4 @@ One file per error we hit. Each has the exact symptom, root cause, before/after 
 | E042 | Chat bubbles invisible; error card under "Use my data" | `practice.css` loaded later won the tie; chat page was 100dvh below a 138px header; failed send duplicated on retry | [E042](E042-chat-bubbles-lost-to-shared-css-and-page-overflow.md) |
 | E043 | Cherry blossom tree looked blurred | Tree sat under the frosted sidebar, scene rendered at 0.6×, heavy scrim; tree moved right, 0.75×, lighter sakura scrim | [E043](E043-sakura-tree-hidden-and-soft.md) |
 | E044 | CI red: ruff E501 in agents | Pre-commit hook lints only TS; a long Python string slipped through; split the literal and run `uv run ruff check` after agents edits | [E044](E044-agents-ruff-line-length-in-ci.md) |
-- [E045 hidden chat squeezes every page](E045-hidden-chat-squeezes-every-page.md)
+| E045 | Every page squeezed into a narrow column on laptop, changing on refresh | `.main:has(> .page-chat)` matched the hidden kept-mounted chat page; added `:not([hidden])` | [E045](E045-hidden-chat-squeezes-every-page.md) |
